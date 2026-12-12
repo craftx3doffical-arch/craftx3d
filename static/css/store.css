@@ -607,6 +607,22 @@ input, textarea, select { font-family: inherit; }
   gap: 16px;
 }
 .section-header-btn { margin-bottom: 8px; flex-shrink: 0; white-space: nowrap; }
+
+/* "See all products" button under the home page product grids */
+.view-all-row { display: flex; justify-content: center; margin-top: 28px; }
+.btn-view-all {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-width: 260px; min-height: 52px; padding: 0 32px;
+  border: 1.5px solid var(--forest, #1B4332); border-radius: 10px;
+  color: var(--forest, #1B4332); font-weight: 700; font-size: 0.95rem;
+  transition: background 0.2s, color 0.2s;
+}
+.btn-view-all:hover { background: var(--forest, #1B4332); color: #fff; }
+.btn-view-all:focus-visible { outline: 3px solid var(--forest-light, #2D6A4F); outline-offset: 3px; }
+.btn-view-all svg { transition: transform 0.2s; }
+.btn-view-all:hover svg { transform: translateX(4px); }
+@media (max-width: 640px) { .btn-view-all { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .btn-view-all, .btn-view-all svg { transition: none; } }
 @media (max-width: 640px) {
   .section-header-flex {
     flex-direction: column;
