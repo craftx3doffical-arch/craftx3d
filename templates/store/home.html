@@ -75,7 +75,6 @@
         <h2 class="section-title">Our Products</h2>
         <p class="section-sub">Handpicked gems from our collection</p>
       </div>
-      <a href="{% url 'store:products' %}" class="btn-outline section-header-btn">View All →</a>
     </div>
     <div class="home-products-wrap">
     <div class="products-grid">
@@ -122,6 +121,11 @@
       {% endfor %}
     </div>
     </div><!-- /home-products-wrap -->
+    <div class="view-all-row">
+      <a href="{% url 'store:products' %}" class="btn-view-all">See all products
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
   </div>
 </section>
 {% endif %}
@@ -147,12 +151,11 @@
         <div class="section-eyebrow">Editor's Picks</div>
         <h2 class="section-title">Featured Products</h2>
       </div>
-      <a href="{% url 'store:products' %}" class="btn-outline" style="margin-bottom:8px">Shop All →</a>
     </div>
     <div class="home-products-wrap">
     
     <div class="products-grid">
-    {% for product in products %}
+    {% for product in featured_products %}
     <div class="product-card{% if not product.is_in_stock %} product-card-oos{% endif %}" data-href="{% url 'store:product_detail' product.slug %}">
       <a href="{% url 'store:product_detail' product.slug %}" aria-label="{{ product.name }}">
         <div class="product-img-wrap" data-images="{% for img in product.images.all %}{{ img.image.url }}{% if not forloop.last %}|{% endif %}{% endfor %}">
@@ -189,6 +192,11 @@
       {% endfor %}
     </div>
     </div><!-- /home-products-wrap -->
+    <div class="view-all-row">
+      <a href="{% url 'store:products' %}" class="btn-view-all">See all products
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
   </div>
 </section>
 {% endif %}
