@@ -1,0 +1,20 @@
+{# Yellow "+" on a product photo. Tap it: the item goes in the cart and the button opens into a  🗑 1 +  counter. #}
+{% if product.is_in_stock %}{% if product.customization_type == 'none' %}
+<div class="qa" data-qa="{{ product.pk }}" data-name="{{ product.name }}">
+  <span class="qa-pop" role="status" aria-live="polite">Item added</span>
+  <div class="qa-ctl">
+    <button type="button" class="qa-dec" data-qa-dec aria-label="Remove {{ product.name }} from cart" tabindex="-1">
+      <svg class="qa-bin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
+      <svg class="qa-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <span class="qa-n" aria-hidden="true"></span>
+    <button type="button" class="qa-inc" data-qa-inc aria-label="Add {{ product.name }} to cart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+</div>
+{% else %}
+<div class="qa qa-opts"><div class="qa-ctl"><a class="qa-inc" href="{% url 'store:product_detail' product.slug %}" aria-label="Choose options for {{ product.name }}" title="Choose options">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+</a></div></div>
+{% endif %}{% endif %}

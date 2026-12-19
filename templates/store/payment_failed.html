@@ -1,0 +1,56 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}{% if checking %}Checking your payment{% else %}Payment not completed{% endif %} — CraftX3D{% endblock %}
+{% block content %}
+<script>
+(function(){
+  history.replaceState({ payFailed: true }, '', window.location.href);
+  history.pushState({ payFailedTop: true }, '', window.location.href);
+  window.addEventListener('popstate', function() { window.location.replace('/cart/'); });
+})();
+</script>
+
+<div class="mo mo-narrow">
+  <section class="mo-panel mo-res {% if checking %}is-wait{% else %}is-bad{% endif %}">
+    <span class="mo-res-i">{% if checking %}{% icon "clock" %}{% else %}{% icon "x-circle" %}{% endif %}</span>
+    {% if checking %}
+    <h1>We are checking your payment</h1>
+    <p>We could not reach the payment service just now. <b>Please don't pay again yet.</b> If your payment went through, the order will show in Your Orders.</p>
+    {% else %}
+    <h1>{% if reason == 'cancelled' %}Payment not completed{% elif reason == 'expired' %}Payment time is over{% else %}Payment failed{% endif %}</h1>
+    <p>{% if reason == 'cancelled' %}The payment window was closed before you paid.{% elif reason == 'expired' %}This order was not paid in time.{% else %}The payment did not go through.{% endif %}
+      <b>Your order was not placed.</b></p>
+    {% endif %}
+    <div class="mo-res-b">
+      {% if checking %}
+      <a href="{% url 'store:my_orders' %}" class="mo-btn is-main">Check Your Orders</a>
+      {% elif order.is_buy_now %}
+      {% with p=items.0.product %}{% if p.is_active %}<a href="{% url 'store:product_detail' p.slug %}" class="mo-btn is-main">Try again</a>{% endif %}{% endwith %}
+      <a href="{% url 'store:products' %}" class="mo-btn">Continue shopping</a>
+      {% else %}
+      <a href="{% url 'store:cart' %}" class="mo-btn is-main">Go to cart and try again</a>
+      <a href="{% url 'store:products' %}" class="mo-btn">Continue shopping</a>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="mo-panel">
+    <div class="mo-panel-h"><h2>What you were buying</h2><b>₹{{ order.total|floatformat:"-2g" }}</b></div>
+    {% for item in items %}
+    <div class="mo-item">
+      {% with img=item.product.main_image %}<span class="mo-img">{% if img %}<img src="{{ img.image.url }}" alt="">{% else %}{% icon "box" %}{% endif %}</span>{% endwith %}
+      <div class="mo-item-t"><span class="mo-name">{{ item.product_name }}</span><small>Quantity {{ item.quantity }} · ₹{{ item.total_price|floatformat:"-2g" }}</small></div>
+    </div>
+    {% endfor %}
+  </section>
+
+  {% if not checking %}
+  <section class="mo-panel mo-tips">
+    <h2>Was money taken from your account?</h2>
+    <p>Failed payments are normally returned within 5–7 business days. If yours isn't, send us reference <b>{{ order.order_id }}</b> and we will check it.</p>
+    <a href="https://wa.me/{{ site_contact.whatsapp }}?text={{ 'Hi, my payment failed. Reference '|add:order.order_id|urlencode }}" target="_blank" rel="noopener">Message us on WhatsApp</a>
+    <a href="{% url 'store:help' %}">Help Centre</a>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

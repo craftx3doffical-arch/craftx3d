@@ -1,0 +1,70 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Cancelled orders — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Orders{% endblock %}
+{% block breadcrumb_current %}Cancelled{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Cancelled</h1>
+    <p class="page-sub">Paid orders that were cancelled. Their items went back into stock. Refunds are made from your Razorpay dashboard.</p>
+  </div>
+  <a href="{% url 'manage:export_cancelled' %}" class="m-btn m-btn-outline">Download CSV</a>
+</div>
+
+{% include 'manage/_orders_tabs.html' with here='cancelled' %}
+
+<div class="tm-kpis op-kpis-3">
+  <div class="tm-kpi"><span class="tm-kpi-l">Cancelled orders</span><b class="tm-kpi-v">{{ kpi.count }}</b><span class="tm-kpi-s">all time</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Cancelled value</span><b class="tm-kpi-v">₹{{ kpi.value|floatformat:"0" }}</b><span class="tm-kpi-s">to check refunds against</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">This month</span><b class="tm-kpi-v">{{ kpi.month }}</b></div>
+  {% if top_reasons %}
+  <div class="tm-kpi op-reasons-kpi"><span class="tm-kpi-l">Top reasons</span>
+    <ul>{% for r, n in top_reasons %}<li><span>{{ r }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+</div>
+
+<form method="get" class="m-card tm-filters">
+  <label class="tm-fl tm-fl-q"><span>Search</span><input type="search" name="q" class="m-field" value="{{ search }}" placeholder="Order ID, customer, phone, product…"></label>
+  <label class="tm-fl"><span>Cancelled from</span><input type="date" name="from" class="m-field" value="{{ d_from|date:'Y-m-d' }}"></label>
+  <label class="tm-fl"><span>To</span><input type="date" name="to" class="m-field" value="{{ d_to|date:'Y-m-d' }}"></label>
+  <div class="tm-fl tm-fl-btns"><button type="submit" class="m-btn m-btn-primary">Apply</button><a href="{% url 'manage:cancelled_orders' %}" class="m-btn m-btn-outline">Reset</a></div>
+</form>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} order{{ page.paginator.count|pluralize }}</span>{% if page.paginator.num_pages > 1 %}<span class="tm-card-sub">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% endif %}</div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table op-table">
+      <thead><tr><th>Order</th><th>Customer</th><th class="hide-mobile">Placed</th><th>Cancelled</th><th>Reason</th><th>Amount</th><th></th></tr></thead>
+      <tbody>
+      {% for o in orders %}
+        <tr>
+          <td>
+            <div class="op-prod">
+              {% with it=o.thumbs.0 %}{% if it and it.product.main_image %}<img src="{{ it.product.main_image.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+              <div><a href="{% url 'manage:order_detail' o.order_id %}" class="oc-id">#{{ o.order_id }}</a><span>{{ o.first_item.product_name|truncatechars:38 }}{% if o.more_items %} +{{ o.more_items }}{% endif %}</span></div>
+            </div>
+          </td>
+          <td><b>{{ o.full_name }}</b><br><span class="tm-muted">{{ o.phone }}</span></td>
+          <td class="hide-mobile tm-num">{{ o.created_at|date:"d M Y" }}</td>
+          <td class="tm-num"><span class="op-cancel">{% icon "x-circle" %} {{ o.stage_since|date:"d M Y" }}</span>{% if o.stage_by %}<br><span class="tm-muted">by {{ o.stage_by }}{% if o.cancelled_from %} · was {{ o.cancelled_from }}{% endif %}</span>{% endif %}</td>
+          <td class="op-reason-cell">{{ o.cancel_reason|default:o.staff_note|default:"—"|truncatechars:80 }}</td>
+          <td class="tm-num"><b>₹{{ o.total|floatformat:"-2" }}</b></td>
+          <td class="tm-act-col"><a href="{% url 'manage:order_detail' o.order_id %}" class="m-btn m-btn-outline m-btn-sm">View</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="tm-empty">{% if search or d_from or d_to %}No cancelled orders match these filters.{% else %}No cancelled orders.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Newer</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Older ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,366 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{{ k.title }} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}{{ k.parent }}{% endblock %}
+{% block breadcrumb_current %}{{ k.title }}{% endblock %}
+{% block content %}
+{% with can_edit=edit %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ k.title }}</h1>
+    <p class="page-sub">{{ k.sub }}</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{{ k.store_url }}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "external" %} View on store</a>
+    {% if edit == 'edit' or edit == 'full' %}<button type="button" class="m-btn m-btn-primary" id="cxNew">+ Add {{ k.noun }}</button>{% endif %}
+  </div>
+</div>
+
+{# ── status strip ── #}
+<div class="cx-status {% if stats.live %}is-live{% else %}is-empty{% endif %}" id="cxStatus">
+  <span class="cx-status-ico" aria-hidden="true">{% if stats.live %}{% icon "check-circle" %}{% else %}{% icon "alert" %}{% endif %}</span>
+  <div class="cx-status-t">
+    {% if stats.live %}
+      <b>Live on the {{ k.store_label }}</b>
+      <span><span id="cxLiveN">{{ stats.live }}</span> {{ k.noun }}<span id="cxLiveS">{{ stats.live|pluralize }}</span> showing{% if stats.hidden %} · <span id="cxHidN">{{ stats.hidden }}</span> hidden{% endif %}{% if not k.is_faq and stats.minutes %} · about {{ stats.minutes }} min read{% endif %}{% if stats.updated %} · last change {{ stats.updated|ago }}{% endif %}</span>
+    {% elif stats.total %}
+      <b>Nothing is showing on the {{ k.store_label }}</b>
+      <span>All {{ stats.total }} {{ k.noun }}{{ stats.total|pluralize }} are switched off.{% if not k.is_faq %} Customers see “{{ k.empty_store }}”{% endif %}</span>
+    {% else %}
+      <b>The {{ k.store_label }} is empty</b>
+      <span>{{ k.empty_why }}</span>
+    {% endif %}
+  </div>
+  <a href="{{ k.store_url }}" target="_blank" rel="noopener" class="cx-status-link">Open page {% icon "external" %}</a>
+</div>
+
+{% if rows %}
+<div class="cx-grid">
+  <section class="cx-main" aria-label="{{ k.title }} {{ k.noun }}s">
+    <div class="cx-bar">
+      <b>{{ stats.total }} {{ k.noun }}{{ stats.total|pluralize }}</b>
+      <span class="cx-bar-hint">{% if edit == 'edit' or edit == 'full' %}Use the arrows to change the order customers see.{% else %}Shown in this order on the store.{% endif %}</span>
+      {% if stats.total > 5 %}
+      <label class="cx-find">{% icon "search" %}<input type="search" id="cxFind" placeholder="Find a {{ k.noun }}…" aria-label="Find a {{ k.noun }}"></label>
+      {% endif %}
+    </div>
+    <ol class="cx-list" id="cxList">
+      {% for r in rows %}
+      <li class="cx-item{% if not r.active %} is-off{% endif %}" data-pk="{{ r.pk }}" data-active="{{ r.active|yesno:'1,0' }}">
+        <span class="cx-num" aria-hidden="true">{{ forloop.counter }}</span>
+        <div class="cx-body">
+          <button type="button" class="cx-title" aria-expanded="false" title="Show the full text">{{ r.title }}</button>
+          <p class="cx-snip">{{ r.body|truncatechars:190 }}</p>
+          <div class="cx-full" hidden>{{ r.body|linebreaksbr }}</div>
+          <div class="cx-meta">
+            <span class="cx-chip {% if r.active %}is-live{% else %}is-off{% endif %}">{% if r.active %}Live{% else %}Hidden{% endif %}</span>
+            <span>{{ r.words }} word{{ r.words|pluralize }}</span>
+            {% if r.updated %}<span>{% if k.is_faq %}added{% else %}edited{% endif %} {{ r.updated|ago }}</span>{% endif %}
+          </div>
+        </div>
+        <div class="cx-acts">
+          <label class="pc-switch" title="Show on the store">
+            <input type="checkbox" class="cx-live" {% if r.active %}checked{% endif %} {% if edit != 'edit' and edit != 'full' %}disabled{% endif %} aria-label="Show “{{ r.title|truncatechars:40 }}” on the store"><span></span>
+          </label>
+          {% if edit == 'edit' or edit == 'full' %}
+          <div class="cx-move" role="group" aria-label="Move">
+            <button type="button" class="m-btn-icon cx-up" title="Move up" aria-label="Move up">{% icon "chev-up" %}</button>
+            <button type="button" class="m-btn-icon cx-down" title="Move down" aria-label="Move down">{% icon "chev-down" %}</button>
+          </div>
+          <button type="button" class="m-btn m-btn-outline m-btn-sm cx-edit">Edit</button>
+          {% endif %}
+          {% if edit == 'full' %}<button type="button" class="m-btn-icon cx-del" title="Delete" aria-label="Delete “{{ r.title|truncatechars:40 }}”">{% icon "trash" %}</button>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="cx-nomatch" id="cxNoMatch" hidden>No {{ k.noun }} matches that.</p>
+  </section>
+
+  <aside class="cx-prev" aria-label="What customers see">
+    <div class="cx-prev-k"><span>{% icon "eye" %} What customers see</span><a href="{{ k.store_url }}" target="_blank" rel="noopener">Open {% icon "external" %}</a></div>
+    <div class="cx-page">
+      <div class="cx-page-hero"><b>{% if k.is_faq %}Frequently asked questions{% else %}{{ k.title }}{% endif %}</b>{% if not k.is_faq %}<small>{{ k.hero }}</small>{% endif %}</div>
+      <div class="cx-page-in" id="cxPrev"></div>
+    </div>
+    <p class="cx-prev-note">Only switched-on {{ k.noun }}s show, in this order. Line breaks are kept.</p>
+  </aside>
+</div>
+{% else %}
+<div class="op-empty cx-empty">
+  <div class="op-empty-ico">{% icon k.icon %}</div>
+  <b>No {{ k.noun }}s yet</b>
+  <span>{% if k.is_faq %}Add the questions customers ask you most. They show as a tap-to-open list on the Help Centre.{% else %}Write the policy in short sections, each with a title — e.g. “{{ k.ph_title|cut:'e.g. ' }}”. Customers get a contents list to jump between them.{% endif %}</span>
+  {% if edit == 'edit' or edit == 'full' %}<button type="button" class="m-btn m-btn-primary" style="margin-top:10px" onclick="document.getElementById('cxNew').click()">+ Add your first {{ k.noun }}</button>{% endif %}
+</div>
+{% endif %}
+
+{% if edit == 'edit' or edit == 'full' %}
+<!-- Add / edit -->
+<div class="m-modal-overlay" id="cxModal" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
+  <form class="m-modal ac-modal cx-modal" method="post" id="cxForm" novalidate action="{{ k.add_url }}">
+    {% csrf_token %}
+    <header class="ac-head">
+      <span class="ac-head-ico" aria-hidden="true">{% icon k.icon %}</span>
+      <div><h2 id="cxTitle">Add {{ k.noun }}</h2><p id="cxSub">{% if k.is_faq %}It goes at the end of the list — move it with the arrows afterwards.{% else %}It goes at the end of the page — move it with the arrows afterwards.{% endif %}</p></div>
+      <button type="button" class="m-modal-close" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="ac-body">
+      <div class="cx-cols">
+        <div>
+          <div class="ac-field">
+            <div class="ac-lbl"><label for="cxT">{{ k.l_title }} <span class="req">*</span></label><span class="ac-cnt" id="cxTCnt">0/{{ title_max }}</span></div>
+            <input type="text" name="{{ k.f_title }}" id="cxT" class="m-field" maxlength="{{ title_max }}" placeholder="{{ k.ph_title }}" autocomplete="off" aria-describedby="cxErr-{{ k.f_title }}">
+            <p class="ac-ferr" id="cxErr-{{ k.f_title }}" hidden></p>
+          </div>
+          <div class="ac-field">
+            <div class="ac-lbl"><label for="cxB">{{ k.l_body }} <span class="req">*</span></label><span class="ac-cnt" id="cxBCnt">0 words</span></div>
+            <textarea name="{{ k.f_body }}" id="cxB" class="m-field m-field-textarea cx-ta" rows="{% if k.is_faq %}7{% else %}12{% endif %}" maxlength="{{ body_max }}" placeholder="{{ k.ph_body }}" aria-describedby="cxErr-{{ k.f_body }} cxTip"></textarea>
+            <p class="ac-ferr" id="cxErr-{{ k.f_body }}" hidden></p>
+            <p class="cx-tip" id="cxTip">Tip: start lines with “•” or “-” for a list. Each new line shows as a new line.</p>
+          </div>
+          <label class="ac-vis" for="cxActive">
+            <span class="ac-vis-t"><b>Show on the store</b><small>Turn off to keep it as a draft.</small></span>
+            <span class="pc-switch"><input type="checkbox" id="cxActive" name="is_active" checked><span></span></span>
+          </label>
+        </div>
+        <aside class="cx-mprev" aria-label="Preview">
+          <span class="ac-prev-k">Preview</span>
+          <div class="cx-mprev-card" id="cxMPrev">
+            {% if k.is_faq %}
+            <div class="cx-faq is-open"><div class="cx-faq-q"><span id="cxMPT">Your question</span><i aria-hidden="true">{% icon "chev-up" %}</i></div><div class="cx-faq-a" id="cxMPB">The answer shows here.</div></div>
+            {% else %}
+            <h4 id="cxMPT">Section title</h4><div class="cx-sec-b" id="cxMPB">The text shows here.</div>
+            {% endif %}
+          </div>
+          <p class="cx-mprev-off" id="cxMPOff" hidden>{% icon "eye" %} Hidden — customers won’t see this yet.</p>
+        </aside>
+      </div>
+      <p class="ac-err" id="cxErr" role="alert" hidden></p>
+    </div>
+    <footer class="ac-foot">
+      <button type="button" class="m-btn m-btn-outline" data-close>Cancel</button>
+      <button type="submit" class="m-btn m-btn-primary" id="cxSubmit">Add {{ k.noun }}</button>
+    </footer>
+  </form>
+</div>
+{% endif %}
+
+{% if edit == 'full' %}
+<div class="m-modal-overlay" id="cxDelModal" role="dialog" aria-modal="true" aria-labelledby="cxdTitle">
+  <div class="m-modal" style="max-width:440px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="cxdTitle">Delete this {{ k.noun }}?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>“<strong id="cxdName"></strong>” will be removed from the {{ k.store_label }}. This can’t be undone.</p><p class="pc-tip">To take it off the store but keep the text, switch it off instead.</p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><button type="button" class="m-btn m-btn-danger" id="cxdGo">Delete</button></div>
+  </div>
+</div>
+{% endif %}
+<div class="op-toasts" id="pcToasts" aria-live="polite"></div>
+{{ rows_json|json_script:"cxData" }}
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}', BASE = '{{ k.base|escapejs }}', IS_FAQ = {{ k.is_faq|yesno:'true,false' }};
+  var NOUN = '{{ k.noun }}', EMPTY = '{{ k.empty_store|escapejs }}';
+  var FT = '{{ k.f_title }}', FB = '{{ k.f_body }}';
+  var data = JSON.parse(document.getElementById('cxData').textContent);
+  var byPk = {}; data.forEach(function (d) { byPk[d.pk] = d; });
+  function $(id) { return document.getElementById(id); }
+  function toast(msg, bad) {
+    var t = document.createElement('div'); t.className = 'op-toast' + (bad ? ' op-toast-err' : '');
+    t.textContent = msg; $('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 2800);
+  }
+  function post(url, body) {
+    var fd = body instanceof FormData ? body : new FormData();
+    if (!(body instanceof FormData) && body) Object.keys(body).forEach(function (k) { fd.append(k, body[k]); });
+    return fetch(url, { method: 'POST', body: fd, headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok || d.success === false) { d._bad = true; d._status = r.status; } return d; }); });
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function lines(s) { return esc(s).replace(/\n/g, '<br>'); }
+
+  // ── customer preview (only live items, in list order) ──
+  var list = $('cxList');
+  function items() { return list ? Array.prototype.slice.call(list.querySelectorAll('.cx-item')) : []; }
+  function renderPrev() {
+    var box = $('cxPrev'); if (!box) return;
+    var live = items().filter(function (li) { return li.dataset.active === '1'; }).map(function (li) { return byPk[li.dataset.pk]; });
+    if (!live.length) { box.innerHTML = '<p class="cx-page-empty">' + (IS_FAQ ? 'No questions showing — customers only see the contact form.' : esc(EMPTY)) + '</p>'; return; }
+    if (IS_FAQ) {
+      box.innerHTML = live.map(function (d, i) {
+        return '<div class="cx-faq' + (i === 0 ? ' is-open' : '') + '"><button type="button" class="cx-faq-q"><span>' + esc(d.title) + '</span><i aria-hidden="true">▾</i></button><div class="cx-faq-a">' + lines(d.body) + '</div></div>';
+      }).join('');
+      box.querySelectorAll('.cx-faq-q').forEach(function (q) { q.addEventListener('click', function () { q.parentNode.classList.toggle('is-open'); }); });
+    } else {
+      box.innerHTML = '<div class="cx-toc"><span>On this page</span><ol>' + live.map(function (d) { return '<li>' + esc(d.title) + '</li>'; }).join('') + '</ol></div>' +
+        live.map(function (d) { return '<div class="cx-sec"><h4>' + esc(d.title) + '</h4><div class="cx-sec-b">' + lines(d.body) + '</div></div>'; }).join('');
+    }
+  }
+  function renumber() {
+    var all = items();
+    all.forEach(function (li, i) {
+      li.querySelector('.cx-num').textContent = i + 1;
+      var up = li.querySelector('.cx-up'), dn = li.querySelector('.cx-down');
+      if (up) up.disabled = i === 0; if (dn) dn.disabled = i === all.length - 1;
+    });
+    var live = all.filter(function (li) { return li.dataset.active === '1'; }).length;
+    if ($('cxLiveN')) { $('cxLiveN').textContent = live; $('cxLiveS').textContent = live === 1 ? '' : 's'; }
+    if ($('cxHidN')) $('cxHidN').textContent = all.length - live;
+    renderPrev();
+  }
+  renumber();
+
+  // expand / collapse an item
+  items().forEach(function (li) {
+    var t = li.querySelector('.cx-title');
+    t.addEventListener('click', function () {
+      var open = li.classList.toggle('is-open');
+      t.setAttribute('aria-expanded', open ? 'true' : 'false');
+      li.querySelector('.cx-full').hidden = !open; li.querySelector('.cx-snip').hidden = open;
+    });
+  });
+
+  // find
+  if ($('cxFind')) $('cxFind').addEventListener('input', function () {
+    var q = this.value.trim().toLowerCase(), n = 0;
+    items().forEach(function (li) {
+      var d = byPk[li.dataset.pk], hit = !q || (d.title + ' ' + d.body).toLowerCase().indexOf(q) > -1;
+      li.hidden = !hit; if (hit) n++;
+    });
+    $('cxNoMatch').hidden = n > 0;
+  });
+
+  // on / off
+  document.querySelectorAll('.cx-live').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var li = box.closest('.cx-item'), want = box.checked;
+      post(BASE + li.dataset.pk + '/toggle/', { is_active: want ? '1' : '0' }).then(function (d) {
+        if (d._bad) throw d;
+        li.dataset.active = d.is_active ? '1' : '0'; byPk[li.dataset.pk].active = d.is_active;
+        li.classList.toggle('is-off', !d.is_active);
+        var chip = li.querySelector('.cx-chip'); chip.className = 'cx-chip ' + (d.is_active ? 'is-live' : 'is-off'); chip.textContent = d.is_active ? 'Live' : 'Hidden';
+        renumber();
+        toast(d.is_active ? 'Showing on the store' : 'Hidden from the store');
+      }).catch(function () { box.checked = !want; toast("Couldn't save — check your access and try again.", true); });
+    });
+  });
+
+  // move
+  function move(li, dir) {
+    var sib = dir === 'up' ? li.previousElementSibling : li.nextElementSibling; if (!sib) return;
+    if (dir === 'up') list.insertBefore(li, sib); else list.insertBefore(sib, li);
+    renumber();
+    var btn = li.querySelector(dir === 'up' ? '.cx-up' : '.cx-down'); if (btn && !btn.disabled) btn.focus();
+    li.classList.remove('is-moved'); void li.offsetWidth; li.classList.add('is-moved');
+    post(BASE + li.dataset.pk + '/move/', { dir: dir }).then(function (d) {
+      if (d._bad) throw d;
+      // put the list in the server's order (in case two people moved things)
+      d.order.forEach(function (pk) { var el = list.querySelector('.cx-item[data-pk="' + pk + '"]'); if (el) list.appendChild(el); });
+      renumber();
+    }).catch(function () { toast("Couldn't save the new order — reload and try again.", true); });
+  }
+  document.querySelectorAll('.cx-up').forEach(function (b) { b.addEventListener('click', function () { move(b.closest('.cx-item'), 'up'); }); });
+  document.querySelectorAll('.cx-down').forEach(function (b) { b.addEventListener('click', function () { move(b.closest('.cx-item'), 'down'); }); });
+
+  // modals: close
+  document.querySelectorAll('.m-modal-overlay').forEach(function (m) {
+    m.addEventListener('click', function (e) { if ((e.target === m || e.target.closest('[data-close]')) && !(m.id === 'cxModal' && $('cxSubmit').disabled)) closeModal(m); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.m-modal-overlay.show').forEach(closeModal); });
+  var dirty = false;
+  function closeModal(m) {
+    if (m.id === 'cxModal' && dirty && !confirm('Close without saving your changes?')) return;
+    m.classList.remove('show'); if (m.id === 'cxModal') dirty = false;
+  }
+
+  // delete
+  var delPk = null;
+  document.querySelectorAll('.cx-del').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var li = b.closest('.cx-item'); delPk = li.dataset.pk;
+      $('cxdName').textContent = byPk[delPk].title; $('cxDelModal').classList.add('show'); $('cxdGo').focus();
+    });
+  });
+  if ($('cxdGo')) $('cxdGo').addEventListener('click', function () {
+    var go = this; go.disabled = true;
+    post(BASE + delPk + '/delete/').then(function (d) {
+      go.disabled = false; if (d._bad) throw d;
+      $('cxDelModal').classList.remove('show');
+      var li = list.querySelector('.cx-item[data-pk="' + delPk + '"]'); if (li) li.remove(); delete byPk[delPk];
+      if (!items().length) { location.reload(); return; }
+      renumber(); toast(d.message || 'Deleted');
+    }).catch(function () { go.disabled = false; toast("Couldn't delete — you may not have full access.", true); });
+  });
+
+  // ── add / edit form ──
+  var form = $('cxForm'); if (!form) return;
+  var T = $('cxT'), B = $('cxB'), A = $('cxActive'), editing = null;
+  function refresh() {
+    $('cxTCnt').textContent = T.value.length + '/' + T.maxLength;
+    $('cxTCnt').classList.toggle('ac-cnt-near', T.value.length > T.maxLength - 30);
+    var w = B.value.trim() ? B.value.trim().split(/\s+/).length : 0;
+    $('cxBCnt').textContent = w + ' word' + (w === 1 ? '' : 's');
+    $('cxMPT').textContent = T.value.trim() || (IS_FAQ ? 'Your question' : 'Section title');
+    $('cxMPB').innerHTML = B.value.trim() ? lines(B.value.trim()) : (IS_FAQ ? 'The answer shows here.' : 'The text shows here.');
+    $('cxMPrev').classList.toggle('is-off', !A.checked); $('cxMPOff').hidden = A.checked;
+  }
+  function clearErr() {
+    form.querySelectorAll('.ac-ferr').forEach(function (p) { p.hidden = true; p.textContent = ''; });
+    form.querySelectorAll('.ac-bad').forEach(function (f) { f.classList.remove('ac-bad'); });
+    $('cxErr').hidden = true;
+  }
+  function open(pk) {
+    editing = pk || null; clearErr(); dirty = false;
+    var d = pk ? byPk[pk] : null;
+    T.value = d ? d.title : ''; B.value = d ? d.body : ''; A.checked = d ? d.active : true;
+    $('cxTitle').textContent = (d ? 'Edit ' : 'Add ') + NOUN;
+    $('cxSub').textContent = d ? 'Changes show on the store as soon as you save.' : (IS_FAQ ? 'It goes at the end of the list — move it with the arrows afterwards.' : 'It goes at the end of the page — move it with the arrows afterwards.');
+    $('cxSubmit').textContent = d ? 'Save changes' : 'Add ' + NOUN;
+    form.action = d ? BASE + pk + '/edit/' : '{{ k.add_url|escapejs }}';
+    refresh(); $('cxModal').classList.add('show'); setTimeout(function () { T.focus(); }, 30);
+  }
+  if ($('cxNew')) $('cxNew').addEventListener('click', function () { open(null); });
+  document.querySelectorAll('.cx-edit').forEach(function (b) { b.addEventListener('click', function () { open(b.closest('.cx-item').dataset.pk); }); });
+  [T, B, A].forEach(function (f) { f.addEventListener('input', function () { dirty = true; refresh(); }); f.addEventListener('change', refresh); });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); clearErr();
+    var bad = {};
+    if (!T.value.trim()) bad[FT] = 'Enter the ' + '{{ k.l_title|lower|escapejs }}' + '.';
+    if (!B.value.trim()) bad[FB] = 'Enter the ' + '{{ k.l_body|lower|escapejs }}' + '.';
+    if (Object.keys(bad).length) return showErr(bad);
+    var btn = $('cxSubmit'), label = btn.textContent; btn.disabled = true; btn.textContent = 'Saving…';
+    post(form.action, new FormData(form)).then(function (d) {
+      btn.disabled = false; btn.textContent = label;
+      if (d._bad) { if (d.errors) showErr(d.errors); else { $('cxErr').textContent = d._status === 403 ? 'You can view this page but not change it.' : (d.message || "Couldn't save — try again."); $('cxErr').hidden = false; } return; }
+      dirty = false; sessionStorage.setItem('cxSaved', JSON.stringify({ id: d.id || editing, msg: d.message }));
+      location.reload();
+    }).catch(function () { btn.disabled = false; btn.textContent = label; $('cxErr').textContent = "Couldn't reach the server — check your connection."; $('cxErr').hidden = false; });
+  });
+  function showErr(errs) {
+    Object.keys(errs).forEach(function (name) {
+      var p = $('cxErr-' + name), f = form.querySelector('[name="' + name + '"]');
+      if (p) { p.textContent = errs[name]; p.hidden = false; } if (f) f.classList.add('ac-bad');
+    });
+    var first = form.querySelector('.ac-bad'); if (first) first.focus();
+  }
+})();
+
+// after a save: highlight what changed
+(function () {
+  try {
+    var s = JSON.parse(sessionStorage.getItem('cxSaved') || 'null'); sessionStorage.removeItem('cxSaved');
+    if (!s) return;
+    var li = document.querySelector('.cx-item[data-pk="' + s.id + '"]');
+    if (li) { li.classList.add('is-moved'); li.scrollIntoView({ block: 'center' }); }
+    var t = document.createElement('div'); t.className = 'op-toast'; t.textContent = s.msg || 'Saved';
+    document.getElementById('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 2800);
+  } catch (e) {}
+})();
+</script>
+{% endblock %}

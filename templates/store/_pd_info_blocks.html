@@ -1,0 +1,91 @@
+{% load store_extras %}{# Product highlights · All details (Showcase / Specifications / Manufacturer info) · Know before you buy — all set in Manage → Products → Edit #}
+{% with hls=product.live_highlights tabs=product.detail_tabs kbs=product.live_know_points %}
+{% if hls or tabs or kbs %}
+<div class="pdx">
+
+  {% if kbs %}
+  <section class="pdx-know" aria-labelledby="pdxKnowT">
+    <h2 class="pdx-h" id="pdxKnowT">{{ product.know_title|default:"Know before you buy" }}</h2>
+    <div class="pdx-know-box">
+      <ul>
+        {% for k in kbs %}<li>{% icon "sparkle" %}<span>{% if k.title %}<b>{{ k.title }}</b>{% if k.text %}: {% endif %}{% endif %}{{ k.text }}</span></li>{% endfor %}
+      </ul>
+      {% if product.know_note %}<p class="pdx-know-note">{{ product.know_note }}</p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if hls %}
+  <details class="pdx-sec" open>
+    <summary>
+      <span><span class="pdx-h">{{ product.highlights_title|default:"Product highlights" }}</span>
+      {% if product.highlights_subtitle %}<span class="pdx-sub">{{ product.highlights_subtitle }}</span>{% endif %}</span>
+      <span class="pdx-chev" aria-hidden="true">{% icon "chev-down" %}</span>
+    </summary>
+    <ul class="pdx-hl">
+      {% for h in hls %}<li><span class="pdx-hl-ico">{% icon h.icon %}</span><span>{{ h.text }}</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  {% if tabs %}
+  <details class="pdx-sec" open>
+    <summary>
+      <span class="pdx-h">{{ product.all_details_title|default:"All details" }}</span>
+      <span class="pdx-chev" aria-hidden="true">{% icon "chev-down" %}</span>
+    </summary>
+    <div class="pdx-tabs" role="tablist">
+      {% for t in tabs %}<button type="button" role="tab" class="pdx-tab{% if forloop.first %} on{% endif %}" id="pdxTab-{{ t.key }}" aria-controls="pdxPane-{{ t.key }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ t.title }}</button>{% endfor %}
+    </div>
+    {% for t in tabs %}
+    <div class="pdx-pane" role="tabpanel" id="pdxPane-{{ t.key }}" aria-labelledby="pdxTab-{{ t.key }}"{% if not forloop.first %} hidden{% endif %}>
+      {% if t.key == 'showcase' %}
+        <div class="pdx-more-wrap{% if t.items|length > 1 %} is-cut{% endif %}">
+          {% for s in t.items %}
+          <figure class="pdx-show">
+            {% if s.title or s.subtitle %}<figcaption>{% if s.title %}<b>{{ s.title }}</b>{% endif %}{% if s.subtitle %}<span>{{ s.subtitle }}</span>{% endif %}</figcaption>{% endif %}
+            <img src="{{ s.image.url }}" alt="{{ s.title|default:product.name }}" loading="lazy">
+          </figure>
+          {% endfor %}
+        </div>
+        {% if t.items|length > 1 %}<button type="button" class="pdx-more" data-more>Show More {% icon "chev-down" %}</button>{% endif %}
+      {% elif t.key == 'specs' %}
+        <div class="pdx-more-wrap{% if t.groups|length > 2 %} is-cut is-cut-specs{% endif %}">
+          {% for g in t.groups %}
+          <div class="pdx-group">
+            {% if g.title %}<h3>{{ g.title }}</h3>{% endif %}
+            <dl class="pdx-grid">{% for r in g.rows %}<div class="{% if r.value|length > 26 or r.label|length > 24 %}wide{% endif %}"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div>{% endfor %}</dl>
+          </div>
+          {% endfor %}
+        </div>
+        {% if t.groups|length > 2 %}<button type="button" class="pdx-more pdx-more-sm" data-more>See more {% icon "chev-down" %}</button>{% endif %}
+      {% else %}
+        <dl class="pdx-grid">{% for r in t.rows %}<div class="{% if r.value|length > 26 or r.label|length > 24 %}wide{% endif %}"><dt>{{ r.label }}</dt><dd>{{ r.value|linebreaksbr }}</dd></div>{% endfor %}</dl>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </details>
+  {% endif %}
+</div>
+<script>
+(function () {
+  var root = document.currentScript.previousElementSibling;
+  root.addEventListener('click', function (e) {
+    var tab = e.target.closest('.pdx-tab');
+    if (tab) {
+      root.querySelectorAll('.pdx-tab').forEach(function (b) { var on = b === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+      root.querySelectorAll('.pdx-pane').forEach(function (p) { p.hidden = p.id !== tab.getAttribute('aria-controls'); });
+      tab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+      return;
+    }
+    var more = e.target.closest('[data-more]');
+    if (more) {
+      var wrap = more.previousElementSibling, open = wrap.classList.toggle('is-open');
+      more.classList.toggle('is-open', open);
+      more.firstChild.textContent = open ? 'Show less ' : (more.classList.contains('pdx-more-sm') ? 'See more ' : 'Show More ');
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endwith %}

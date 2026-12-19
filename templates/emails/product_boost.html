@@ -1,0 +1,19 @@
+{% include 'emails/_shell_top.html' %}
+      <tr><td style="padding:24px 24px 0;">
+        <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">Hi {{ mail.to_name }},</p>
+        <p style="margin:0;font-size:15px;line-height:1.6;color:#374151;">{{ boost.message|linebreaksbr }}</p>
+      </td></tr>
+      {% if img %}<tr><td align="center" style="padding:20px 24px 0;"><a href="{{ go }}"><img src="{{ img }}" width="320" alt="{{ product.name }}" style="display:block;width:100%;max-width:320px;height:auto;border-radius:8px;border:0;"></a></td></tr>{% endif %}
+      <tr><td align="center" style="padding:16px 24px 24px;">
+        <p style="margin:0;font-size:18px;font-weight:bold;line-height:1.4;">{{ product.name }}</p>
+        <p style="margin:6px 0 16px;font-size:20px;font-weight:bold;">₹{{ price|floatformat:"-2g" }}{% if product.compare_price and product.compare_price > price %} <span style="font-size:14px;font-weight:normal;color:#6b7280;text-decoration:line-through;">₹{{ product.compare_price|floatformat:"-2g" }}</span>{% endif %}</p>
+        <a href="{{ go }}" style="display:inline-block;background:#ffd814;color:#111827;text-decoration:none;font-size:15px;font-weight:bold;padding:13px 30px;border-radius:8px;">See this product</a>
+      </td></tr>
+      <tr><td style="padding:16px 24px 24px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.6;color:#4b5563;">
+        You got this email because you have a CraftX3D account. Prices can change.<br>
+        <a href="{{ stop }}" style="color:#2162a1;">Stop these emails</a> &nbsp; <a href="mailto:{{ contact.email }}" style="color:#2162a1;">{{ contact.email }}</a>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>

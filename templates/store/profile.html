@@ -1,0 +1,71 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}My Profile — CraftX3D{% endblock %}
+{% block content %}
+<div class="ck pr">
+  {% include 'store/_account_nav.html' with here='profile' %}
+
+  <div class="pr-main">
+    <section class="ck-card">
+      <header><h1>Personal details</h1></header>
+      <form method="post" action="{% url 'store:profile' %}" id="profileForm">
+        {% csrf_token %}
+        <input type="hidden" name="has_offers" value="1">
+        <div class="ck-f">
+          <label for="full_name">Full name</label>
+          <input type="text" id="full_name" name="full_name" value="{{ vals.full_name }}" maxlength="200" autocomplete="name" required>
+          {% if errors.full_name %}<p class="ck-err">{{ errors.full_name }}</p>{% endif %}
+        </div>
+        <div class="ck-2">
+          <div class="ck-f">
+            <label for="email">Email</label>
+            {% if request.user.email %}
+            <input type="email" id="email" value="{{ request.user.email }}" readonly aria-describedby="emailNote">
+            <small id="emailNote">You sign in with this email, so it can't be changed here.</small>
+            {% else %}
+            <input type="email" id="email" name="email" value="{{ vals.email }}" maxlength="150" autocomplete="email" required>
+            <small>We send your order updates and invoices here.</small>
+            {% endif %}
+            {% if errors.email %}<p class="ck-err">{{ errors.email }}</p>{% endif %}
+          </div>
+          <div class="ck-f">
+            <label for="phone">Mobile number</label>
+            <div class="ck-tel"><span>+91</span><input type="tel" id="phone" name="phone" value="{{ vals.phone }}" maxlength="10" pattern="[6-9]\d{9}" title="10-digit mobile number" inputmode="numeric" autocomplete="tel-national" required></div>
+            {% if errors.phone %}<p class="ck-err">{{ errors.phone }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="ck-2">
+          <div class="ck-f">
+            <label for="city">City <em>optional</em></label>
+            <input type="text" id="city" name="city" value="{{ vals.city }}" maxlength="100" autocomplete="address-level2">
+          </div>
+        </div>
+        <label class="ck-save pr-offers"><input type="checkbox" name="offers"{% if vals.offers %} checked{% endif %}> Email me product offers</label>
+        <button type="submit" class="ck-pay">Save changes</button>
+      </form>
+    </section>
+
+    <section class="ck-card">
+      <header><h2>Default delivery address</h2><a href="{% url 'store:manage_addresses' %}">Manage addresses</a></header>
+      {% if address %}
+      <p class="pr-addr"><b>{{ address.full_name }}</b><br>{{ address.address_line1 }}{% if address.address_line2 %}, {{ address.address_line2 }}{% endif %}{% if address.landmark %}, near {{ address.landmark }}{% endif %}<br>{{ address.city }}, {{ address.state }} {{ address.pincode }}<br>Phone: {{ address.phone }}</p>
+      {% else %}
+      <p class="pr-none">No saved address yet. <a href="{% url 'store:add_address' %}">Add one</a> to check out faster.</p>
+      {% endif %}
+    </section>
+
+    <section class="ck-card">
+      <header><h2>Recent orders</h2>{% if order_count %}<a href="{% url 'store:my_orders' %}">See all {{ order_count }}</a>{% endif %}</header>
+      {% for order in recent_orders %}
+      <a class="pr-order" href="{% url 'store:order_detail' order.order_id %}">
+        {% with item=order.items.all.0 %}{% with img=item.product.main_image %}<span class="pr-img">{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}{% icon "box" %}{% endif %}</span>{% endwith %}
+        <span class="pr-o-t"><b class="is-{{ order.tone }}">{{ order.head }}</b><span>{{ item.product_name }}{% if order.items.all|length > 1 %} and {{ order.items.all|length|add:"-1" }} more{% endif %}</span><small>Order #{{ order.order_id }}</small></span>{% endwith %}
+        <strong>₹{{ order.total|floatformat:"-2g" }}</strong>
+      </a>
+      {% empty %}
+      <p class="pr-none">You have no orders yet. <a href="{% url 'store:products' %}">Start shopping</a></p>
+      {% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

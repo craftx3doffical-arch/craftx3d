@@ -1,0 +1,110 @@
+{% extends 'manage/base.html' %}
+{% block title %}Team — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Team{% endblock %}
+{% block breadcrumb_current %}People &amp; access{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">People &amp; access</h1>
+    <p class="page-sub">Who works on your store, what each person can open and change, and who is checked in right now.</p>
+  </div>
+  <div class="tm-head-actions">
+    <a href="{% url 'manage:team_attendance' %}" class="m-btn m-btn-outline">Attendance</a>
+    <a href="{% url 'manage:team_activity' %}" class="m-btn m-btn-outline">Activity log</a>
+    <a href="{% url 'manage:team_security' %}" class="m-btn m-btn-outline">Security</a>
+    <a href="{% url 'manage:team_member_add' %}" class="m-btn m-btn-primary">+ Add team member</a>
+  </div>
+</div>
+
+<div class="tm-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Active accounts</span><b class="tm-kpi-v">{{ kpis.members }}</b></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Checked in now</span><b class="tm-kpi-v">{% if kpis.live %}<i class="tm-live-dot"></i>{% endif %}{{ kpis.live }}</b></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Time worked today</span><b class="tm-kpi-v">{{ kpis.hours_today }}</b><span class="tm-kpi-s">all people together</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Changes today</span><b class="tm-kpi-v">{{ kpis.changes_today }}</b><a class="tm-kpi-s" href="{% url 'manage:team_activity' %}?action=changes">See what changed</a></div>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head">
+    <span class="m-card-title">Team members</span>
+    <span class="tm-card-sub">{{ rows|length }} account{{ rows|length|pluralize }}</span>
+  </div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table">
+      <thead><tr><th>Person</th><th>Role</th><th>Status</th><th class="hide-mobile">Today</th><th class="hide-mobile">This week</th><th class="hide-mobile">Changes today</th><th>Access</th><th class="tm-act-col"></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{% if not r.m.is_active %}tm-off{% endif %}">
+          <td>
+            <div class="tm-person">
+              <span class="tm-av tm-av-{{ r.m.login_role }}">{{ r.m.initials }}</span>
+              <div class="tm-person-t">
+                <b>{{ r.m.display_name }}{% if r.m.pk == me.pk %} <span class="tm-you">You</span>{% endif %}</b>
+                <span>@{{ r.m.username }}{% if r.m.job_title %} · {{ r.m.job_title }}{% endif %}</span>
+              </div>
+            </div>
+          </td>
+          <td><span class="tm-role tm-role-{{ r.m.login_role }}">{{ r.m.role_label }}</span></td>
+          <td>
+            {% if not r.m.is_active %}<span class="tm-status tm-st-off">Switched off</span>
+            {% elif r.live %}<span class="tm-status tm-st-live"><i></i>Checked in {{ r.live.check_in|time:"g:i A" }}</span>
+            {% elif r.last %}<span class="tm-status">Last seen {{ r.last.last_seen|timesince }} ago</span>
+            {% elif r.m.last_login %}<span class="tm-status">Last signed in {{ r.m.last_login|timesince }} ago</span>
+            {% else %}<span class="tm-status">Never signed in</span>{% endif %}
+          </td>
+          <td class="hide-mobile tm-num">{{ r.today }}</td>
+          <td class="hide-mobile tm-num">{{ r.week }}</td>
+          <td class="hide-mobile tm-num">{% if r.changes %}<a href="{% url 'manage:team_activity' %}?member={{ r.m.pk }}&action=changes">{{ r.changes }}</a>{% else %}0{% endif %}</td>
+          <td>
+            {% if r.m.is_owner %}<span class="lvl-chip lvl-full">Everything</span>
+            {% else %}
+              <div class="tm-chips">
+              {% for label, lvl in r.levels|slice:":4" %}<span class="lvl-chip lvl-{{ lvl }}">{{ label }}</span>{% empty %}<span class="tm-none">No sections</span>{% endfor %}
+              {% if r.levels|length > 4 %}<span class="lvl-chip lvl-more">+{{ r.levels|length|add:"-4" }}</span>{% endif %}
+              </div>
+            {% endif %}
+          </td>
+          <td class="tm-act-col">
+            <a href="{% url 'manage:team_member_edit' r.m.pk %}" class="m-btn m-btn-outline m-btn-sm">Edit</a>
+            {% if r.m.pk != me.pk %}
+            <form method="post" action="{% url 'manage:team_member_delete' r.m.pk %}" class="tm-inline" onsubmit="return confirm('Remove {{ r.m.display_name|escapejs }}? They will not be able to sign in. Their past activity stays in the log.');">
+              {% csrf_token %}<button type="submit" class="m-btn-icon" title="Remove" aria-label="Remove {{ r.m.display_name }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="tm-grid2">
+  <div class="m-card tm-card">
+    <div class="tm-card-head"><span class="m-card-title">Latest activity</span><a href="{% url 'manage:team_activity' %}" class="tm-link">See all</a></div>
+    <ul class="tm-feed">
+      {% for a in recent_activity %}
+      <li class="tm-feed-i">
+        <span class="act-ico act-{{ a.action }}" aria-hidden="true"></span>
+        <div class="tm-feed-t">
+          <p><b>{{ a.staff_name }}</b> {{ a.summary }}</p>
+          <span>{{ a.created_at|date:"d M, g:i A" }}{% if a.section_label %} · {{ a.section_label }}{% endif %}{% if a.field_count %} · {{ a.field_count }} field{{ a.field_count|pluralize }}{% endif %}</span>
+        </div>
+      </li>
+      {% empty %}
+      <li class="tm-empty">Nothing yet. Sign-ins and changes will show here.</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="m-card tm-card">
+    <div class="tm-card-head"><span class="m-card-title">How access works</span></div>
+    <ul class="tm-howto">
+      <li><span class="tm-role tm-role-owner">Owner</span> Everything, including Team, attendance and the activity log.</li>
+      <li><span class="tm-role tm-role-manager">Manager</span> Runs the store day to day with the sections you choose.</li>
+      <li><span class="tm-role tm-role-staff">Staff</span> Works only on the sections you choose.</li>
+      <li class="tm-howto-lv"><span class="lvl-chip lvl-view">View</span> can open, can't save <span class="lvl-chip lvl-edit">Edit</span> can add and change <span class="lvl-chip lvl-full">Full</span> can also block customers</li>
+      <li>Product and category changes, and anything your team deletes, wait in <a href="{% url 'manage:approvals' %}">Approvals</a> until you approve them. Then the sender clicks OK and they go live.</li>
+      <li>Everyone signs in on their own tab. Signing in starts their check-in; signing out or <b>Check out</b> ends it. After {{ 30 }} minutes with no activity they are counted as checked out at the time they were last seen.</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}

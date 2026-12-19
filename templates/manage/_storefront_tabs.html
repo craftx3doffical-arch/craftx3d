@@ -1,0 +1,9 @@
+{% load store_extras %}
+<nav class="sf-tabs" aria-label="Home page sections">
+  <a href="{% url 'manage:hero_slides' %}" class="sf-tab {% if active == 'hero' %}active{% endif %}">{% icon "image" %}<span>Hero Slides</span>{% if sf_counts %}<em>{{ sf_counts.hero }}</em>{% endif %}</a>
+  <a href="{% url 'manage:todays_deals' %}" class="sf-tab {% if active == 'todays' %}active{% endif %}">{% icon "zap" %}<span>Today's Deals</span>{% if sf_counts %}<em>{{ sf_counts.todays }}</em>{% endif %}</a>
+  <a href="{% url 'manage:deal_sections' %}" class="sf-tab {% if active == 'deals' %}active{% endif %}">{% icon "tag" %}<span>Deal Sections</span>{% if sf_counts %}<em>{{ sf_counts.deals }}</em>{% endif %}</a>
+  <a href="{% url 'manage:home_products' %}" class="sf-tab {% if active == 'picks' %}active{% endif %}">{% icon "star" %}<span>Product Rows</span>{% if sf_counts %}<em>{{ sf_counts.picks }}</em>{% endif %}</a>
+  <a href="{% url 'manage:home_tiles' %}" class="sf-tab {% if active == 'tiles' %}active{% endif %}">{% icon "store" %}<span>Price Tiles</span>{% if sf_counts %}<em>{{ sf_counts.tiles }}</em>{% endif %}</a>
+  <a href="{% url 'manage:settings' %}#home-sections" class="sf-tab sf-tab-end">{% icon "gear" %}<span>Section settings</span></a>
+</nav>

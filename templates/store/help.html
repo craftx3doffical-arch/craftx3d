@@ -1,0 +1,108 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}Help & Support — CraftX3D{% endblock %}
+{% block content %}
+<div class="ck hp">
+  <header class="hp-top"><h1>Help and support</h1><p>We reply to every message within 24 hours.</p></header>
+
+  <nav class="hp-links" aria-label="Quick help">
+    <a href="{% url 'store:my_orders' %}">{% icon "truck" %}<span><b>Your orders</b><small>Track an order or get its invoice</small></span></a>
+    <a href="{% url 'store:refund' %}">{% icon "refresh" %}<span><b>Returns and refunds</b><small>Read the refund policy</small></span></a>
+    <a href="{% url 'store:shipping' %}">{% icon "box" %}<span><b>Delivery</b><small>Read the shipping policy</small></span></a>
+    <a href="{% url 'store:custom_enquiry' %}">{% icon "palette" %}<span><b>Custom order</b><small>Ask for your own size, colour or design</small></span></a>
+  </nav>
+
+  <div class="hp-grid">
+    <div class="hp-main">
+      {% if faqs %}
+      <section class="ck-card">
+        <header><h2>Common questions</h2></header>
+        <div class="hp-faqs">
+          {% for faq in faqs %}<details><summary>{{ faq.question }}{% icon "chev-down" %}</summary><p>{{ faq.answer|linebreaksbr }}</p></details>{% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="ck-card" id="message">
+        <header><h2>Send us a message</h2></header>
+        {% if form.errors %}<p class="ck-alert" role="alert">Your message was not sent. Check the fields marked below.</p>{% endif %}
+        <form method="post" action="{% url 'store:help' %}" enctype="multipart/form-data" id="hpForm">
+          {% csrf_token %}
+          <div class="{% if orders %}ck-2{% endif %}">
+            <div class="ck-f">
+              <label for="subject">What is it about?</label>
+              <select id="subject" name="subject" required>
+                <option value="">Choose a topic</option>
+                {% for t in topics %}<option{% if form.subject.value == t %} selected{% endif %}>{{ t }}</option>{% endfor %}
+              </select>
+              {% for e in form.subject.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
+            </div>
+            {% if orders %}
+            <div class="ck-f">
+              <label for="order">Order <em>optional</em></label>
+              <select id="order" name="order">
+                <option value="">Not about an order</option>
+                {% for o in orders %}<option value="{{ o.order_id }}"{% if picked_order == o.order_id %} selected{% endif %}>#{{ o.order_id }}, {{ o.created_at|date:"j M Y" }}, ₹{{ o.total|floatformat:"-2g" }}</option>{% endfor %}
+              </select>
+            </div>
+            {% endif %}
+          </div>
+          <div class="ck-f">
+            <label for="message_text">Message</label>
+            <textarea id="message_text" name="message" rows="5" maxlength="3000" required placeholder="Tell us what happened and how we can help">{{ form.message.value|default:'' }}</textarea>
+            {% for e in form.message.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
+          </div>
+          <div class="ck-f">
+            <span class="hp-lbl">Photo <em>optional</em></span>
+            <label class="hp-file"><input type="file" name="image" accept="image/*" id="hpImg"><img alt="" id="hpPrev" hidden>{% icon "clip" %}<span><b id="hpName">Add a photo</b><small>JPG or PNG, up to 8 MB</small></span></label>
+            {% for e in form.image.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
+          </div>
+          <div class="ck-f">
+            <label for="full_name">Full name</label>
+            <input type="text" id="full_name" name="full_name" maxlength="200" autocomplete="name" required value="{{ form.full_name.value|default:'' }}">
+            {% for e in form.full_name.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
+          </div>
+          <div class="ck-2">
+            <div class="ck-f">
+              <label for="phone">Mobile number</label>
+              <div class="ck-tel"><span>+91</span><input type="tel" id="phone" name="phone" maxlength="10" pattern="[6-9]\d{9}" title="10-digit mobile number" inputmode="numeric" autocomplete="tel-national" required value="{{ form.phone.value|default:'' }}"></div>
+              {% for e in form.phone.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
+            </div>
+            <div class="ck-f">
+              <label for="email">Email</label>
+              <input type="email" id="email" name="email" maxlength="254" autocomplete="email" required value="{{ form.email.value|default:'' }}">
+              {% for e in form.email.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
+            </div>
+          </div>
+          <button type="submit" class="ck-pay" id="hpSend">Send message</button>
+        </form>
+      </section>
+    </div>
+
+    <aside class="ck-card hp-contact">
+      <header><h2>Contact us</h2></header>
+      <a href="https://wa.me/{{ site_contact.whatsapp }}" target="_blank" rel="noopener">{% icon "chat" %}<span><b>WhatsApp</b><small>{{ site_contact.whatsapp_pretty }}</small></span></a>
+      {% if site_contact.phone %}<a href="tel:{{ site_contact.phone }}">{% icon "phone" %}<span><b>Call</b><small>{{ site_contact.phone }}</small></span></a>{% endif %}
+      <a href="mailto:{{ site_contact.email }}">{% icon "mail" %}<span><b>Email</b><small>{{ site_contact.email }}</small></span></a>
+      <div>{% icon "clock" %}<span><b>Working hours</b><small>{{ site_contact.hours }}</small></span></div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var f = document.getElementById('hpForm'), img = document.getElementById('hpImg'), prev = document.getElementById('hpPrev'), name = document.getElementById('hpName'), send = document.getElementById('hpSend');
+  img.addEventListener('change', function () {
+    var x = img.files[0];
+    if (x && x.size > 8 * 1024 * 1024) { img.value = ''; x = null; name.textContent = 'That photo is over 8 MB. Choose a smaller one.'; }
+    else name.textContent = x ? x.name : 'Add a photo';
+    prev.hidden = !x; if (x) prev.src = URL.createObjectURL(x);
+  });
+  f.addEventListener('submit', function () { send.disabled = true; send.textContent = 'Sending…'; });
+  window.addEventListener('pageshow', function () { send.disabled = false; send.textContent = 'Send message'; });
+  var bad = f.querySelector('.ck-err'); if (bad) bad.closest('.ck-f').scrollIntoView({ block: 'center' });
+})();
+</script>
+{% endblock %}

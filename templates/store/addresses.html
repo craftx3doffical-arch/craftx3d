@@ -1,0 +1,51 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}My Addresses — CraftX3D{% endblock %}
+{% block content %}
+<div class="ck pr">
+  {% include 'store/_account_nav.html' with here='addresses' %}
+  <div class="pr-main">
+    <section class="ck-card">
+      <header><h1>My addresses</h1>{% if addresses %}<a href="{% url 'store:add_address' %}">Add a new address</a>{% endif %}</header>
+      {% for addr in addresses %}
+      <article class="pr-ad" id="addrCard{{ addr.id }}">
+        <p class="pr-addr"><b>{{ addr.full_name }}</b>{% if addr.is_default %} <span class="pr-def">Default</span>{% endif %}<br>{{ addr.address_line1 }}{% if addr.address_line2 %}, {{ addr.address_line2 }}{% endif %}{% if addr.landmark %}, near {{ addr.landmark }}{% endif %}<br>{{ addr.city }}, {{ addr.state }} {{ addr.pincode }}<br>Phone: {{ addr.phone }}{% if addr.alternate_phone %} or {{ addr.alternate_phone }}{% endif %}</p>
+        <div class="pr-ad-acts">
+          <a href="{% url 'store:edit_address' addr.id %}">Edit</a>
+          {% if not addr.is_default %}<button type="button" onclick="setDefault({{ addr.id }})">Set as default</button>{% endif %}
+          <button type="button" class="is-del" onclick="deleteAddress({{ addr.id }})">Remove</button>
+        </div>
+      </article>
+      {% empty %}
+      <p class="pr-none">You have no saved addresses. <a href="{% url 'store:add_address' %}">Add one</a> to check out faster.</p>
+      {% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function deleteAddress(id) {
+  if (!confirm('Remove this address?')) return;
+  fetch('/addresses/' + id + '/delete/', {
+    method:'POST',
+    headers:{'X-CSRFToken':document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken')}
+  }).then(function(r){return r.json();}).then(function(d){
+    if (d.success) window.location.reload();
+  });
+}
+function setDefault(id) {
+  fetch('/addresses/' + id + '/set-default/', {
+    method:'POST',
+    headers:{'X-CSRFToken':document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken')}
+  }).then(function(r){return r.json();}).then(function(d){
+    if (d.success) window.location.reload();
+  });
+}
+function getCookie(name) {
+  return document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith(name+'='))?.split('=')[1]||'';
+}
+</script>
+{% csrf_token %}
+{% endblock %}

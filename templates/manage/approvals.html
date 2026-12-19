@@ -1,0 +1,62 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{% if is_owner %}Approvals{% else %}My requests{% endif %} — Seller Hub{% endblock %}
+{% block breadcrumb_current %}{% if is_owner %}Approvals{% else %}My requests{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{% if is_owner %}Approvals{% else %}My requests{% endif %}</h1>
+    <p class="page-sub">{% if is_owner %}Changes your team wants to make. After you approve one, it goes live when the sender clicks OK.{% else %}Product and category changes, and anything you delete, go to the owner first. Once approved, click OK here to make them live.{% endif %}</p>
+  </div>
+</div>
+
+<div class="m-card ap-card">
+  <nav class="ap-tabs" aria-label="Request status">
+    {% for key, label, n in tabs %}<a href="?{% if qs_tabless %}{{ qs_tabless }}&amp;{% endif %}tab={{ key }}"{% if key == tab %} class="is-on" aria-current="page"{% endif %}>{{ label }} <span>{{ n }}</span></a>{% endfor %}
+  </nav>
+  <form method="get" class="ap-filters">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <input type="search" name="q" value="{{ q }}" class="m-field" placeholder="Search by name" aria-label="Search requests">
+    <select name="type" class="m-field m-field-select" aria-label="Type of change" onchange="this.form.submit()">
+      <option value="">All types</option>{% for k, l in types %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    {% if is_owner and people %}<select name="who" class="m-field m-field-select" aria-label="Sent by" onchange="this.form.submit()">
+      <option value="">Everyone</option>{% for pk, name in people %}<option value="{{ pk }}"{% if who == pk|stringformat:"d" %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>{% endif %}
+    <button class="m-btn m-btn-outline">Search</button>
+    {% if filtered %}<a class="tm-link" href="?tab={{ tab }}">Clear</a>{% endif %}
+  </form>
+
+  {% if page.object_list %}
+  <ul class="ap-list">
+    {% for r in page %}
+    <li>
+      <a href="{% url 'manage:approval_detail' r.pk %}" class="ap-row{% if r.is_fresh %} is-new{% endif %}">
+        <span class="ap-pic">{% if r.thumb_kind == 'url' %}<img src="{{ r.thumb }}" alt="" loading="lazy">{% elif r.thumb_kind == 'file' %}<img src="{% url 'manage:approval_file' r.pk r.thumb %}" alt="" loading="lazy">{% else %}<svg width="20" height="20"><use href="#mi-{% if r.section == 'categories' %}folder{% elif r.section == 'coupons' %}tag{% elif r.section == 'reviews' %}star{% elif r.section == 'enquiries' %}chat{% elif r.section == 'storefront' %}image{% elif r.section == 'products' or r.section == 'inventory' %}box{% else %}file{% endif %}"/></svg>{% endif %}</span>
+        <span class="ap-main">
+          <b>{{ r.title }}</b>
+          <small>{% if is_owner %}{{ r.staff_name }} ({{ r.staff_role }}) · {% endif %}{{ r.created_at|date:"j M, g:i A" }}{% if r.summary_line %} · {{ r.summary_line }}{% endif %}</small>
+          {% if r.owner_note %}<small class="ap-note">Owner: {{ r.owner_note|truncatechars:120 }}</small>{% endif %}
+        </span>
+        <span class="ap-chip is-{{ r.action }}">{{ r.get_action_display }}</span>
+        <span class="ap-go">{% if r.is_pending %}{% if is_owner %}Approve or decline{% else %}Waiting{% endif %}{% elif r.is_ready %}{% if is_owner %}Waiting for their OK{% else %}<b class="ap-ok">Click OK</b>{% endif %}{% else %}{{ r.decided_at|date:"j M" }}{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="ap-none">
+    <svg width="30" height="30"><use href="#mi-check"/></svg>
+    <b>{% if filtered %}No requests match{% elif tab == 'pending' %}{% if is_owner %}Nothing to approve{% else %}Nothing waiting{% endif %}{% else %}Nothing here yet{% endif %}</b>
+    <span>{% if filtered %}Try another name or type.{% elif tab == 'ready' %}{% if is_owner %}Changes you approved wait here until the sender clicks OK.{% else %}When the owner approves a change, click OK here to make it live.{% endif %}{% elif tab == 'pending' %}{% if is_owner %}When someone on your team sends a change, it shows up here.{% else %}When you send a change, you can follow it here.{% endif %}{% endif %}</span>
+  </div>
+  {% endif %}
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&amp;{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&amp;{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

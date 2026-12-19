@@ -1,0 +1,294 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Visitors &amp; insights — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}Visitors &amp; insights{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Visitors &amp; insights</h1>
+    <p class="page-sub">How many people visit your store, when they come, what they look at and what they buy.</p>
+  </div>
+  <div class="in-head-r">
+    <span class="in-live" title="People who opened a page in the last 5 minutes"><i class="tm-live-dot"></i><b>{{ live }}</b> on the store now</span>
+    <nav class="in-periods" aria-label="Time range">
+      {% for key, label in periods %}<a href="?d={{ key }}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+</div>
+
+{% if not any_data %}
+<div class="od-banner od-banner-warn in-note">{% icon "clock" %}<span><b>Visitor tracking has just been switched on.</b> The graphs fill in as people visit your store. Visits from you and your team while signed in to Seller Hub are not counted.</span></div>
+{% elif tracking_since %}
+<p class="in-since">Visits recorded since {{ tracking_since|date:"d M Y" }}. Your team's own visits, bots and browsers that ask not to be tracked are not counted.</p>
+{% endif %}
+
+<div class="in-kpis">
+  {% with d=cur.visitors_delta %}<div class="in-kpi"><span>Visitors</span><b>{{ cur.visitors }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.views_delta %}<div class="in-kpi"><span>Page views</span><b>{{ cur.views }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.product_views_delta %}<div class="in-kpi"><span>Product views</span><b>{{ cur.product_views }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.carts_delta %}<div class="in-kpi"><span>Added to cart</span><b>{{ cur.carts }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.orders_delta %}<div class="in-kpi"><span>Paid orders</span><b>{{ cur.orders }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  <div class="in-kpi"><span>Visitors who ordered</span><b>{% if cur.conversion is not None %}{{ cur.conversion }}%{% else %}—{% endif %}</b><small>orders ÷ visitors</small></div>
+</div>
+<div class="in-mini">
+  <span><b>{{ cur.new_visitors }}</b> new visitors</span>
+  <span><b>{{ cur.returning }}</b> came back</span>
+  <span><b>{{ cur.signed_in }}</b> signed in</span>
+  <span><b>{{ cur.guests }}</b> guests (not signed in) · <a href="{% url 'manage:visitors' %}?d={{ period }}&seg=guests">see each guest</a></span>
+  <span><b>{% if cur.pages_per_visitor %}{{ cur.pages_per_visitor }}{% else %}—{% endif %}</b> pages per visitor</span>
+  <span><b>₹{{ cur.revenue|floatformat:"0" }}</b> sales</span>
+</div>
+
+<!-- Trend -->
+<section class="m-card in-card">
+  <div class="in-card-h">
+    <div><h2>{% if hourly %}Today, hour by hour{% else %}Day by day{% endif %}</h2><p>Point at a bar to see every number for that {% if hourly %}hour{% else %}day{% endif %}.</p></div>
+    <div class="in-metrics" role="tablist" aria-label="Measure">
+      <button type="button" class="on" data-metric="visitors" role="tab" aria-selected="true">Visitors</button>
+      <button type="button" data-metric="views" role="tab" aria-selected="false">Page views</button>
+      <button type="button" data-metric="product_views" role="tab" aria-selected="false">Product views</button>
+      <button type="button" data-metric="carts" role="tab" aria-selected="false">Added to cart</button>
+      <button type="button" data-metric="orders" role="tab" aria-selected="false">Orders</button>
+      <button type="button" data-metric="revenue" role="tab" aria-selected="false">Sales ₹</button>
+    </div>
+  </div>
+  <div class="in-chart" id="inTrend"></div>
+  <details class="in-table">
+    <summary>Show as table</summary>
+    <div class="m-table-wrap">
+      <table class="m-table tm-table">
+        <thead><tr><th>{% if hourly %}Hour{% else %}Day{% endif %}</th><th>Visitors</th><th>Page views</th><th>Product views</th><th>Added to cart</th><th>Orders</th><th>Sales</th></tr></thead>
+        <tbody>{% for r in series reversed %}<tr><td>{{ r.full }}</td><td class="tm-num">{{ r.visitors }}</td><td class="tm-num">{{ r.views }}</td><td class="tm-num">{{ r.product_views }}</td><td class="tm-num">{{ r.carts }}</td><td class="tm-num">{{ r.orders }}</td><td class="tm-num">₹{{ r.revenue|floatformat:"0" }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<div class="in-grid2">
+  <!-- Peak time -->
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Peak times</h2><p>When people open your store (page views), {% if period == '1' %}today{% else %}last {{ period }} days{% endif %}.</p></div></div>
+    {% if peak %}
+    <div class="in-peak">
+      <div><span>Busiest hour</span><b>{{ peak.hour }}</b><small>{{ peak.hour_n }} page views</small></div>
+      <div><span>Busiest day</span><b>{{ peak.day }}</b><small>{{ peak.day_n }} page views</small></div>
+      <div><span>Busiest slot</span><b>{{ peak.cell }}</b><small>day + hour</small></div>
+    </div>
+    {% endif %}
+    <div class="in-chart in-chart-sm" id="inHours" aria-label="Page views by hour of day"></div>
+    <div class="in-heat" id="inHeat" role="table" aria-label="Page views by day and hour">
+      <div class="in-heat-row in-heat-head" role="row"><span role="columnheader"></span>{% for h in hours %}<span role="columnheader">{% if forloop.counter0|divisibleby:3 %}{{ h }}{% endif %}</span>{% endfor %}</div>
+      {% for row in heat %}
+      <div class="in-heat-row" role="row"><span class="in-heat-day" role="rowheader">{{ row.day }}</span>{% for n in row.cells %}<span class="in-cell" role="cell" tabindex="-1" data-n="{{ n }}" data-day="{{ row.day }}" data-h="{{ forloop.counter0 }}" aria-label="{{ row.day }} {{ forloop.counter0 }}:00 — {{ n }} page views"></span>{% endfor %}</div>
+      {% endfor %}
+      <div class="in-heat-key"><span>Fewer</span><i style="background:#cce3fd"></i><i style="background:#84b9f3"></i><i style="background:#338ced"></i><i style="background:#1b64be"></i><i style="background:#0e3d7e"></i><span>More</span></div>
+    </div>
+  </section>
+
+  <!-- Funnel -->
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>From visit to order</h2><p>How many visitors reached each step.</p></div></div>
+    <ol class="in-funnel">
+      {% for f in funnel %}
+      <li><div class="in-f-top"><span>{{ f.label }}</span><b>{{ f.n }}</b><em>{{ f.pct }}%</em></div><div class="in-bar"><i style="width:{{ f.pct }}%"></i></div></li>
+      {% endfor %}
+    </ol>
+    <div class="in-split">
+      <h3>Devices</h3>
+      {% for r in devices %}<div class="in-rank"><span>{{ r.label }}</span><div class="in-bar"><i style="width:{{ r.pct }}%"></i></div><b>{{ r.n }}</b><em>{{ r.pct }}%</em></div>{% empty %}<p class="cd-empty">No visits yet.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<!-- Products -->
+<section class="m-card in-card">
+  <div class="in-card-h">
+    <div><h2>Products people look at</h2><p>Views, how many different people viewed, added to cart, sold and sales{% if period == '1' %} today{% else %} in the last {{ period }} days{% endif %}.</p></div>
+    <form method="get" class="op-sort"><input type="hidden" name="d" value="{{ period }}">
+      <label><span>Rank by</span>
+        <select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+          <option value="views" {% if sort == 'views' %}selected{% endif %}>Most viewed</option>
+          <option value="viewers" {% if sort == 'viewers' %}selected{% endif %}>Most people</option>
+          <option value="carts" {% if sort == 'carts' %}selected{% endif %}>Most added to cart</option>
+          <option value="units" {% if sort == 'units' %}selected{% endif %}>Most sold</option>
+          <option value="revenue" {% if sort == 'revenue' %}selected{% endif %}>Highest sales</option>
+          <option value="favs" {% if sort == 'favs' %}selected{% endif %}>Most wishlisted</option>
+        </select></label>
+    </form>
+  </div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table in-ptable">
+      <thead><tr><th>#</th><th>Product</th><th class="in-views-col">Views</th><th>People</th><th>Added to cart</th><th>Sold</th><th>Sales</th><th class="hide-mobile">Wishlisted</th><th class="hide-mobile">Viewers who bought</th></tr></thead>
+      <tbody>
+      {% for d in top_products %}
+        <tr>
+          <td class="tm-num tm-muted">{{ forloop.counter }}</td>
+          <td><a class="op-prod" href="{% url 'manage:product_edit' d.p.pk %}">{% with img=d.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}<div><b class="in-pname">{{ d.p.name|truncatechars:40 }}</b><span>{{ d.p.category.name|default:"" }}</span></div></a></td>
+          <td class="in-views-col"><div class="in-rank in-rank-inline"><div class="in-bar"><i style="width:{% widthratio d.views max_views 100 %}%"></i></div><b>{{ d.views }}</b></div></td>
+          <td class="tm-num">{{ d.viewers }}</td>
+          <td class="tm-num">{{ d.carts }}</td>
+          <td class="tm-num">{{ d.units }}</td>
+          <td class="tm-num">{% if d.revenue %}₹{{ d.revenue|floatformat:"0" }}{% else %}—{% endif %}</td>
+          <td class="hide-mobile tm-num">{{ d.favs }}</td>
+          <td class="hide-mobile tm-num">{% if d.conv is not None %}{{ d.conv }}%{% else %}—{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" class="tm-empty">No product views in this period yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="in-grid3">
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Where visitors come from</h2><p>Visitors by source</p></div></div>
+    {% for r in sources %}<div class="in-rank"><span>{{ r.label }}</span><div class="in-bar"><i style="width:{{ r.pct }}%"></i></div><b>{{ r.n }}</b><em>{{ r.pct }}%</em></div>{% empty %}<p class="cd-empty">No visits yet.</p>{% endfor %}
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Pages they open</h2><p>Page views by type</p></div></div>
+    {% for r in pages %}<div class="in-rank"><span>{{ r.label }}</span><div class="in-bar"><i style="width:{{ r.pct }}%"></i></div><b>{{ r.n }}</b><em>{{ r.pct }}%</em></div>{% empty %}<p class="cd-empty">No visits yet.</p>{% endfor %}
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Top categories</h2><p>Views of each category and its products</p></div></div>
+    {% for r in cats %}<div class="in-rank"><span>{{ r.category__name }}</span><b>{{ r.views }}</b><em>{{ r.viewers }} people</em></div>{% empty %}<p class="cd-empty">No category views yet.</p>{% endfor %}
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>What they search for</h2><p>Searches on your store</p></div></div>
+    {% for s in searches %}<div class="in-rank"><span>“{{ s.search_term }}”</span><b>{{ s.n }}</b><em>search{{ s.n|pluralize:"es" }}</em></div>{% empty %}<p class="cd-empty">No searches yet.</p>{% endfor %}
+  </section>
+</div>
+
+{{ series|json_script:"inSeries" }}
+{{ by_hour|json_script:"inByHour" }}
+{{ hours|json_script:"inHourLabels" }}
+<div class="in-tip" id="inTip" role="status" hidden></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var series = JSON.parse(document.getElementById('inSeries').textContent);
+  var byHour = JSON.parse(document.getElementById('inByHour').textContent);
+  var hourLabels = JSON.parse(document.getElementById('inHourLabels').textContent);
+  var tip = document.getElementById('inTip');
+  var NAMES = { visitors: 'Visitors', views: 'Page views', product_views: 'Product views', carts: 'Added to cart', orders: 'Orders', revenue: 'Sales' };
+  var ORDER = ['visitors', 'views', 'product_views', 'carts', 'orders', 'revenue'];
+  function fmt(k, v) { return k === 'revenue' ? '₹' + Math.round(v).toLocaleString('en-IN') : Number(v).toLocaleString('en-IN'); }
+  function el(tag, attrs) { var e = document.createElementNS(NS, tag); for (var a in attrs) e.setAttribute(a, attrs[a]); return e; }
+  function nice(max) {
+    // Whole-number ticks: 4 equal steps of 1, 2, 5 × 10^n
+    var raw = Math.max(max, 1) / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+    var step = Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p);
+    return step * 4;
+  }
+  function showTip(x, y, title, rows, focus) {
+    tip.textContent = '';
+    var h = document.createElement('div'); h.className = 'in-tip-h'; h.textContent = title; tip.appendChild(h);
+    rows.forEach(function (r) {
+      var row = document.createElement('div'); row.className = 'in-tip-r' + (r.key === focus ? ' on' : '');
+      var b = document.createElement('b'); b.textContent = r.value;
+      var s = document.createElement('span'); s.textContent = r.label;
+      row.appendChild(b); row.appendChild(s); tip.appendChild(row);
+    });
+    tip.hidden = false;
+    var w = tip.offsetWidth, hgt = tip.offsetHeight;
+    var left = Math.min(Math.max(8, x + 14), window.innerWidth - w - 8);
+    if (x + 14 + w > window.innerWidth - 8) left = Math.max(8, x - w - 14);
+    tip.style.left = left + 'px';
+    tip.style.top = Math.max(8, Math.min(y - hgt / 2, window.innerHeight - hgt - 8)) + 'px';
+  }
+  function hideTip() { tip.hidden = true; }
+
+  // Column chart: one series, rounded tops, recessive grid, tooltip with every measure
+  function columns(host, labels, values, opts) {
+    host.textContent = '';
+    var W = host.clientWidth || 600, H = opts.height || 260, padL = 44, padR = 8, padT = 12, padB = 28;
+    var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img', 'aria-label': opts.aria || '' });
+    var max = nice(Math.max.apply(null, values.concat([0])));
+    var plotW = W - padL - padR, plotH = H - padT - padB, n = values.length;
+    var step = plotW / Math.max(n, 1), bw = Math.max(2, Math.min(36, step - 2));
+    for (var t = 0; t <= 4; t++) {
+      var v = max * t / 4, y = padT + plotH - plotH * t / 4;
+      svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: y, y2: y, class: t === 0 ? 'in-axis' : 'in-grid' }));
+      var tx = el('text', { x: padL - 8, y: y + 4, class: 'in-tick', 'text-anchor': 'end' });
+      tx.textContent = opts.money ? '₹' + (v >= 1000 ? (+(v / 1000).toFixed(1)) + 'k' : Math.round(v)) : Math.round(v).toLocaleString('en-IN');
+      svg.appendChild(tx);
+    }
+    var every = Math.ceil(n / Math.max(1, Math.floor(plotW / 64)));
+    var hover = el('rect', { class: 'in-hover', y: padT, height: plotH, width: step, x: -999 });
+    svg.appendChild(hover);
+    values.forEach(function (val, i) {
+      var x = padL + step * i + (step - bw) / 2, h = max ? plotH * val / max : 0, y = padT + plotH - h;
+      if (h > 0) {
+        var r = Math.min(4, bw / 2, h);
+        svg.appendChild(el('path', { class: 'in-col', d: 'M' + x + ',' + (padT + plotH) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + bw - r) + 'Q' + (x + bw) + ',' + y + ' ' + (x + bw) + ',' + (y + r) + 'V' + (padT + plotH) + 'Z' }));
+      }
+      if (i % every === 0 || i === n - 1 && n < 12) {
+        var lx = el('text', { x: padL + step * i + step / 2, y: H - 8, class: 'in-tick', 'text-anchor': 'middle' });
+        lx.textContent = labels[i]; svg.appendChild(lx);
+      }
+      var hit = el('rect', { class: 'in-hit', x: padL + step * i, y: padT, width: step, height: plotH + padB, tabindex: 0 });
+      function on(ev) {
+        hover.setAttribute('x', padL + step * i);
+        var bb = hit.getBoundingClientRect();
+        var cx = ev && ev.clientX != null ? ev.clientX : bb.left + bb.width / 2, cy = ev && ev.clientY != null ? ev.clientY : bb.top + 40;
+        opts.tip(i, cx, cy);
+      }
+      hit.addEventListener('pointermove', on); hit.addEventListener('focus', function () { on(null); });
+      hit.addEventListener('pointerleave', function () { hover.setAttribute('x', -999); hideTip(); });
+      hit.addEventListener('blur', function () { hover.setAttribute('x', -999); hideTip(); });
+      svg.appendChild(hit);
+    });
+    host.appendChild(svg);
+  }
+
+  var metric = 'visitors';
+  function drawTrend() {
+    var host = document.getElementById('inTrend');
+    columns(host, series.map(function (s) { return s.label; }), series.map(function (s) { return s[metric]; }), {
+      height: 280, money: metric === 'revenue', aria: NAMES[metric] + ' over time',
+      tip: function (i, x, y) {
+        var s = series[i];
+        showTip(x, y, s.full, ORDER.map(function (k) { return { key: k, label: NAMES[k], value: fmt(k, s[k]) }; }), metric);
+      }
+    });
+  }
+  function drawHours() {
+    columns(document.getElementById('inHours'), hourLabels, byHour, {
+      height: 150, aria: 'Page views by hour of day',
+      tip: function (i, x, y) {
+        showTip(x, y, hourLabels[i] + ' – ' + hourLabels[(i + 1) % 24], [{ key: 'v', label: 'page views', value: fmt('views', byHour[i]) }], 'v');
+      }
+    });
+  }
+  document.querySelectorAll('[data-metric]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      metric = b.dataset.metric;
+      document.querySelectorAll('[data-metric]').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+      drawTrend();
+    });
+  });
+
+  // Heatmap: one-hue sequential ramp
+  var RAMP = ['#f1f3f6', '#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
+  var cells = document.querySelectorAll('.in-cell'), hmax = 0;
+  cells.forEach(function (c) { hmax = Math.max(hmax, +c.dataset.n); });
+  cells.forEach(function (c) {
+    var n = +c.dataset.n, k = n && hmax ? 1 + Math.min(6, Math.floor((n / hmax) * 6.999)) : 0;
+    c.style.background = RAMP[k];
+    function on(ev) {
+      var bb = c.getBoundingClientRect(), h = +c.dataset.h;
+      showTip(ev && ev.clientX != null ? ev.clientX : bb.right, ev && ev.clientY != null ? ev.clientY : bb.top,
+        c.dataset.day + ', ' + hourLabels[h] + ' – ' + hourLabels[(h + 1) % 24], [{ key: 'v', label: 'page views', value: fmt('views', n) }], 'v');
+    }
+    c.addEventListener('pointermove', on); c.addEventListener('pointerleave', hideTip);
+  });
+
+  drawTrend(); drawHours();
+  var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { drawTrend(); drawHours(); }, 150); });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,18 @@
+# Secrets and customer data: never upload these
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-*
+media/
+
+# Made by the computer
+staticfiles/
+__pycache__/
+*.pyc
+venv/
+.venv/
+.vscode/
+.DS_Store
+Thumbs.db
+_design_backup/

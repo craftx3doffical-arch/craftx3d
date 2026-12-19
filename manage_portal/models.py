@@ -1,0 +1,349 @@
+from django.db import models
+from django.contrib.auth.hashers import make_password, check_password
+from django.utils.crypto import salted_hmac
+from django.utils import timezone
+
+
+class StaffUser(models.Model):
+    ROLE_OWNER = 'owner'
+    ROLE_MANAGER = 'manager'
+    ROLE_STAFF = 'staff'
+    ROLE_ADMIN = 'admin'   # older accounts: treated exactly like Owner
+    ROLE_CHOICES = [
+        (ROLE_OWNER, 'Owner'),
+        (ROLE_MANAGER, 'Manager'),
+        (ROLE_STAFF, 'Staff'),
+        (ROLE_ADMIN, 'Owner (legacy admin)'),
+    ]
+
+    username = models.CharField(max_length=100, unique=True)
+    full_name = models.CharField(max_length=200, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    job_title = models.CharField(max_length=80, blank=True, help_text='e.g. Packing, Customer support')
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_STAFF)
+    # {section_key: 'view' | 'edit' | 'full'} — see manage_portal/access.py.
+    # Owners ignore this and can do everything.
+    permissions = models.JSONField(default=dict, blank=True)
+    password_hash = models.CharField(max_length=255)
+    is_active = models.BooleanField(default=True)
+    total_logins = models.IntegerField(default=0)
+    last_login = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def set_password(self, raw_password):
+        self.password_hash = make_password(raw_password)
+
+    def check_password(self, raw_password):
+        return check_password(raw_password, self.password_hash)
+
+    @property
+    def session_key(self):
+        """Kept in the session at sign-in. It changes with the password, so a new
+        password signs every other device out."""
+        return salted_hmac('manage_portal.staff', self.password_hash).hexdigest()[:32]
+
+    @property
+    def is_owner(self):
+        return self.role in (self.ROLE_OWNER, self.ROLE_ADMIN)
+
+    @property
+    def login_role(self):
+        """The tab this person signs in on: owner / manager / staff."""
+        return 'owner' if self.is_owner else self.role
+
+    @property
+    def role_label(self):
+        return 'Owner' if self.is_owner else self.get_role_display()
+
+    @property
+    def display_name(self):
+        return self.full_name or self.username
+
+    @property
+    def initials(self):
+        parts = (self.full_name or self.username).split()
+        return ''.join(p[0] for p in parts[:2]).upper() or '?'
+
+    @property
+    def access_list(self):
+        """[(section label, level, level label)] in sidebar order — what this person can open."""
+        from .access import SECTIONS, LEVEL_LABELS
+        perms = self.permissions or {}
+        return [(label, perms[key], LEVEL_LABELS[perms[key]]) for key, label, _d, _i in SECTIONS if perms.get(key)]
+
+    def __str__(self):
+        return f"@{self.username} ({self.role_label})"
+
+
+class StaffSession(models.Model):
+    """One check-in → check-out: created when someone signs in to Seller Hub."""
+    END_LOGOUT = 'logout'
+    END_CHECKOUT = 'checkout'
+    END_AUTO = 'auto'
+    END_CHOICES = [
+        (END_LOGOUT, 'Signed out'),
+        (END_CHECKOUT, 'Checked out'),
+        (END_AUTO, 'Closed automatically'),
+    ]
+    staff = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name='sessions')
+    check_in = models.DateTimeField(default=timezone.now)
+    check_out = models.DateTimeField(null=True, blank=True)
+    last_seen = models.DateTimeField(default=timezone.now)
+    end_reason = models.CharField(max_length=12, choices=END_CHOICES, blank=True)
+    ip_address = models.CharField(max_length=45, blank=True)
+    device = models.CharField(max_length=120, blank=True)
+
+    # A session with no check-out counts as "still checked in" only while the
+    # person is actually using Seller Hub; after this long it is shown as ended
+    # at the last time they were seen.
+    IDLE_MINUTES = 30
+
+    class Meta:
+        ordering = ['-check_in']
+
+    @property
+    def is_live(self):
+        return self.check_out is None and (timezone.now() - self.last_seen).total_seconds() < self.IDLE_MINUTES * 60
+
+    @property
+    def ended_at(self):
+        if self.check_out:
+            return self.check_out
+        return None if self.is_live else self.last_seen
+
+    @property
+    def duration_seconds(self):
+        end = self.check_out or (timezone.now() if self.is_live else self.last_seen)
+        return max(0, int((end - self.check_in).total_seconds()))
+
+    @property
+    def duration_label(self):
+        sec = int(self.duration_seconds or 0)
+        h, m = sec // 3600, (sec % 3600) // 60
+        return f'{h}h {m:02d}m' if h else f'{m}m'
+
+    def __str__(self):
+        return f"{self.staff.username} {self.check_in:%d %b %H:%M}"
+
+
+class StaffActivity(models.Model):
+    """Everything a Seller Hub user did: sign-ins and every change they saved,
+    with the old and new value of each field that changed."""
+    ACTION_LOGIN = 'login'
+    ACTION_LOGOUT = 'logout'
+    ACTION_CREATE = 'create'
+    ACTION_UPDATE = 'update'
+    ACTION_DELETE = 'delete'
+    ACTION_DENIED = 'denied'
+    ACTION_REQUEST = 'request'
+    ACTION_REJECT = 'reject'
+    ACTION_APPROVE = 'approve'
+    ACTION_CHOICES = [
+        (ACTION_LOGIN, 'Signed in'),
+        (ACTION_LOGOUT, 'Signed out'),
+        (ACTION_CREATE, 'Added'),
+        (ACTION_UPDATE, 'Edited'),
+        (ACTION_DELETE, 'Deleted'),
+        (ACTION_DENIED, 'Blocked'),
+        (ACTION_REQUEST, 'Sent for approval'),
+        (ACTION_REJECT, 'Declined'),
+        (ACTION_APPROVE, 'Approved'),
+    ]
+    staff = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name='activities')
+    staff_name = models.CharField(max_length=200)          # kept even if the account is deleted later
+    staff_role = models.CharField(max_length=20, blank=True)
+    action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    section = models.CharField(max_length=30, blank=True)
+    summary = models.CharField(max_length=255)
+    object_type = models.CharField(max_length=60, blank=True)
+    object_id = models.CharField(max_length=40, blank=True)
+    object_repr = models.CharField(max_length=200, blank=True)
+    # [{model, object_id, object, op: created|updated|deleted, fields: [{label, old, new}]}]
+    changes = models.JSONField(default=list, blank=True)
+    path = models.CharField(max_length=255, blank=True)
+    ip_address = models.CharField(max_length=45, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def section_label(self):
+        from .access import SECTION_LABELS
+        return SECTION_LABELS.get(self.section, '')
+
+    @property
+    def field_count(self):
+        return sum(len(c.get('fields') or []) for c in (self.changes or []))
+
+    def __str__(self):
+        return f"{self.staff_name}: {self.summary}"
+
+
+class ApprovalRequest(models.Model):
+    """A change by a manager or staff member that waits for the owner.
+    See manage_portal/approvals.py for how it is recorded and carried out."""
+    # waiting → (owner approves) ready → (sender clicks OK) approved, which means live
+    PENDING, READY, APPROVED, REJECTED, WITHDRAWN = 'pending', 'ready', 'approved', 'rejected', 'withdrawn'
+    STATUS_CHOICES = [(PENDING, 'Waiting'), (READY, 'Approved'), (APPROVED, 'Live'), (REJECTED, 'Declined'), (WITHDRAWN, 'Withdrawn')]
+    ACTION_CHOICES = [('create', 'Add'), ('update', 'Edit'), ('delete', 'Delete')]
+
+    staff = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name='approval_requests')
+    staff_name = models.CharField(max_length=200)
+    staff_role = models.CharField(max_length=20, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING, db_index=True)
+    section = models.CharField(max_length=30)
+    action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    title = models.CharField(max_length=255)
+    object_name = models.CharField(max_length=200, blank=True)
+    object_pk = models.CharField(max_length=40, blank=True)
+    # The save itself, replayed when the owner approves
+    url_name = models.CharField(max_length=60)
+    path = models.CharField(max_length=255)
+    post_data = models.JSONField(default=list, blank=True)      # [[name, [values]], …]
+    is_ajax = models.BooleanField(default=False)
+    changes = models.JSONField(default=list, blank=True)        # what it changes, for people to read
+    touched = models.JSONField(default=dict, blank=True)        # {"store.product:9": ["base_price"]}
+    signature = models.CharField(max_length=64, blank=True)
+    # The decision
+    owner_note = models.CharField(max_length=500, blank=True)
+    decided_by = models.CharField(max_length=200, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    seen = models.BooleanField(default=True, help_text='The sender has seen the decision')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def is_pending(self):
+        return self.status == self.PENDING
+
+    @property
+    def is_ready(self):
+        return self.status == self.READY
+
+    @property
+    def summary_line(self):
+        """The first few things it changes, e.g. 'Base price 399 → 449'."""
+        bits = []
+        if self.action == 'update':
+            for c in self.changes or []:
+                for f in c.get('fields') or []:
+                    if c['op'] == 'updated':
+                        old, new = (f['old'] or 'empty'), (f['new'] or 'empty')
+                        bits.append(f"{f['label']} {old} → {new}" if len(old) + len(new) < 40 else f['label'])
+                if c['op'] == 'created':
+                    bits.append(f"new {c['model'].lower()}")
+        if not bits:
+            return ''
+        return ', '.join(bits[:2]) + (f' and {len(bits) - 2} more' if len(bits) > 2 else '')
+
+    def __str__(self):
+        return f'{self.staff_name}: {self.title}'
+
+
+class ApprovalFileManager(models.Manager):
+    """Never loads the file contents unless asked: requests can carry large photos."""
+    def get_queryset(self):
+        return super().get_queryset().defer('data')
+
+
+class ApprovalFile(models.Model):
+    """An uploaded file waiting with its request. Removed once the request is decided."""
+    request = models.ForeignKey(ApprovalRequest, on_delete=models.CASCADE, related_name='files')
+    field = models.CharField(max_length=100)
+    name = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100, blank=True)
+    size = models.PositiveIntegerField(default=0)
+    data = models.BinaryField()
+    objects = ApprovalFileManager()
+
+    class Meta:
+        ordering = ['pk']
+
+    @property
+    def is_image(self):
+        return self.content_type in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+
+    @property
+    def is_video(self):
+        return self.content_type in ('video/mp4', 'video/webm')
+
+
+class SecurityEvent(models.Model):
+    """A refused attempt to get into Seller Hub or Django admin (manage_portal/security.py).
+    Repeats within an hour add to `count`. The password typed is never kept."""
+    PASSWORD, LOCKED, TAB, AFTER = 'password', 'locked', 'tab', 'after'
+    NO_LOGIN, ACCESS, ADMIN, INJECT, SCAN = 'no_login', 'access', 'admin', 'inject', 'scan'
+    KIND_CHOICES = [
+        (PASSWORD, 'Wrong username or password'),
+        (LOCKED, 'Kept trying while locked out'),
+        (TAB, 'Right password, wrong sign-in tab'),
+        (AFTER, 'Signed in after several wrong passwords'),
+        (NO_LOGIN, 'Opened a private page without signing in'),
+        (ACCESS, 'Team member opened a section they don’t have'),
+        (ADMIN, 'Wrong sign-in to Django admin'),
+        (INJECT, 'Database or page attack'),
+        (SCAN, 'Looked for secret files'),
+    ]
+    LOW, MEDIUM, HIGH = 1, 2, 3
+    SEVERITY_CHOICES = [(HIGH, 'High'), (MEDIUM, 'Medium'), (LOW, 'Low')]
+    _WORDS = {   # kind: (what it means, what to do)
+        PASSWORD: ('Someone tried to sign in to Seller Hub and the username or password was wrong.',
+                   'If this was not you or your team, make sure every account has a long password that is not used anywhere else.'),
+        LOCKED: ('After 5 wrong passwords, sign-in for this username stops for 15 minutes. They kept trying during that time.',
+                 'Ask the person who owns this username if it was them. If not, give that account a new, long password.'),
+        TAB: ('The username and password were right, but they picked the wrong Owner, Manager or Staff tab. Usually a simple mistake.',
+              'Nothing to do if this was your team member. If they say it was not them, change their password.'),
+        AFTER: ('Someone signed in, but only after several wrong passwords. It may be a person who forgot theirs, or a password that was guessed.',
+                'Ask this person if it was them. If not, switch their account off and set a new password now.'),
+        NO_LOGIN: ('Someone opened the address of a private page without being signed in. They were sent to the sign-in page and saw no data.',
+                   'Nothing to do for one or two tries. It is often a team member whose sign-in ended, or an old bookmark.'),
+        ACCESS: ('A signed-in team member tried to open or change a section you have not given them. They were stopped.',
+                 'If they need this section for their work, give them access. If not, ask them why they tried.'),
+        ADMIN: ('Someone tried to sign in to the Django admin page, which can reach the database, and was refused.',
+                'If this was not you, use a long password for your admin account that is not used anywhere else.'),
+        INJECT: ('The address they opened contained text used to attack databases or web pages. No normal customer sends this.',
+                 'The store treats this text as plain words, so it cannot run. If it keeps coming, ask your hosting company to block the address.'),
+        SCAN: ('They looked for backup, password or database files, or for other software such as WordPress. Automatic programs do this to most websites.',
+               'Nothing to do for a few tries. If it keeps coming, ask your hosting company to block the address.'),
+    }
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    severity = models.PositiveSmallIntegerField(choices=SEVERITY_CHOICES, default=LOW)
+    username = models.CharField(max_length=100, blank=True)       # as typed
+    staff = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    staff_name = models.CharField(max_length=200, blank=True)
+    section = models.CharField(max_length=30, blank=True)
+    detail = models.CharField(max_length=255, blank=True)
+    path = models.CharField(max_length=255, blank=True)
+    method = models.CharField(max_length=8, blank=True)
+    ip_address = models.CharField(max_length=45, blank=True, db_index=True)
+    device = models.CharField(max_length=120, blank=True)
+    user_agent = models.CharField(max_length=400, blank=True)
+    count = models.PositiveIntegerField(default=1)
+    seen = models.BooleanField(default=False)                     # shown to an owner
+    first_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-last_at']
+
+    @property
+    def by_staff(self):
+        """True when the team member did this themselves. With a wrong password
+        `staff` is only the account that was tried: anyone can type a username."""
+        return bool(self.staff_name) and self.kind in (self.TAB, self.AFTER, self.ACCESS)
+
+    @property
+    def explain(self):
+        return self._WORDS.get(self.kind, ('', ''))[0]
+
+    @property
+    def advice(self):
+        return self._WORDS.get(self.kind, ('', ''))[1]
+
+    def __str__(self):
+        return f'{self.get_kind_display()} from {self.ip_address}'

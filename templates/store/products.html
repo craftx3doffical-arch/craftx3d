@@ -1,0 +1,219 @@
+{% extends 'store/base.html' %}
+{% load static store_extras %}
+
+{% block title %}{% if search %}Search results for "{{ search }}"{% elif bestseller_filter %}Bestsellers{% else %}All Products{% endif %} — CraftX3D{% endblock %}
+{% block body_page %}products{% endblock %}
+
+{% block content %}
+<div class="listing-page">
+  <!-- Breadcrumb -->
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="{% url 'store:home' %}">Home</a>
+    <span aria-hidden="true">›</span>
+    {% if search %}<span>Search</span>
+    {% elif bestseller_filter %}<span>Bestsellers</span>
+    {% else %}
+      {% if selected_category %}
+        <a href="{% url 'store:products' %}">All Products</a>
+        <span aria-hidden="true">›</span>
+        {% for cat in categories %}{% if cat.slug == selected_category %}<span>{{ cat.name }}</span>{% endif %}{% endfor %}
+      {% else %}<span>All Products</span>{% endif %}
+    {% endif %}
+  </nav>
+
+  <div class="listing-panel sfb">
+    <div class="listing-head">
+      <div>
+        <h1 class="listing-title">
+          {% if search %}Results for “{{ search }}”
+          {% elif bestseller_filter %}Bestsellers
+          {% elif deals_filter %}Deals
+          {% elif max_price is not None and min_price is None %}Under ₹{{ max_price|floatformat:"-2" }}
+          {% elif selected_category %}{% for cat in categories %}{% if cat.slug == selected_category %}{{ cat.name }}{% endif %}{% endfor %}
+          {% else %}All Products{% endif %}
+        </h1>
+        <span class="listing-count">Showing {{ products.count }} product{{ products.count|pluralize }}</span>
+      </div>
+    </div>
+    <div class="sfb-bar">
+      <button type="button" class="sfb-btn" id="sfOpen" aria-haspopup="dialog" aria-controls="sfSheet">
+        {% icon "filter" "20" %}<span>Sort &amp; Filter</span>{% if filter_count %}<em>{{ filter_count }}</em>{% endif %}
+      </button>
+      <div class="sfb-chips">
+        {% for sc in sort_choices %}{% if sc.0 == sort %}<button type="button" class="sfb-chip sfb-chip-sort" data-open-tab="sort">{{ sc.1 }} {% icon "chev-down" %}</button>{% endif %}{% endfor %}
+        {% for f in applied_filters %}<a href="{{ f.url }}" class="sfb-chip on" aria-label="Remove filter {{ f.label }}">{{ f.label }} <span aria-hidden="true">✕</span></a>{% endfor %}
+        {% if applied_filters|length > 1 %}<a href="{% url 'store:products' %}{% if search %}?q={{ search|urlencode }}{% endif %}" class="sfb-clear">Clear all</a>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Sort & Filter sheet -->
+  <div class="sf-sheet" id="sfSheet" role="dialog" aria-modal="true" aria-labelledby="sfTitle" hidden>
+    <form method="get" action="{% url 'store:products' %}" class="sf-panel" id="sfForm">
+      {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+      {% if bestseller_filter %}<input type="hidden" name="bestseller" value="1">{% endif %}
+      <header class="sf-head">
+        <button type="button" class="sf-x" data-close aria-label="Close filters"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+        <h2 id="sfTitle">Filters</h2>
+        <button type="button" class="sf-clear" id="sfClear">Clear All Filters</button>
+      </header>
+      <div class="sf-body">
+        <div class="sf-tabs" role="tablist" aria-orientation="vertical">
+          <button type="button" role="tab" class="sf-tab on" data-tab="sort">Sort</button>
+          {% if categories %}<button type="button" role="tab" class="sf-tab" data-tab="category">Category<i data-dot="category"></i></button>{% endif %}
+          <button type="button" role="tab" class="sf-tab" data-tab="price">Price<i data-dot="price"></i></button>
+          <button type="button" role="tab" class="sf-tab" data-tab="rating">Customer Ratings<i data-dot="rating"></i></button>
+          <button type="button" role="tab" class="sf-tab" data-tab="discount">Discount<i data-dot="discount"></i></button>
+          <button type="button" role="tab" class="sf-tab" data-tab="avail">Availability<i data-dot="avail"></i></button>
+        </div>
+        <div class="sf-panes">
+          <fieldset class="sf-pane" data-pane="sort">
+            <legend>Sort by</legend>
+            {% for v, l in sort_choices %}<label class="sf-opt"><input type="radio" name="sort" value="{{ v }}"{% if sort == v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
+          </fieldset>
+          {% if categories %}
+          <fieldset class="sf-pane" data-pane="category" hidden>
+            <legend>Category</legend>
+            {% if categories|length > 6 %}<div class="sf-search">{% icon "search" %}<input type="search" placeholder="Search categories" aria-label="Search categories" data-cat-search></div>{% endif %}
+            {% for c in categories %}<label class="sf-opt sf-check" data-cat-name="{{ c.name|lower }}"><input type="checkbox" name="category" value="{{ c.slug }}" data-group="category"{% if c.slug in selected_categories %} checked{% endif %}><span>{{ c.name }}</span><small>{{ c.filter_count }}</small></label>{% endfor %}
+          </fieldset>
+          {% endif %}
+          <fieldset class="sf-pane" data-pane="price" hidden>
+            <legend>Price</legend>
+            {% for lo, hi, l in price_ranges %}<label class="sf-opt"><input type="radio" name="_range" value="{{ lo|default_if_none:'' }}-{{ hi|default_if_none:'' }}" data-group="price"{% if min_price|default_if_none:'' == lo|default_if_none:'' and max_price|default_if_none:'' == hi|default_if_none:'' %}{% if min_price is not None or max_price is not None %} checked{% endif %}{% endif %}><span>{{ l }}</span></label>{% endfor %}
+            <div class="sf-range">
+              <label><span>Min</span><input type="number" name="min_price" min="0" step="1" inputmode="numeric" placeholder="₹ Min" value="{% if min_price is not None %}{{ min_price|floatformat:'0' }}{% endif %}" data-group="price"></label>
+              <span aria-hidden="true">to</span>
+              <label><span>Max</span><input type="number" name="max_price" min="0" step="1" inputmode="numeric" placeholder="₹ Max" value="{% if max_price is not None %}{{ max_price|floatformat:'0' }}{% endif %}" data-group="price"></label>
+            </div>
+          </fieldset>
+          <fieldset class="sf-pane" data-pane="rating" hidden>
+            <legend>Customer Ratings</legend>
+            {% for v, l in rating_choices %}<label class="sf-opt sf-check"><input type="radio" name="rating" value="{{ v }}" data-group="rating" data-toggle-radio{% if min_rating == v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
+            <p class="sf-note">Based on reviews from real buyers.</p>
+          </fieldset>
+          <fieldset class="sf-pane" data-pane="discount" hidden>
+            <legend>Discount</legend>
+            {% for v, l in discount_choices %}<label class="sf-opt sf-check"><input type="radio" name="discount" value="{{ v }}" data-group="discount" data-toggle-radio{% if min_discount == v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
+            <label class="sf-opt sf-check"><input type="checkbox" name="deals" value="1" data-group="discount"{% if deals_filter %} checked{% endif %}><span>Any deal (priced below M.R.P.)</span></label>
+          </fieldset>
+          <fieldset class="sf-pane" data-pane="avail" hidden>
+            <legend>Availability</legend>
+            <label class="sf-opt sf-check"><input type="checkbox" name="in_stock" value="1" data-group="avail"{% if in_stock %} checked{% endif %}><span>Exclude out of stock</span></label>
+          </fieldset>
+        </div>
+      </div>
+      <footer class="sf-foot">
+        <button type="submit" class="sf-go" id="sfGo">See <b id="sfCount">{{ products.count }}</b> product<span id="sfPl">{{ products.count|pluralize }}</span></button>
+      </footer>
+    </form>
+  </div>
+
+  {% if products %}
+  <div class="listing-panel listing-grid-panel">
+    <div class="products-grid">
+      {% for product in products %}{% include 'store/_product_card.html' %}{% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="listing-panel empty-state">
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <h3>Sorry, no results found</h3>
+    <p>Please check the spelling or try searching for something else.</p>
+    <a href="{% url 'store:products' %}" class="btn-primary">Browse all products</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var sheet = document.getElementById('sfSheet'), form = document.getElementById('sfForm');
+  if (!sheet) return;
+  var opener = null, timer = null;
+  function tab(name) {
+    sheet.querySelectorAll('.sf-tab').forEach(function (t) { var on = t.dataset.tab === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+    sheet.querySelectorAll('.sf-pane').forEach(function (p) { p.hidden = p.dataset.pane !== name; });
+  }
+  function open(name) {
+    opener = document.activeElement; sheet.hidden = false;
+    requestAnimationFrame(function () { sheet.classList.add('open'); });
+    document.body.style.overflow = 'hidden'; tab(name || 'sort'); dots();
+    var first = sheet.querySelector('.sf-tab.on'); if (first) first.focus();
+  }
+  function close() {
+    sheet.classList.remove('open'); document.body.style.overflow = '';
+    setTimeout(function () { sheet.hidden = true; }, 200);
+    if (opener) opener.focus();
+  }
+  document.getElementById('sfOpen').addEventListener('click', function () { open('sort'); });
+  document.querySelectorAll('[data-open-tab]').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.openTab); }); });
+  sheet.addEventListener('click', function (e) {
+    if (e.target === sheet || e.target.closest('[data-close]')) close();
+    var t = e.target.closest('.sf-tab'); if (t) tab(t.dataset.tab);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) close(); });
+
+  // Tap a selected rating / discount again to clear it
+  form.querySelectorAll('[data-toggle-radio]').forEach(function (r) {
+    r.addEventListener('mousedown', function () { r._was = r.checked; });
+    r.addEventListener('click', function () { if (r._was) { r.checked = false; r._was = false; changed(); } });
+  });
+  // Price ranges fill the min / max boxes; typing in them clears the range pick
+  form.addEventListener('change', function (e) {
+    if (e.target.name === '_range') {
+      var p = e.target.value.split('-');
+      form.min_price.value = p[0]; form.max_price.value = p[1];
+    } else if (e.target.name === 'min_price' || e.target.name === 'max_price') {
+      form.querySelectorAll('[name=_range]').forEach(function (r) { r.checked = false; });
+    }
+    changed();
+  });
+  form.addEventListener('input', function (e) { if (e.target.type === 'number') changed(); });
+  var cs = form.querySelector('[data-cat-search]');
+  if (cs) cs.addEventListener('input', function () {
+    var q = cs.value.trim().toLowerCase();
+    form.querySelectorAll('[data-cat-name]').forEach(function (l) { l.hidden = q && l.dataset.catName.indexOf(q) < 0; });
+  });
+  document.getElementById('sfClear').addEventListener('click', function () {
+    form.querySelectorAll('input[type=checkbox], input[type=radio]:not([name=sort])').forEach(function (i) { i.checked = false; });
+    form.querySelectorAll('input[type=number]').forEach(function (i) { i.value = ''; });
+    changed();
+  });
+
+  function params() {
+    var fd = new FormData(form), q = new URLSearchParams();
+    fd.forEach(function (v, k) { if (k !== '_range' && String(v).trim() !== '') q.append(k, v); });
+    return q;
+  }
+  function dots() {
+    ['category', 'price', 'rating', 'discount', 'avail'].forEach(function (g) {
+      var on = [].some.call(form.querySelectorAll('[data-group="' + g + '"]'), function (i) { return i.type === 'number' ? i.value.trim() !== '' : i.checked; });
+      var d = sheet.querySelector('[data-dot="' + g + '"]'); if (d) d.classList.toggle('on', on);
+    });
+  }
+  function changed() {
+    dots();
+    clearTimeout(timer);
+    var go = document.getElementById('sfGo'); go.classList.add('busy');
+    timer = setTimeout(function () {
+      var q = params(); q.set('_count', '1');
+      fetch(form.action + '?' + q.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          go.classList.remove('busy');
+          document.getElementById('sfCount').textContent = d.count;
+          document.getElementById('sfPl').textContent = d.count === 1 ? '' : 's';
+          go.disabled = d.count === 0;
+        }).catch(function () { go.classList.remove('busy'); });
+    }, 250);
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = params().toString();
+    window.location.href = form.action + (q ? '?' + q : '');
+  });
+})();
+</script>
+{% endblock %}

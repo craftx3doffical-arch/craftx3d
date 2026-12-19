@@ -1,0 +1,89 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Visitors — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}Visitors{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Visitors</h1>
+    <p class="page-sub">Everyone who opened your store — guests who never signed in as well as customers. Open a visitor to see each page they went through.</p>
+  </div>
+  <div class="in-head-r">
+    <a href="{% url 'manage:insights' %}?d={{ period }}" class="m-btn m-btn-outline">Graphs &amp; insights</a>
+    <nav class="in-periods" aria-label="Time range">
+      {% for key, label in periods %}<a href="?d={{ key }}{% if seg %}&seg={{ seg }}{% endif %}" class="{% if period == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+</div>
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">All visitors</span><b class="tm-kpi-v">{{ kpi.everyone }}</b><span class="tm-kpi-s">different people (browsers)</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Guests</span><b class="tm-kpi-v">{{ kpi.guests }}</b><span class="tm-kpi-s">{% if kpi.guest_pct is not None %}{{ kpi.guest_pct }}% never signed in{% else %}never signed in{% endif %}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Signed in</span><b class="tm-kpi-v">{{ kpi.signed }}</b><span class="tm-kpi-s">have an account</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Guests who viewed products</span><b class="tm-kpi-v">{{ kpi.guest_products }}</b><span class="tm-kpi-s">interested, but no account yet</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Guests who then signed in</span><b class="tm-kpi-v">{{ kpi.converted }}</b><span class="tm-kpi-s">browsed first, then logged in</span></div>
+</div>
+
+<nav class="op-tabs" aria-label="Visitor groups">
+  {% for key, label in segs %}<a href="?d={{ period }}{% if key %}&seg={{ key }}{% endif %}{% if sort != 'recent' %}&sort={{ sort }}{% endif %}" class="op-tab{% if seg == key %} on{% endif %}"><span>{{ label }}</span></a>{% endfor %}
+</nav>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head">
+    <span class="m-card-title">{{ page.paginator.count }} visitor{{ page.paginator.count|pluralize }}</span>
+    <form method="get" class="op-sort"><input type="hidden" name="d" value="{{ period }}">{% if seg %}<input type="hidden" name="seg" value="{{ seg }}">{% endif %}
+      <label><span>Sort</span><select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+        <option value="recent" {% if sort == 'recent' %}selected{% endif %}>Last seen</option>
+        <option value="first" {% if sort == 'first' %}selected{% endif %}>Newest visitors</option>
+        <option value="pages" {% if sort == 'pages' %}selected{% endif %}>Most pages</option>
+        <option value="products" {% if sort == 'products' %}selected{% endif %}>Most products viewed</option>
+        <option value="carts" {% if sort == 'carts' %}selected{% endif %}>Most added to cart</option>
+      </select></label></form>
+  </div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table vi-table">
+      <thead><tr><th>Visitor</th><th>Last seen</th><th class="hide-mobile">First seen</th><th>Visits</th><th>Pages</th><th>Products</th><th>Cart</th><th class="hide-mobile">Came from</th><th class="hide-mobile">Device</th><th class="hide-mobile">Last product viewed</th></tr></thead>
+      <tbody>
+      {% for v in visitors %}
+        <tr class="vi-row" data-href="{% url 'manage:visitor_detail' v.visitor_id %}">
+          <td>
+            <a class="tm-person" href="{% url 'manage:visitor_detail' v.visitor_id %}">
+              <span class="tm-av {% if v.user %}cu-av{% else %}vi-guest{% endif %}">{% if v.user %}{{ v.label|first|upper }}{% else %}?{% endif %}</span>
+              <span class="tm-person-t"><b>{{ v.label }}</b><span>{% if v.user %}Customer{% if not v.uid %} · signed in on another visit{% endif %}{% else %}Guest · not signed in{% endif %}{% if v.orders %} · <em class="vi-ordered">ordered</em>{% endif %}</span></span>
+            </a>
+          </td>
+          <td class="tm-num" title="{{ v.last|date:'d M Y, g:i A' }}">{{ v.last|ago }}</td>
+          <td class="hide-mobile tm-num">{{ v.first|date:"d M, g:i A" }}</td>
+          <td class="tm-num">{{ v.visits }}</td>
+          <td class="tm-num">{{ v.pages }}</td>
+          <td class="tm-num">{{ v.products }}</td>
+          <td class="tm-num">{% if v.carts %}<b class="vi-cart">{{ v.carts }}</b>{% else %}<span class="tm-muted">0</span>{% endif %}</td>
+          <td class="hide-mobile">{{ v.source }}</td>
+          <td class="hide-mobile">{{ v.device }}</td>
+          <td class="hide-mobile vi-lastp">{% if v.last_product %}{{ v.last_product.name|truncatechars:30 }}{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="10" class="tm-empty">No visitors in this period yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+<p class="in-since">A visitor is one browser. The same person on a phone and a computer counts as two until they sign in on both. No names, IP addresses or locations are recorded for guests.</p>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.addEventListener('click', function (e) {
+  var r = e.target.closest('.vi-row'); if (!r || e.target.closest('a')) return;
+  location.href = r.dataset.href;
+});
+</script>
+{% endblock %}

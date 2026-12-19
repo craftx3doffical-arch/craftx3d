@@ -1,0 +1,36 @@
+<div class="m-card" style="margin-bottom:16px;">
+  <div class="m-card-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div style="flex:1;min-width:240px;"><div class="m-card-title">{{ heading }} <span class="sf-count">{{ tiles|length }}</span></div>
+    <div style="font-size:.78rem;color:var(--m-muted);margin-top:2px;">{{ hint }}</div></div>
+    <a href="{% url 'manage:home_tile_add' %}?section={{ section }}" class="m-btn m-btn-outline m-btn-sm">+ Add</a>
+  </div>
+  <div class="m-table-wrap">
+    <table class="m-table">
+      <thead><tr><th>PREVIEW</th><th>TITLE</th><th class="hide-mobile">GOES TO</th><th class="hide-mobile">ORDER</th><th>STATUS</th><th>ACTION</th></tr></thead>
+      <tbody>
+        {% for t in tiles %}
+        <tr>
+          <td>
+            {% if t.image %}<span class="ht-thumb"><img src="{{ t.image.url }}" alt=""></span>
+            {% elif t.section == 'price' and t.price_text %}<span class="ht-thumb ht-under" style="background-color:{{ t.bg_color|default:'#E8173F' }}"><small>Under</small><b style="color:{{ t.text_color|default:'#FFE11B' }}">{{ t.price_text }}</b></span>
+            {% else %}<span class="ht-thumb ht-text" style="background:{{ t.bg_color|default:'#FFF3E8' }}">{{ t.title|truncatechars:14 }}</span>{% endif %}
+          </td>
+          <td><div style="font-weight:600;">{{ t.title }}</div>{% if t.subtitle %}<div style="font-size:.76rem;color:var(--m-muted);">{{ t.subtitle }}</div>{% endif %}</td>
+          <td class="hide-mobile"><code style="font-size:.76rem;background:var(--m-bg);padding:2px 6px;border-radius:4px;">{{ t.url }}</code></td>
+          <td class="hide-mobile">{{ t.display_order }}</td>
+          <td><span id="tileStatus{{ t.pk }}" class="m-badge {% if t.is_active %}badge-success{% else %}badge-muted{% endif %}">{{ t.is_active|yesno:"Active,Hidden" }}</span></td>
+          <td style="white-space:nowrap;">
+            <a href="{% url 'manage:home_tile_edit' t.pk %}" class="m-btn m-btn-outline m-btn-sm">Edit</a>
+            <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="toggleTile({{ t.pk }}, this)">{{ t.is_active|yesno:"Hide,Show" }}</button>
+            <button type="button" class="m-btn-icon" onclick="deleteTile({{ t.pk }}, '{{ t.title|escapejs }}')" title="Delete" aria-label="Delete">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" style="text-align:center;padding:32px;color:var(--m-muted);">No tiles yet — <a href="{% url 'manage:home_tile_add' %}?section={{ section }}">add the first one</a>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

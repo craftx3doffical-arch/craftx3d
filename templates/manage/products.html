@@ -1,0 +1,274 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Products — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Catalogue{% endblock %}
+{% block breadcrumb_current %}Products{% endblock %}
+{% block content %}
+{% with edit=can.products %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Products</h1>
+    <p class="page-sub">{{ total_all }} product{{ total_all|pluralize }} in your catalogue · {{ counts.live }} live in the store{% if filtered %} (matching your filters){% endif %}</p>
+  </div>
+  <div class="page-header-actions">
+    {% if can.inventory %}<a href="{% url 'manage:export_inventory' %}" class="m-btn m-btn-outline">{% icon "download" %} Export CSV</a>{% endif %}
+    {% if edit == 'edit' or edit == 'full' %}<a href="{% url 'manage:product_add' %}" class="m-btn m-btn-primary">+ Add product</a>{% endif %}
+  </div>
+</div>
+
+<nav class="op-tabs" aria-label="Product status">
+  {% for key, label in tabs %}
+  <a href="?{{ qs_tabless }}{% if key %}{% if qs_tabless %}&{% endif %}tab={{ key }}{% endif %}" class="op-tab{% if tab == key %} on{% endif %}{% if key == 'out' %} op-tab-cancel{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>
+    <span>{{ label }}</span><b class="{% if key == 'out' and counts.out %}op-hot{% endif %}">{% if key == '' %}{{ counts.all }}{% elif key == 'live' %}{{ counts.live }}{% elif key == 'hidden' %}{{ counts.hidden }}{% elif key == 'out' %}{{ counts.out }}{% elif key == 'low' %}{{ counts.low }}{% else %}{{ counts.mto }}{% endif %}</b>
+  </a>
+  {% if key == 'hidden' %}<span class="op-tab-sep" aria-hidden="true"></span>{% endif %}
+  {% endfor %}
+</nav>
+
+<div class="op-toolbar pc-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+    {% if selected_cat %}<input type="hidden" name="category" value="{{ selected_cat }}">{% endif %}
+    {% if sort != 'new' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    {% if view_mode == 'grid' %}<input type="hidden" name="view" value="grid">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search by product name, link name or category…" aria-label="Search products">
+    {% if search %}<a href="?{% if tab %}tab={{ tab }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort pc-filters">
+    {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+    {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    {% if view_mode == 'grid' %}<input type="hidden" name="view" value="grid">{% endif %}
+    <label><span>Category</span>
+      <select name="category" class="m-field m-field-select" onchange="this.form.submit()">
+        <option value="">All categories</option>
+        {% for c in categories %}<option value="{{ c.pk }}" {% if selected_cat == c.pk|stringformat:"d" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        {% if uncategorized %}<option value="none" {% if selected_cat == 'none' %}selected{% endif %}>No category ({{ uncategorized }})</option>{% endif %}
+      </select></label>
+    <label><span>Sort</span>
+      <select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+        {% for key, label in sorts %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+  </form>
+  <div class="pc-view" role="group" aria-label="Layout">
+    <a href="?{{ qs_viewless }}" class="{% if view_mode == 'table' %}on{% endif %}" title="Table" aria-label="Table view"{% if view_mode == 'table' %} aria-current="true"{% endif %}>{% icon "list" %}</a>
+    <a href="?{{ qs_viewless }}{% if qs_viewless %}&{% endif %}view=grid" class="{% if view_mode == 'grid' %}on{% endif %}" title="Grid" aria-label="Grid view"{% if view_mode == 'grid' %} aria-current="true"{% endif %}>{% icon "grid" %}</a>
+  </div>
+</div>
+
+{% if search or selected_cat %}<p class="op-result">{{ page.paginator.count }} product{{ page.paginator.count|pluralize }}{% if search %} for “{{ search }}”{% endif %}{% if selected_cat %} in the chosen category{% endif %}. <a href="?{% if tab %}tab={{ tab }}{% endif %}">Clear filters</a></p>{% endif %}
+
+{% if edit == 'edit' or edit == 'full' %}
+<form id="bulkForm" method="post" action="{% url 'manage:product_bulk' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="action" id="bulkAction"></form>
+<div class="pc-bulk" id="pcBulk" hidden>
+  <b><span id="pcBulkN">0</span> selected</b>
+  <button type="button" class="m-btn m-btn-outline m-btn-sm" data-bulk="show">Show in store</button>
+  <button type="button" class="m-btn m-btn-outline m-btn-sm" data-bulk="hide">Hide</button>
+  <button type="button" class="m-btn m-btn-outline m-btn-sm" data-bulk="feature">Mark featured</button>
+  <button type="button" class="m-btn m-btn-outline m-btn-sm" data-bulk="unfeature">Unfeature</button>
+  <span class="pc-bulk-move">
+    <select name="category" form="bulkForm" class="m-field m-field-select" aria-label="Move to category">
+      <option value="">Move to category…</option>
+      {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+      <option value="none">No category</option>
+    </select>
+    <button type="button" class="m-btn m-btn-outline m-btn-sm" data-bulk="category">Move</button>
+  </span>
+  {% if edit == 'full' %}<button type="button" class="m-btn m-btn-sm pc-bulk-del" data-bulk="delete">{% icon "trash" %} Delete</button>{% endif %}
+  <button type="button" class="pc-bulk-x" id="pcBulkClear" aria-label="Clear selection">✕</button>
+</div>
+{% endif %}
+
+{% if products %}
+  {% if view_mode == 'table' %}
+  <div class="m-card pc-card">
+    <div class="m-table-wrap">
+      <table class="m-table pc-table">
+        <thead><tr>
+          {% if edit == 'edit' or edit == 'full' %}<th class="pc-chk"><input type="checkbox" id="pcAll" aria-label="Select all on this page"></th>{% endif %}
+          <th>Product</th><th class="hide-mobile">Category</th><th>Price</th><th>Stock</th>
+          <th class="pc-num hide-mobile" title="Units sold in paid orders, last {{ days }} days">Sold <small>{{ days }}d</small></th>
+          {% if can.customers %}<th class="pc-num hide-mobile pc-views" title="Product page views, last {{ days }} days">Views <small>{{ days }}d</small></th>{% endif %}
+          <th>Live</th><th class="hide-mobile pc-upd">Updated</th><th class="pc-act"><span class="sr-only">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          {% for p in products %}
+          <tr class="{% if not p.is_active %}pc-off{% endif %}" data-row="{{ p.pk }}">
+            {% if edit == 'edit' or edit == 'full' %}<td class="pc-chk"><input type="checkbox" name="ids" value="{{ p.pk }}" form="bulkForm" class="pc-sel" aria-label="Select {{ p.name }}"></td>{% endif %}
+            <td>
+              <a class="pc-prod" href="{% url 'manage:product_edit' p.pk %}">
+                {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+                <span class="pc-prod-t">
+                  <b>{{ p.name }}</b>
+                  <small>
+                    {% if not p.is_active %}<span class="pc-tag pc-tag-off">Hidden</span>{% endif %}
+                    {% if p.is_featured %}<span class="pc-tag pc-tag-feat">Featured</span>{% endif %}
+                    {% if p.is_bestseller %}<span class="pc-tag pc-tag-best">Bestseller</span>{% endif %}
+                    {% if p.customization_type != 'none' %}<span class="pc-tag">Customisable</span>{% endif %}
+                    {% if p.is_new %}<span class="pc-tag pc-tag-new">New</span>{% endif %}
+                    <span class="pc-slug">/{{ p.slug }}</span>
+                  </small>
+                </span>
+              </a>
+            </td>
+            <td class="hide-mobile pc-cat">{% if p.category %}{{ p.category.name }}{% else %}<span class="pc-none">No category</span>{% endif %}</td>
+            <td class="pc-price"><b>₹{{ p.base_price|floatformat:"-2" }}</b>{% if p.discount_percent %}<small><s>₹{{ p.compare_price|floatformat:"-2" }}</s> <em>{{ p.discount_percent }}% off</em></small>{% endif %}</td>
+            <td class="pc-stk"><span class="pc-stock is-{{ p.state }}">{% if p.state == 'mto' %}Made to order{% elif p.state == 'out' %}Out of stock{% else %}{{ p.stock }} <i>{% if p.state == 'low' %}low{% else %}in stock{% endif %}</i>{% endif %}</span></td>
+            <td class="pc-num hide-mobile">{% if p.sold30 %}<b>{{ p.sold30 }}</b>{% else %}<span class="pc-zero">0</span>{% endif %}</td>
+            {% if can.customers %}<td class="pc-num hide-mobile pc-views">{% if p.views30 %}{{ p.views30 }}{% else %}<span class="pc-zero">0</span>{% endif %}</td>{% endif %}
+            <td class="pc-livec">
+              <label class="pc-switch" title="{% if p.is_active %}Live in the store — click to hide{% else %}Hidden — click to show in the store{% endif %}">
+                <input type="checkbox" class="pc-live" data-pk="{{ p.pk }}" {% if p.is_active %}checked{% endif %} {% if edit != 'edit' and edit != 'full' %}disabled{% endif %} aria-label="Show {{ p.name }} in the store">
+                <span></span>
+              </label>
+            </td>
+            <td class="hide-mobile pc-upd" title="{{ p.updated_at|date:'d M Y, g:i A' }}">{{ p.updated_at|ago }}</td>
+            <td class="pc-act">
+              <div class="pc-acts">
+                <a href="{% url 'manage:product_edit' p.pk %}" class="m-btn m-btn-outline m-btn-sm">{% if edit == 'edit' or edit == 'full' %}Edit{% else %}View{% endif %}</a>
+                <a href="{% url 'store:product_detail' p.slug %}" target="_blank" rel="noopener" class="m-btn-icon" title="Open in the store" aria-label="Open {{ p.name }} in the store">{% icon "external" %}</a>
+                {% if edit == 'full' %}<button type="button" class="m-btn-icon pc-del" data-url="{% url 'manage:product_delete' p.pk %}" data-name="{{ p.name }}" title="Delete" aria-label="Delete {{ p.name }}">{% icon "trash" %}</button>{% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="pc-grid">
+    {% for p in products %}
+    <article class="pc-tile{% if not p.is_active %} pc-off{% endif %}" data-row="{{ p.pk }}">
+      {% if edit == 'edit' or edit == 'full' %}<label class="pc-tile-chk"><input type="checkbox" name="ids" value="{{ p.pk }}" form="bulkForm" class="pc-sel" aria-label="Select {{ p.name }}"></label>{% endif %}
+      <a href="{% url 'manage:product_edit' p.pk %}" class="pc-tile-img">
+        {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="{{ p.name }}" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+        {% if p.discount_percent %}<span class="pc-tile-off">{{ p.discount_percent }}% off</span>{% endif %}
+      </a>
+      <div class="pc-tile-b">
+        <span class="pc-tile-cat">{{ p.category.name|default:"No category" }}</span>
+        <a href="{% url 'manage:product_edit' p.pk %}" class="pc-tile-name">{{ p.name }}</a>
+        <div class="pc-price"><b>₹{{ p.base_price|floatformat:"-2" }}</b>{% if p.discount_percent %} <small><s>₹{{ p.compare_price|floatformat:"-2" }}</s></small>{% endif %}</div>
+        <div class="pc-tile-meta">
+          <span class="pc-stock is-{{ p.state }}">{% if p.state == 'mto' %}Made to order{% elif p.state == 'out' %}Out of stock{% else %}{{ p.stock }} <i>{% if p.state == 'low' %}low{% else %}in stock{% endif %}</i>{% endif %}</span>
+          <span class="pc-tile-sold">{{ p.sold30 }} sold · {{ days }}d</span>
+        </div>
+      </div>
+      <div class="pc-tile-f">
+        <label class="pc-switch" title="Show in store">
+          <input type="checkbox" class="pc-live" data-pk="{{ p.pk }}" {% if p.is_active %}checked{% endif %} {% if edit != 'edit' and edit != 'full' %}disabled{% endif %} aria-label="Show {{ p.name }} in the store"><span></span>
+        </label>
+        <span class="pc-live-t">{% if p.is_active %}Live{% else %}Hidden{% endif %}</span>
+        <a href="{% url 'manage:product_edit' p.pk %}" class="m-btn m-btn-outline m-btn-sm">{% if edit == 'edit' or edit == 'full' %}Edit{% else %}View{% endif %}</a>
+        {% if edit == 'full' %}<button type="button" class="m-btn-icon pc-del" data-url="{% url 'manage:product_delete' p.pk %}" data-name="{{ p.name }}" title="Delete" aria-label="Delete {{ p.name }}">{% icon "trash" %}</button>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% else %}
+<div class="op-empty">
+  <div class="op-empty-ico">{% icon "box" %}</div>
+  {% if not total_all %}<b>No products yet.</b><span>Add your first product and it will show here.</span>
+    {% if edit == 'edit' or edit == 'full' %}<a href="{% url 'manage:product_add' %}" class="m-btn m-btn-primary" style="margin-top:10px">+ Add product</a>{% endif %}
+  {% elif search %}<b>No products match “{{ search }}”.</b><span>Check the spelling or try part of the name.</span>
+  {% else %}<b>Nothing here right now.</b><span>{% if tab == 'out' %}Every tracked product has stock.{% elif tab == 'low' %}No product is below its low-stock level.{% elif tab == 'hidden' %}Every product is live in the store.{% else %}Try another tab or category.{% endif %}</span>{% endif %}
+</div>
+{% endif %}
+
+{% if page.paginator.num_pages > 1 %}
+<nav class="al-pager op-pager" aria-label="Pages">
+  {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} products</span>
+  {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+</nav>
+{% endif %}
+
+<!-- Delete one product -->
+<div class="m-modal-overlay" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+  <div class="m-modal" style="max-width:420px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="delTitle">Delete product?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>Delete <strong id="deleteTarget"></strong>? Its photos and details are removed for good. Past orders keep their own copy of the name and price.</p><p class="pc-tip">To take it off the store for now, switch <b>Live</b> off instead.</p></div>
+    <div class="m-modal-footer">
+      <button type="button" class="m-btn m-btn-outline" data-close>Cancel</button>
+      <form id="deleteForm" method="post">{% csrf_token %}<button type="submit" class="m-btn m-btn-danger">{% if needs_ok %}Ask owner to delete{% else %}Delete{% endif %}</button></form>
+    </div>
+  </div>
+</div>
+<!-- Delete ticked products -->
+<div class="m-modal-overlay" id="bulkDelModal" role="dialog" aria-modal="true" aria-labelledby="bdTitle">
+  <div class="m-modal" style="max-width:420px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="bdTitle">Delete <span id="bdN"></span> products?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>The ticked products and their photos are removed for good. This can't be undone.</p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><button type="button" class="m-btn m-btn-danger" id="bdGo">Delete</button></div>
+  </div>
+</div>
+<div class="op-toasts" id="pcToasts" aria-live="polite"></div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}';
+  function $(id) { return document.getElementById(id); }
+  function toast(msg, bad) {
+    var t = document.createElement('div'); t.className = 'op-toast' + (bad ? ' op-toast-err' : '');
+    t.textContent = msg; $('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 2800);
+  }
+  document.querySelectorAll('.m-modal-overlay').forEach(function (m) {
+    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-close]')) m.classList.remove('show'); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.m-modal-overlay.show').forEach(function (m) { m.classList.remove('show'); }); });
+
+  // Delete one
+  document.querySelectorAll('.pc-del').forEach(function (b) {
+    b.addEventListener('click', function () {
+      $('deleteTarget').textContent = b.dataset.name; $('deleteForm').action = b.dataset.url; $('deleteModal').classList.add('show');
+    });
+  });
+
+  // Live switch
+  document.querySelectorAll('.pc-live').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var want = box.checked;
+      fetch('/manage/products/' + box.dataset.pk + '/toggle/', { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { if (!r.ok) throw r; return r.json(); })
+        .then(function (d) {
+          box.checked = d.is_active;
+          var row = box.closest('[data-row]'); row.classList.toggle('pc-off', !d.is_active);
+          var lt = row.querySelector('.pc-live-t'); if (lt) lt.textContent = d.is_active ? 'Live' : 'Hidden';
+          toast(d.is_active ? 'Now live in the store' : 'Hidden from the store');
+        })
+        .catch(function () { box.checked = !want; toast("Couldn't save — check your access and try again.", true); });
+    });
+  });
+
+  // Bulk selection
+  var bar = $('pcBulk'); if (!bar) return;
+  var sels = [].slice.call(document.querySelectorAll('.pc-sel')), all = $('pcAll');
+  function sync() {
+    var n = sels.filter(function (s) { return s.checked; }).length;
+    $('pcBulkN').textContent = n; bar.hidden = !n;
+    sels.forEach(function (s) { s.closest('[data-row]').classList.toggle('pc-picked', s.checked); });
+    if (all) { all.checked = n && n === sels.length; all.indeterminate = n > 0 && n < sels.length; }
+  }
+  sels.forEach(function (s) { s.addEventListener('change', sync); });
+  if (all) all.addEventListener('change', function () { sels.forEach(function (s) { s.checked = all.checked; }); sync(); });
+  $('pcBulkClear').addEventListener('click', function () { sels.forEach(function (s) { s.checked = false; }); sync(); });
+  function go(action) { $('bulkAction').value = action; $('bulkForm').submit(); }
+  bar.querySelectorAll('[data-bulk]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var a = b.dataset.bulk;
+      if (a === 'category' && !bar.querySelector('select').value) { toast('Choose a category first.', true); return; }
+      if (a === 'delete') { $('bdN').textContent = $('pcBulkN').textContent; $('bulkDelModal').classList.add('show'); return; }
+      go(a);
+    });
+  });
+  $('bdGo').addEventListener('click', function () { go('delete'); });
+  sync();
+})();
+</script>
+{% endblock %}

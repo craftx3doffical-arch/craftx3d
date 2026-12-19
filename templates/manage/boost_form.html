@@ -1,0 +1,156 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Boost a product — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Boost products{% endblock %}
+{% block breadcrumb_current %}New boost{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Boost a product</h1>
+    <p class="page-sub">Choose the product, then the customers who get the email.</p>
+  </div>
+  <a href="{% url 'manage:boosts' %}" class="m-btn m-btn-outline">Cancel</a>
+</div>
+{% include 'manage/_mail_off.html' %}
+
+<form method="post" id="bo" class="bo" data-max="{{ boost_max }}">
+  {% csrf_token %}
+  <div class="bo-main">
+    <section class="m-card bo-card">
+      <h2><i>1</i> Product</h2>
+      <input type="search" class="m-field" id="boFind" placeholder="Search products…" aria-label="Search products">
+      <div class="bo-prods" id="boProds">
+        {% for p in products %}{% with img=p.main_image price=p.deal_price|default:p.base_price %}
+        <label class="bo-prod" data-t="{{ p.name|lower }}"><input type="radio" name="product" value="{{ p.pk }}" data-name="{{ p.name }}" data-price="{{ price|floatformat:'-2g' }}" data-img="{% if img %}{{ img.image.url }}{% endif %}"{% if form.product == p.pk|stringformat:"d" %} checked{% endif %}>
+          {% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}
+          <span><b>{{ p.name }}</b><small>₹{{ price|floatformat:"-2g" }}{% if not p.is_in_stock %} · Out of stock{% endif %}</small></span></label>
+        {% endwith %}{% endfor %}
+      </div>
+    </section>
+
+    <section class="m-card bo-card">
+      <h2><i>2</i> Customers <span id="boCount">0 chosen</span></h2>
+      {% if people %}
+      <div class="bo-tabs" id="boTabs" role="group" aria-label="Show customers">
+        <button type="button" class="on" data-g="all">All customers <b></b></button>
+        <button type="button" data-g="buyer">Ordered before <b></b></button>
+        <button type="button" data-g="new">No orders yet <b></b></button>
+        <button type="button" data-g="like">Has this in wishlist or cart <b></b></button>
+        <button type="button" data-g="had">Bought this product <b></b></button>
+      </div>
+      <div class="bo-pick">
+        <label class="op-f bo-find"><span>Search</span><input type="search" class="m-field" id="boWho" placeholder="Name or email"></label>
+        <label class="op-f"><span>Sort by</span><select class="m-field m-field-select" id="boSort"><option value="last">Latest order</option><option value="login">Latest sign-in</option><option value="joined">Newest account</option><option value="n">Most orders</option><option value="spent">Highest spending</option></select></label>
+        <label class="op-f bo-many"><span>How many</span><input type="number" class="m-field" id="boMany" min="1" max="{{ boost_max }}" value="{% if n_ok < 25 %}{{ n_ok|default:1 }}{% else %}25{% endif %}"></label>
+        <button type="button" class="m-btn m-btn-outline" id="boAuto">Choose from the top</button>
+      </div>
+      <p class="bo-hint" id="boMsg" role="status">Tick customers yourself, or choose from the top of the list. That skips anyone who got a boost in the last 7 days.</p>
+      <div class="m-table-wrap bo-people">
+        <table class="m-table tm-table it-table ml-table">
+          <thead><tr><th class="bo-x"><input type="checkbox" id="boAll" aria-label="Tick all customers shown"></th><th>Customer</th><th class="it-n">Orders</th><th class="it-n">Spent</th><th>Last order</th><th>Last sign-in</th><th>Last boost</th></tr></thead>
+          <tbody id="boRows">
+          {% for u in people %}
+            <tr data-t="{{ u.label|lower }} {{ u.mail|lower }}" data-n="{{ u.n_orders }}" data-spent="{% if u.spent %}{{ u.spent|stringformat:'.2f' }}{% endif %}" data-last="{{ u.last_order|date:'U' }}" data-login="{{ u.last_login|date:'U' }}" data-joined="{{ u.date_joined|date:'U' }}" data-had=",{{ u.bought|join:',' }}," data-like=",{{ u.likes|join:',' }},"{% if u.recent %} data-recent{% endif %}{% if not u.can_mail %} class="is-off"{% endif %}>
+              <td class="bo-x"><input type="checkbox" name="customer" value="{{ u.pk }}" id="u{{ u.pk }}"{% if not u.can_mail %} disabled{% elif u.pk in form.picked %} checked{% endif %}></td>
+              <td><label for="u{{ u.pk }}"><b>{{ u.label }}</b><small>{% if u.off %}Asked not to get offers{% else %}{{ u.mail|default:"No email" }}{% endif %}</small></label></td>
+              <td class="it-n">{{ u.n_orders }}</td><td class="it-n">₹{{ u.spent|default:0|floatformat:"0g" }}</td><td>{% if u.last_order %}{{ u.last_order|date:"j M Y" }}{% else %}<span class="tm-muted">None yet</span>{% endif %}</td><td>{% if u.last_login %}{{ u.last_login|date:"j M Y" }}{% else %}<span class="tm-muted">Never</span>{% endif %}</td><td>{% if u.last_boost %}{{ u.last_boost|date:"j M Y" }}{% else %}<span class="tm-muted">Never</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="tm-empty" id="boNone" hidden></p>
+      </div>
+      {% else %}<p class="tm-empty">No customer has an account yet. They show here after they sign up.</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="bo-side">
+    <section class="m-card bo-card">
+      <h2><i>3</i> Email</h2>
+      <label class="op-f"><span>Subject</span><input class="m-field" name="subject" id="boSubject" maxlength="150" required value="{{ form.subject }}"></label>
+      <label class="op-f"><span>Message</span><textarea class="m-field" name="message" id="boText" rows="4" maxlength="1000" required>{{ form.message }}</textarea></label>
+      <div class="bo-prev" aria-label="Email preview">
+        <header>Craft<b>X3D</b></header>
+        <div><p id="pvText"></p><img id="pvImg" alt="" hidden><b id="pvName">Choose a product</b><span id="pvPrice"></span><i>See this product</i><small>Every email has a link to stop offers.</small></div>
+      </div>
+      <button type="submit" class="m-btn m-btn-primary bo-go" id="boGo">Continue</button>
+      <p class="bo-hint">Nothing is sent until you press Send on the next page.</p>
+    </section>
+  </aside>
+</form>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var f = document.getElementById('bo'), $ = function (i) { return document.getElementById(i); }, max = +f.dataset.max;
+  var rows = [].slice.call(document.querySelectorAll('#boRows tr')), subject = $('boSubject'), typed = !!subject.value, list = function () {};
+  function box(r) { return r.querySelector('input'); }
+  function product() { return f.querySelector('input[name=product]:checked'); }
+  function filter(input, list) {
+    input.addEventListener('input', function () { var q = input.value.trim().toLowerCase(); list.forEach(function (x) { x.hidden = !!q && x.dataset.t.indexOf(q) < 0; }); count(); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  }
+  function count() {
+    if (!rows.length) return 0;
+    var n = rows.filter(function (r) { return box(r).checked; }).length, seen = rows.filter(function (r) { return !r.hidden && !box(r).disabled; });
+    $('boCount').textContent = n + ' chosen'; $('boCount').classList.toggle('is-bad', n > max);
+    $('boGo').textContent = n ? 'Continue with ' + n + ' customer' + (n > 1 ? 's' : '') : 'Continue';
+    $('boAll').checked = seen.length > 0 && seen.every(function (r) { return box(r).checked; });
+    return n;
+  }
+  function preview() {
+    var p = product();
+    $('pvText').textContent = $('boText').value;
+    if (!p) return;
+    $('pvName').textContent = p.dataset.name; $('pvPrice').textContent = '₹' + p.dataset.price;
+    $('pvImg').hidden = !p.dataset.img; if (p.dataset.img) $('pvImg').src = p.dataset.img;
+    if (!typed) subject.value = 'We picked this for you: ' + p.dataset.name.slice(0, 110);
+  }
+  filter($('boFind'), [].slice.call(document.querySelectorAll('.bo-prod')));
+  subject.addEventListener('input', function () { typed = !!subject.value; });
+  $('boText').addEventListener('input', preview);
+  $('boProds').addEventListener('change', function () { preview(); list(); });
+  if (rows.length) {
+    var group = 'all', tabs = [].slice.call(document.querySelectorAll('#boTabs button'));
+    var inGroup = function (r, g) {
+      var p = product(), id = p ? ',' + p.value + ',' : '';
+      return g === 'all' || (g === 'buyer' && +r.dataset.n > 0) || (g === 'new' && +r.dataset.n === 0) ||
+        (g === 'like' && !!id && r.dataset.like.indexOf(id) >= 0) || (g === 'had' && !!id && r.dataset.had.indexOf(id) >= 0);
+    };
+    list = function () {
+      var q = $('boWho').value.trim().toLowerCase(), shown = 0;
+      rows.forEach(function (r) { r.hidden = !inGroup(r, group) || (!!q && r.dataset.t.indexOf(q) < 0); if (!r.hidden) shown++; });
+      tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.g === group); t.setAttribute('aria-pressed', t.dataset.g === group); t.lastElementChild.textContent = rows.filter(function (r) { return inGroup(r, t.dataset.g); }).length; });
+      $('boNone').hidden = shown > 0;
+      $('boNone').textContent = (group === 'like' || group === 'had') && !product() ? 'Choose a product first.' : 'No customers here.';
+      count();
+    };
+    var sort = function () {
+      var s = $('boSort').value;
+      rows.sort(function (a, b) { return (+b.dataset[s] || 0) - (+a.dataset[s] || 0); }).forEach(function (r) { $('boRows').appendChild(r); });
+    };
+    $('boTabs').addEventListener('click', function (e) { var t = e.target.closest('button'); if (t) { group = t.dataset.g; list(); } });
+    $('boWho').addEventListener('input', list);
+    $('boWho').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    $('boSort').addEventListener('change', sort);
+    $('boMany').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('boAuto').click(); } });
+    $('boRows').addEventListener('change', count);
+    $('boAll').addEventListener('change', function () { var on = this.checked; rows.forEach(function (r) { if (!r.hidden && !box(r).disabled) box(r).checked = on; }); count(); });
+    $('boAuto').addEventListener('click', function () {
+      var want = Math.max(1, Math.min(max, parseInt($('boMany').value, 10) || 1));
+      var ok = rows.filter(function (r) { return !r.hidden && !box(r).disabled && !('recent' in r.dataset); }).slice(0, want);
+      rows.forEach(function (r) { box(r).checked = ok.indexOf(r) >= 0; });
+      $('boMany').value = want;
+      $('boMsg').textContent = ok.length < want ? 'Only ' + ok.length + ' customer' + (ok.length === 1 ? '' : 's') + ' in this list can get it now.' : ok.length + ' chosen. You can still tick or untick anyone.';
+      count();
+    });
+    sort();
+  }
+  f.addEventListener('submit', function (e) {
+    var n = count(), why = !product() ? 'Choose a product to boost.' : !n ? 'Choose at least one customer.' : n > max ? 'Choose ' + max + ' customers or fewer.' : '';
+    if (why) { e.preventDefault(); alert(why); }
+  });
+  preview(); list(); count();
+})();
+</script>
+{% endblock %}

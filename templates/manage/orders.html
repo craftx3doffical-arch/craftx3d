@@ -1,0 +1,107 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Orders — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Orders{% endblock %}
+{% block breadcrumb_current %}{% if status_filter == 'pending' %}New{% elif status_filter == 'printing' %}Printing{% elif status_filter == 'shipped' %}Shipped{% else %}Active orders{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Orders</h1>
+    <p class="page-sub"><b data-op-count="active">{{ counts.active }}</b> to work on{% if today_new %} · {{ today_new }} placed today{% endif %}. Delivered and cancelled orders move to their own pages.</p>
+  </div>
+  <div class="tm-head-actions">
+    <form method="post" action="{% url 'manage:sync_payments' %}" class="tm-inline" onsubmit="this.querySelector('button').textContent='Checking…';">
+      {% csrf_token %}
+      <button type="submit" class="m-btn m-btn-outline" title="Ask Razorpay about recent unpaid orders and recover any that were actually paid">{% icon "refresh" %} Sync payments</button>
+    </form>
+    <a href="{% url 'manage:export_orders' %}" class="m-btn m-btn-outline">Download CSV</a>
+  </div>
+</div>
+
+{% include 'manage/_orders_tabs.html' with here='active' %}
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+    {% if sort != 'new' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search order ID, customer, phone, city, product, tracking…" aria-label="Search orders">
+    {% if search %}<a href="?{% if status_filter %}status={{ status_filter }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort">
+    {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+    {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    <label><span>Sort</span>
+      <select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+        <option value="new" {% if sort != 'old' %}selected{% endif %}>Newest first</option>
+        <option value="old" {% if sort == 'old' %}selected{% endif %}>Oldest first</option>
+      </select></label>
+  </form>
+</div>
+
+{% if search %}<p class="op-result">{{ page.paginator.count }} result{{ page.paginator.count|pluralize }} for “{{ search }}”{% if counts.delivered or counts.cancelled %} in active orders. Also search <a href="{% url 'manage:delivered_orders' %}?q={{ search|urlencode }}">Delivered</a> or <a href="{% url 'manage:cancelled_orders' %}?q={{ search|urlencode }}">Cancelled</a>.{% endif %}</p>{% endif %}
+
+<div class="op-list" id="opList">
+  {% for o in orders %}
+    {% include 'manage/_order_card.html' %}
+  {% empty %}
+  <div class="op-empty">
+    <div class="op-empty-ico">{% icon "box" %}</div>
+    {% if search %}<b>No active orders match “{{ search }}”.</b><span>Try the order ID, phone number or customer name.</span>
+    {% elif status_filter %}<b>Nothing in {% if status_filter == 'pending' %}New{% elif status_filter == 'printing' %}Printing{% else %}Shipped{% endif %} right now.</b><span>Orders show here when they reach this stage.</span>
+    {% else %}<b>You're all caught up.</b><span>New paid orders show here as soon as the customer pays.</span>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<nav class="al-pager op-pager" aria-label="Pages">
+  {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+</nav>
+{% endif %}
+
+{% include 'manage/_order_actions.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var filter = '{{ status_filter|escapejs }}';
+  var LABEL = { pending: 'New', printing: 'Printing', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' };
+  document.addEventListener('op:moved', function (e) {
+    var oid = e.detail.oid, d = e.detail.data;
+    var card = document.querySelector('.oc[data-oid="' + oid + '"]');
+    if (!card) return;
+    var leaves = d.page_url || (filter && filter !== d.status);
+    if (leaves) {
+      card.classList.add('oc-out');
+      setTimeout(function () {
+        card.remove();
+        if (!document.querySelector('#opList .oc')) location.reload();
+      }, 320);
+    } else {
+      // Still on this tab (All): refresh its stage chip and next button
+      card.dataset.status = d.status;
+      var chip = card.querySelector('.oc-stage');
+      chip.className = 'oc-stage st-' + d.status; chip.querySelector('b').textContent = d.label;
+      chip.querySelector('small').textContent = 'just now';
+      var nb = card.querySelector('.oc-next');
+      if (nb && d.next) { nb.dataset.opMove = d.next.status; nb.textContent = d.next.label; nb.disabled = false; }
+      card.classList.add('oc-flash'); setTimeout(function () { card.classList.remove('oc-flash'); }, 900);
+    }
+    var msg = 'Order <b>#' + oid + '</b> moved to <b>' + (LABEL[d.status] || d.label) + '</b>.';
+    if (d.page_url) msg += ' <a href="' + d.page_url + '">View in ' + d.page_label + '</a>';
+    opToast(msg, d.status === 'cancelled' ? 'warn' : 'ok');
+  });
+  // ⋯ menus
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('.oc-more-btn');
+    document.querySelectorAll('.oc-more.open').forEach(function (m) { if (!t || m !== t.parentNode) m.classList.remove('open'); });
+    if (t) { t.parentNode.classList.toggle('open'); t.setAttribute('aria-expanded', t.parentNode.classList.contains('open')); }
+  });
+})();
+</script>
+{% endblock %}

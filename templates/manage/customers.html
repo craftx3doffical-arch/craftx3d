@@ -1,0 +1,116 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Customers — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}All customers{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Customers</h1>
+    <p class="page-sub">Everyone with an account on your store, what they bought and when they last visited.</p>
+  </div>
+  <div class="tm-head-actions">
+    <a href="{% url 'manage:insights' %}" class="m-btn m-btn-outline">Visitors &amp; insights</a>
+    {% if can.customers == 'full' or is_owner %}<a href="{% url 'manage:export_customers' %}" class="m-btn m-btn-outline">Download CSV</a>{% endif %}
+  </div>
+</div>
+
+<div class="tm-kpis cu-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Customers</span><b class="tm-kpi-v">{{ kpi.total }}</b><span class="tm-kpi-s">+{{ kpi.new_month }} this month</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Have ordered</span><b class="tm-kpi-v">{{ kpi.buyers }}</b><span class="tm-kpi-s">{{ kpi.repeat }} came back to order again</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Repeat rate</span><b class="tm-kpi-v">{% if kpi.repeat_rate is not None %}{{ kpi.repeat_rate }}%{% else %}—{% endif %}</b><span class="tm-kpi-s">of buyers ordered 2+ times</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Average order</span><b class="tm-kpi-v">{% if kpi.aov %}₹{{ kpi.aov|floatformat:"0" }}{% else %}—{% endif %}</b><span class="tm-kpi-s">signed-in customers</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Visited in 7 days</span><b class="tm-kpi-v">{{ kpi.active_7 }}</b><span class="tm-kpi-s">signed-in customers</span></div>
+</div>
+
+<nav class="op-tabs" aria-label="Customer groups">
+  {% for key, label in segs %}
+  <a href="?seg={{ key }}{% if search %}&q={{ search|urlencode }}{% endif %}{% if sort != 'new' %}&sort={{ sort }}{% endif %}" class="op-tab{% if seg == key %} on{% endif %}"><span>{{ label }}</span>{% if key == 'blocked' and kpi.blocked %}<b>{{ kpi.blocked }}</b>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if seg %}<input type="hidden" name="seg" value="{{ seg }}">{% endif %}
+    {% if sort != 'new' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search name, email, phone, city…" aria-label="Search customers">
+    {% if search %}<a href="?{% if seg %}seg={{ seg }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort">
+    {% if seg %}<input type="hidden" name="seg" value="{{ seg }}">{% endif %}
+    {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    <label><span>Sort</span>
+      <select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+        <option value="new" {% if sort == 'new' %}selected{% endif %}>Newest customers</option>
+        <option value="spent" {% if sort == 'spent' %}selected{% endif %}>Highest spend</option>
+        <option value="orders" {% if sort == 'orders' %}selected{% endif %}>Most orders</option>
+        <option value="seen" {% if sort == 'seen' %}selected{% endif %}>Recently visited</option>
+        <option value="old" {% if sort == 'old' %}selected{% endif %}>Oldest customers</option>
+      </select></label>
+  </form>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} customer{{ page.paginator.count|pluralize }}</span>{% if page.paginator.num_pages > 1 %}<span class="tm-card-sub">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% endif %}</div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table cu-table">
+      <thead><tr><th>Customer</th><th class="hide-mobile">Phone &amp; city</th><th>Orders</th><th>Spent</th><th class="hide-mobile">Last order</th><th class="hide-mobile">Last visit</th><th class="hide-mobile">Joined</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for c in customers %}
+        {% with p=c.profile %}
+        <tr data-uid="{{ c.pk }}">
+          <td>
+            <a class="tm-person" href="{% url 'manage:customer_detail' c.pk %}">
+              <span class="tm-av cu-av">{% if c.first_name %}{{ c.first_name|first|upper }}{% if c.last_name %}{{ c.last_name|first|upper }}{% endif %}{% else %}{{ c.email|first|upper|default:"?" }}{% endif %}</span>
+              <span class="tm-person-t"><b>{% if c.get_full_name %}{{ c.get_full_name }}{% else %}{{ c.username }}{% endif %}</b><span>{{ c.email }}</span></span>
+            </a>
+          </td>
+          <td class="hide-mobile"><span class="cu-line">{{ p.phone|default:"—" }}</span><span class="tm-muted">{{ p.city }}</span></td>
+          <td class="tm-num">{% if c.n_orders %}<b>{{ c.n_orders }}</b>{% if c.n_orders > 1 %} <span class="cu-tag">Repeat</span>{% endif %}{% else %}<span class="tm-muted">0</span>{% endif %}</td>
+          <td class="tm-num">{% if c.spent %}<b>₹{{ c.spent|floatformat:"0" }}</b>{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+          <td class="hide-mobile tm-num">{{ c.last_order|date:"d M Y"|default:"—" }}</td>
+          <td class="hide-mobile tm-num">{% if c.last_seen %}<span title="{{ c.last_seen|date:'d M Y, g:i A' }}">{{ c.last_seen|ago }}</span>{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+          <td class="hide-mobile tm-num">{{ c.date_joined|date:"d M Y" }}</td>
+          <td><span class="cu-status {% if p.is_blocked %}cu-blocked{% endif %}" data-status>{% if p.is_blocked %}Blocked{% else %}Active{% endif %}</span></td>
+          <td class="tm-act-col">
+            <a href="{% url 'manage:customer_detail' c.pk %}" class="m-btn m-btn-outline m-btn-sm">View</a>
+            {% if can.customers == 'full' %}<button type="button" class="m-btn m-btn-ghost m-btn-sm" data-block="{{ c.pk }}" data-name="{% if c.get_full_name %}{{ c.get_full_name }}{% else %}{{ c.email }}{% endif %}">{% if p.is_blocked %}Unblock{% else %}Block{% endif %}</button>{% endif %}
+          </td>
+        </tr>
+        {% endwith %}
+      {% empty %}
+        <tr><td colspan="9" class="tm-empty">{% if search or seg %}No customers match.{% else %}No customers yet. People who create an account on your store show here.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-block]'); if (!b) return;
+  var blocking = b.textContent.trim() === 'Block';
+  if (!confirm((blocking ? 'Block ' : 'Unblock ') + b.dataset.name + '?' + (blocking ? ' They will not be able to sign in or order.' : ''))) return;
+  b.disabled = true;
+  fetch('/manage/customers/' + b.dataset.block + '/block/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest' } })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      b.disabled = false;
+      if (!d.success) { alert(d.error || d.message || 'Could not change this customer.'); return; }
+      var s = b.closest('tr').querySelector('[data-status]');
+      s.textContent = d.blocked ? 'Blocked' : 'Active'; s.classList.toggle('cu-blocked', d.blocked);
+      b.textContent = d.blocked ? 'Unblock' : 'Block';
+    }).catch(function () { b.disabled = false; alert('Could not change this customer. Check your connection.'); });
+});
+</script>
+{% endblock %}

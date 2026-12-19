@@ -1,0 +1,156 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Store Settings — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Account{% endblock %}
+{% block breadcrumb_current %}Store Settings{% endblock %}
+{% block content %}
+<form method="post" action="{% url 'manage:settings' %}" enctype="multipart/form-data" id="stForm">
+{% csrf_token %}
+<div class="page-header">
+  <div><h1 class="page-title">Store Settings</h1><p class="page-sub">Changes show on your store as soon as you save.</p></div>
+  <a href="{% url 'store:home' %}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "eye" %} View store</a>
+</div>
+
+<div class="pf-layout">
+<nav class="pf-nav" aria-label="Settings sections">
+  <a href="#st-store" class="on">{% icon "store" %} Store and logo</a>
+  <a href="#st-bar">{% icon "megaphone" %} Announcement</a>
+  <a href="#home-sections">{% icon "home" %} Home page</a>
+  <a href="#st-browse">{% icon "mobile" %} Browsing</a>
+  <a href="#st-alerts">{% icon "bell" %} Alerts</a>
+  <a href="#st-pay">{% icon "card" %} Payment and gift wrap</a>
+  <a href="#st-invoice">{% icon "file" %} Invoice</a>
+</nav>
+
+<div class="pf-main">
+
+<section class="pf-card" id="st-store">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "store" %}</span><div><h2>Store and logo</h2><p>Your store's name and how it looks in the header and footer.</p></div></header>
+  <div class="pf-body">
+    <div class="st-2">
+      <label class="op-f"><span>Store name</span><input type="text" name="store_name" class="m-field" maxlength="200" value="{{ settings.store_name }}" required></label>
+      <label class="op-f"><span>Instagram link <em>optional</em></span><input type="url" name="instagram_url" class="m-field" maxlength="200" value="{{ settings.instagram_url }}" placeholder="https://instagram.com/yourshop"></label>
+    </div>
+    <div class="st-2">
+      <div class="st-logo" data-logo>
+        <b>Logo</b>
+        <div class="st-logo-v"><img src="{% if settings.logo %}{{ settings.logo.url }}{% endif %}" alt="Current logo"{% if not settings.logo %} hidden{% endif %}><span{% if settings.logo %} hidden{% endif %}>Text logo in use</span></div>
+        <div class="st-logo-a"><label class="m-btn m-btn-outline">{% icon "upload" %} Choose image<input type="file" name="logo" accept="image/*"></label>
+        {% if settings.logo %}<label class="st-rm"><input type="checkbox" name="logo_remove"> Use the text logo</label>{% endif %}</div>
+        <small>For the white header and this Seller Hub.</small>
+      </div>
+      <div class="st-logo is-dark" data-logo>
+        <b>Footer logo</b>
+        <div class="st-logo-v"><img src="{% if settings.footer_logo %}{{ settings.footer_logo.url }}{% endif %}" alt="Current footer logo"{% if not settings.footer_logo %} hidden{% endif %}><span{% if settings.footer_logo %} hidden{% endif %}>Light CraftX3D logo in use</span></div>
+        <div class="st-logo-a"><label class="m-btn m-btn-outline">{% icon "upload" %} Choose image<input type="file" name="footer_logo" accept="image/*"></label>
+        {% if settings.footer_logo %}<label class="st-rm"><input type="checkbox" name="footer_logo_remove"> Use the built-in logo</label>{% endif %}</div>
+        <small>For the dark footer. A white or light logo works best.</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-card" id="st-bar">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "megaphone" %}</span><div><h2>Announcement</h2><p>A thin strip at the very top of every page.</p></div>{% include 'manage/_switch.html' with n='announcement_bar_enabled' on=settings.announcement_bar_enabled t='Show the announcement' %}</header>
+  <div class="pf-body">
+    <label class="op-f"><span>Text</span><input type="text" name="announcement_bar_text" id="stBarText" class="m-field" maxlength="255" value="{{ settings.announcement_bar_text }}" placeholder="e.g. New lamps are here"></label>
+    <div class="st-bar" id="stBar" aria-label="Preview"></div>
+    <p class="m-form-hint">If you promise a discount here, make sure a coupon or deal gives it.</p>
+  </div>
+</section>
+
+<section class="pf-card" id="home-sections">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "home" %}</span><div><h2>Home page</h2><p>Which rows shoppers see, and their titles.</p></div></header>
+  <div class="pf-body st-rows">
+    <div class="st-row"><div><b>Deals</b><small>Shows your picks. With no picks, it shows every product priced below M.R.P. <a href="{% url 'manage:todays_deals' %}">Choose deals</a></small></div>{% include 'manage/_switch.html' with n='show_deals_section' on=settings.show_deals_section t='Show deals' %}
+      <label class="op-f"><span>Row title</span><input type="text" name="deals_title" class="m-field" maxlength="80" value="{{ settings.deals_title }}" placeholder="Today's Deals"></label></div>
+    <div class="st-row"><div><b>Shop by price</b><small>Tiles such as "Under ₹499". <a href="{% url 'manage:home_tiles' %}">Edit tiles</a></small></div>{% include 'manage/_switch.html' with n='show_price_tiles' on=settings.show_price_tiles t='Show shop by price' %}
+      <div class="st-2"><label class="op-f"><span>Row title</span><input type="text" name="price_tiles_title" class="m-field" maxlength="80" value="{{ settings.price_tiles_title }}" placeholder="Shop by Price"></label>
+      <label class="op-f"><span>Arrow link <em>optional</em></span><input type="text" name="price_tiles_link" class="m-field" maxlength="300" value="{{ settings.price_tiles_link }}" placeholder="/products/?max_price=499"></label></div></div>
+    <div class="st-row"><div><b>Suggested products</b><small>The products you pick. <a href="{% url 'manage:home_products' %}">Choose products</a></small></div>{% include 'manage/_switch.html' with n='show_suggested' on=settings.show_suggested t='Show suggested products' %}
+      <label class="op-f"><span>Row title</span><input type="text" name="suggested_title" class="m-field" maxlength="80" value="{{ settings.suggested_title }}" placeholder="Suggested For You"></label></div>
+    <div class="st-row"><div><b>More products</b><small>Every product, added automatically. <a href="{% url 'manage:home_products' %}">Arrange or hide</a></small></div>{% include 'manage/_switch.html' with n='show_more_products' on=settings.show_more_products t='Show more products' %}
+      <label class="op-f"><span>Row title</span><input type="text" name="more_products_title" class="m-field" maxlength="80" value="{{ settings.more_products_title }}" placeholder="More Products For You"></label></div>
+  </div>
+</section>
+
+<section class="pf-card" id="st-browse">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "mobile" %}</span><div><h2>Browsing</h2><p>How shoppers move around your store.</p></div></header>
+  <div class="pf-body st-rows">
+    <div class="st-row"><div><b>Product order</b><small>The order products open in. Shoppers can still change it.</small></div>
+      <select name="default_sort" class="m-field m-field-select" aria-label="Product order">{% for k, label in sorts %}<option value="{{ k }}"{% if settings.default_sort == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="st-row"><div><b>Browsing history</b><small>Products the shopper viewed lately, shown on product pages.</small></div>{% include 'manage/_switch.html' with n='show_recently_viewed' on=settings.show_recently_viewed t='Show browsing history' %}</div>
+    <div class="st-row"><div><b>"Deliver to" strip</b><small>The shopper's default address, under the header.</small></div>{% include 'manage/_switch.html' with n='show_deliver_to' on=settings.show_deliver_to t='Show the Deliver to strip' %}</div>
+    <div class="st-row"><div><b>Bottom menu on phones</b><small>Home, Categories, You, Cart and Menu.</small></div>{% include 'manage/_switch.html' with n='show_bottom_nav' on=settings.show_bottom_nav t='Show the bottom menu on phones' %}</div>
+  </div>
+</section>
+
+<section class="pf-card" id="st-alerts">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "bell" %}</span><div><h2>Alerts</h2><p>What the bell at the top of the Seller Hub counts.</p></div></header>
+  <div class="pf-body st-rows">
+    <div class="st-row"><div><b>New orders</b><small>Paid orders you have not started.</small></div>{% include 'manage/_switch.html' with n='new_order_alerts' on=settings.new_order_alerts t='New order alerts' %}</div>
+    <div class="st-row"><div><b>New reviews</b><small>Reviews waiting for your approval.</small></div>{% include 'manage/_switch.html' with n='review_notifications' on=settings.review_notifications t='New review alerts' %}</div>
+    <div class="st-row"><div><b>Low stock</b><small>Products at or below their low-stock level.</small></div>{% include 'manage/_switch.html' with n='low_stock_alerts' on=settings.low_stock_alerts t='Low stock alerts' %}</div>
+  </div>
+</section>
+
+<section class="pf-card" id="st-pay">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "card" %}</span><div><h2>Payment and gift wrap</h2><p>Your store takes online payment only.</p></div></header>
+  <div class="pf-body st-rows">
+    <div class="st-row"><div><b>Razorpay</b><small>{% if razorpay_configured %}UPI, cards, net banking and wallets.{% else %}Customers can't pay yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your hosting settings.{% endif %}</small></div>{% if razorpay_configured %}<span class="m-badge badge-success">Connected</span>{% else %}<span class="m-badge badge-danger">Not connected</span>{% endif %}</div>
+    <div class="st-row"><div><b>Gift wrap</b><small>Customers can add it in the cart.</small></div>{% include 'manage/_switch.html' with n='gift_wrap_enabled' on=settings.gift_wrap_enabled t='Offer gift wrap' %}
+      <label class="op-f st-short"><span>Price (₹)</span><input type="number" name="gift_wrap_price" class="m-field" min="0" max="99999" step="0.01" value="{{ settings.gift_wrap_price|stringformat:'.2f' }}" required></label></div>
+  </div>
+</section>
+
+<section class="pf-card" id="st-invoice">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "file" %}</span><div><h2>Invoice</h2><p>Company details printed on customer invoices.</p></div>{% include 'manage/_switch.html' with n='invoice_enabled' on=settings.invoice_enabled t='Show company details on invoices' %}</header>
+  <div class="pf-body">
+    <label class="op-f"><span>Company name</span><input type="text" name="company_legal_name" class="m-field" maxlength="200" value="{{ settings.company_legal_name }}"></label>
+    <label class="op-f"><span>Address</span><textarea name="company_address" class="m-field m-field-textarea" rows="3" placeholder="Street, city, state, PIN code">{{ settings.company_address }}</textarea></label>
+    <div class="st-2">
+      <label class="op-f"><span>Phone</span><input type="text" name="company_phone" class="m-field" maxlength="30" value="{{ settings.company_phone }}"></label>
+      <label class="op-f"><span>Email</span><input type="email" name="company_email" class="m-field" maxlength="254" value="{{ settings.company_email }}"></label>
+    </div>
+    <label class="op-f"><span>Note at the bottom</span><input type="text" name="invoice_footer_note" class="m-field" maxlength="255" value="{{ settings.invoice_footer_note }}"></label>
+    <div class="st-rows"><div class="st-row"><div><b>GSTIN on invoices</b><small>Turn this on only if your business is GST registered.</small></div>{% include 'manage/_switch.html' with n='show_gst_on_invoice' on=settings.show_gst_on_invoice t='Show GSTIN on invoices' %}
+      <label class="op-f st-short"><span>GSTIN</span><input type="text" name="gst_number" class="m-field st-up" maxlength="15" value="{{ settings.gst_number }}" placeholder="15 characters"></label></div></div>
+  </div>
+</section>
+
+<div class="pf-savebar">
+  <span class="pf-savebar-note" id="stNote">No unsaved changes</span>
+  <button type="submit" class="m-btn m-btn-primary">{% icon "save" %} Save settings</button>
+</div>
+</div>
+</div>
+</form>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var f = document.getElementById('stForm'), note = document.getElementById('stNote'), dirty = false;
+  function mark() { dirty = true; note.textContent = 'Unsaved changes'; note.classList.add('on'); }
+  f.addEventListener('input', mark); f.addEventListener('change', mark);
+  f.addEventListener('submit', function () { dirty = false; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  var text = document.getElementById('stBarText'), on = f.elements.announcement_bar_enabled, bar = document.getElementById('stBar');
+  function preview() { bar.textContent = text.value.trim() || 'Your text shows here'; bar.classList.toggle('is-off', !on.checked || !text.value.trim()); }
+  text.addEventListener('input', preview); on.addEventListener('change', preview); preview();
+
+  document.querySelectorAll('[data-logo]').forEach(function (box) {
+    var img = box.querySelector('img'), empty = box.querySelector('.st-logo-v span'), rm = box.querySelector('.st-rm input'), file = box.querySelector('input[type=file]'), old = img.getAttribute('src');
+    function show(src) { img.hidden = !src; empty.hidden = !!src; if (src) img.src = src; }
+    file.addEventListener('change', function () { if (file.files[0]) { if (rm) rm.checked = false; show(URL.createObjectURL(file.files[0])); } else show(old); });
+    if (rm) rm.addEventListener('change', function () { if (rm.checked) file.value = ''; show(rm.checked ? '' : old); });
+  });
+
+  var links = [].slice.call(document.querySelectorAll('.pf-nav a'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) links.forEach(function (a) { a.classList.toggle('on', a.hash === '#' + e.target.id); }); }); }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('.pf-card').forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+{% endblock %}

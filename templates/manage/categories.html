@@ -1,0 +1,266 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Categories — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Catalogue{% endblock %}
+{% block breadcrumb_current %}Categories{% endblock %}
+{% block content %}
+{% with edit=can.categories %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Categories</h1>
+    <p class="page-sub">How your shop is organised. The order here is the order customers see.</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{% url 'store:categories' %}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "external" %} View in store</a>
+    {% if edit == 'edit' or edit == 'full' %}<button type="button" class="m-btn m-btn-primary" id="ctAddBtn">+ Add category</button>{% endif %}
+  </div>
+</div>
+
+<div class="in-kpis ct-kpis">
+  <div class="in-kpi"><span>Categories</span><b>{{ kpi.total }}</b><small>{{ kpi.live }} shown in the store</small></div>
+  <div class="in-kpi"><span>Hidden</span><b>{{ kpi.hidden }}</b><small>not shown to customers</small></div>
+  <div class="in-kpi"><span>Empty</span><b>{{ kpi.empty }}</b><small>no products yet</small></div>
+  <div class="in-kpi"><span>Products with no category</span><b>{{ uncategorized }}</b>{% if uncategorized and can.products %}<small><a href="{% url 'manage:products' %}?category=none">Sort them out ›</a></small>{% else %}<small>all sorted</small>{% endif %}</div>
+</div>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search categories…" aria-label="Search categories">
+    {% if search %}<a href="?" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+</div>
+
+{% if categories %}
+<div class="ct-grid" id="ctGrid">
+  {% for c in categories %}
+  <article class="ct-card{% if not c.is_active %} ct-off{% endif %}" data-row="{{ c.pk }}">
+    <a href="{% url 'manage:category_edit' c.pk %}" class="ct-img">
+      {% if c.cover %}<img src="{{ c.cover.image.url }}" alt="" loading="lazy">{% else %}<span class="ct-noimg">{% icon "folder" %}<small>No image</small></span>{% endif %}
+      {% if not search %}<span class="ct-pos" title="Position in the shop">#{{ forloop.counter }}</span>{% endif %}
+      {% if not c.is_active %}<span class="ct-hidden">Hidden</span>{% endif %}
+    </a>
+    <div class="ct-b">
+      <div class="ct-h">
+        <a href="{% url 'manage:category_edit' c.pk %}" class="ct-name">{{ c.name }}</a>
+        {% if c.images.all|length > 1 %}<span class="ct-imgs" title="Images">{{ c.images.all|length }} images</span>{% endif %}
+      </div>
+      {% if c.description %}<p class="ct-desc">{{ c.description|truncatechars:80 }}</p>{% endif %}
+      <dl class="ct-stats">
+        <div><dt>Products</dt><dd>{% if can.products %}<a href="{% url 'manage:products' %}?category={{ c.pk }}">{{ c.n_total }}</a>{% else %}{{ c.n_total }}{% endif %}</dd><small>{{ c.n_live }} live</small></div>
+        <div><dt>Sold</dt><dd>{{ c.sold30 }}</dd><small>last {{ days }} days</small></div>
+        <div><dt>Alerts</dt><dd class="{% if c.n_alert %}ct-warn{% endif %}">{% if c.n_alert and can.inventory %}<a href="{% url 'manage:inventory' %}?category={{ c.pk }}&tab=attention">{{ c.n_alert }}</a>{% else %}{{ c.n_alert }}{% endif %}</dd><small>low or out</small></div>
+      </dl>
+    </div>
+    <div class="ct-f">
+      <label class="pc-switch" title="Show in store">
+        <input type="checkbox" class="ct-live" data-pk="{{ c.pk }}" {% if c.is_active %}checked{% endif %} {% if edit != 'edit' and edit != 'full' %}disabled{% endif %} aria-label="Show {{ c.name }} in the store"><span></span>
+      </label>
+      <span class="pc-live-t">{% if c.is_active %}Shown{% else %}Hidden{% endif %}</span>
+      {% if edit == 'edit' or edit == 'full' %}
+      {% if not search %}
+      <span class="ct-move">
+        <button type="button" class="m-btn-icon" data-move="up" data-pk="{{ c.pk }}" {% if not c.can_up %}disabled{% endif %} title="Move earlier" aria-label="Move {{ c.name }} earlier">{% icon "chev-up" %}</button>
+        <button type="button" class="m-btn-icon" data-move="down" data-pk="{{ c.pk }}" {% if not c.can_down %}disabled{% endif %} title="Move later" aria-label="Move {{ c.name }} later">{% icon "chev-down" %}</button>
+      </span>
+      {% endif %}
+      <a href="{% url 'manage:category_edit' c.pk %}" class="m-btn m-btn-outline m-btn-sm">Edit</a>
+      {% else %}<a href="{% url 'manage:category_edit' c.pk %}" class="m-btn m-btn-outline m-btn-sm">View</a>{% endif %}
+      {% if edit == 'edit' or edit == 'full' %}<button type="button" class="m-btn-icon ct-del" data-url="{% url 'manage:category_delete' c.pk %}" data-name="{{ c.name }}" data-n="{{ c.n_total }}" title="Delete" aria-label="Delete {{ c.name }}">{% icon "trash" %}</button>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+  {% if not search and edit == 'edit' or not search and edit == 'full' %}
+  <button type="button" class="ct-card ct-new" id="ctAddTile"><span>+</span><b>Add a category</b><small>Group products so customers find them faster</small></button>
+  {% endif %}
+</div>
+{% else %}
+<div class="op-empty">
+  <div class="op-empty-ico">{% icon "folder" %}</div>
+  {% if search %}<b>No category matches “{{ search }}”.</b><span><a href="?">Show all categories</a></span>
+  {% else %}<b>No categories yet.</b><span>Add one to group your products in the shop.</span>{% endif %}
+</div>
+{% endif %}
+
+<!-- Add -->
+<div class="m-modal-overlay" id="addCatModal" role="dialog" aria-modal="true" aria-labelledby="acTitle">
+  <form class="m-modal ac-modal" method="post" action="{% url 'manage:category_add' %}" enctype="multipart/form-data" id="addCatForm" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="display_order" value="{{ kpi.total }}">
+    <header class="ac-head">
+      <span class="ac-head-ico" aria-hidden="true">{% icon "folder" %}</span>
+      <div><h2 id="acTitle">Add a new category</h2><p>Group products so customers can find them faster.</p></div>
+      <button type="button" class="m-modal-close" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="ac-body">
+      <div class="ac-cols">
+        <div class="ac-fields">
+          <div class="ac-field">
+            <div class="ac-lbl"><label for="acName">Category name <span class="req">*</span></label><span class="ac-cnt" data-for="acName">0/100</span></div>
+            <input type="text" name="name" id="acName" class="m-field" required maxlength="100" placeholder="e.g. Lamps, Wall Décor, Planters" aria-required="true" aria-describedby="acNameErr" autocomplete="off">
+            <p class="ac-ferr" id="acNameErr" hidden></p>
+          </div>
+          <div class="ac-field">
+            <div class="ac-lbl"><label for="acDesc">Description <small>optional</small></label><span class="ac-cnt" data-for="acDesc">0/300</span></div>
+            <textarea name="description" id="acDesc" class="m-field m-field-textarea" rows="3" maxlength="300" placeholder="A line about what's inside, e.g. “Moon lamps, night lights and desk lamps, printed to order.”"></textarea>
+          </div>
+          <label class="ac-vis" for="acActive">
+            <span class="ac-vis-t"><b>Show in the store</b><small>Customers see it in the shop menu and the categories page. Turn off to set it up first.</small></span>
+            <span class="pc-switch"><input type="checkbox" id="acActive" name="is_active" checked><span></span></span>
+          </label>
+        </div>
+        <aside class="ac-prev" aria-label="Preview">
+          <span class="ac-prev-k">Preview</span>
+          <div class="ac-prev-card">
+            <div class="ac-prev-img"><img id="acPrevImg" alt="" hidden><span class="ac-prev-no" id="acPrevNo">{% icon "image" %}<small>Your cover image</small></span></div>
+            <b id="acPrevName">Category name</b>
+            <small id="acPrevSub">Shown in the store</small>
+          </div>
+        </aside>
+      </div>
+
+      <div class="ac-field ac-images">
+        <div class="ac-lbl"><span class="ac-lbl-t">Images <small>optional · up to 12</small></span></div>
+        <div class="ip" data-imgpick data-max="12" id="acPick">
+          <input type="file" name="images" id="acImg" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif">
+        </div>
+        <p class="m-form-hint">Square photos (1:1, at least 800 × 800 px) look best. The first image is the cover on the shop's category tiles.</p>
+      </div>
+      <p class="ac-err" id="acErr" role="alert" hidden></p>
+    </div>
+    <footer class="ac-foot">
+      <div class="ac-prog" id="acProg" hidden><span class="ac-prog-t" id="acProgT">Uploading…</span><span class="ac-prog-bar"><i id="acProgBar"></i></span></div>
+      <button type="button" class="m-btn m-btn-outline" data-close>Cancel</button>
+      <button type="submit" class="m-btn m-btn-primary" id="acSubmit">{% if needs_ok %}Send for approval{% else %}Add category{% endif %}</button>
+    </footer>
+  </form>
+</div>
+<!-- Delete -->
+<div class="m-modal-overlay" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="dcTitle">
+  <div class="m-modal" style="max-width:420px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="dcTitle">Delete category?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>Delete <strong id="deleteTarget"></strong>?</p><p class="pc-tip" id="deleteNote"></p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><form id="deleteForm" method="post">{% csrf_token %}<button type="submit" class="m-btn m-btn-danger">Delete</button></form></div>
+  </div>
+</div>
+<div class="op-toasts" id="pcToasts" aria-live="polite"></div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static_v 'js/m-imgpick.js' %}"></script>
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}';
+  function $(id) { return document.getElementById(id); }
+  function toast(msg, bad) {
+    var t = document.createElement('div'); t.className = 'op-toast' + (bad ? ' op-toast-err' : '');
+    t.textContent = msg; $('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 2800);
+  }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body || '' })
+      .then(function (r) { if (!r.ok) throw r; return r.json(); });
+  }
+  document.querySelectorAll('.m-modal-overlay').forEach(function (m) {
+    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-close]')) m.classList.remove('show'); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.m-modal-overlay.show').forEach(function (m) { m.classList.remove('show'); }); });
+
+  var form = $('addCatForm'), pick = window.MImgPick ? MImgPick.init($('acPick')) : null;
+  function openAdd() { $('addCatModal').classList.add('show'); setTimeout(function () { $('acName').focus(); }, 60); }
+  ['ctAddBtn', 'ctAddTile'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', openAdd); });
+  if (location.hash === '#add') openAdd();
+
+  // counters + live preview
+  document.querySelectorAll('.ac-cnt').forEach(function (c) {
+    var f = $(c.dataset.for); function up() { c.textContent = f.value.length + '/' + f.maxLength; c.classList.toggle('ac-cnt-near', f.value.length > f.maxLength * .9); }
+    f.addEventListener('input', up); up();
+  });
+  $('acName').addEventListener('input', function () {
+    $('acPrevName').textContent = this.value.trim() || 'Category name';
+    if (this.value.trim()) { this.classList.remove('ac-bad'); $('acNameErr').hidden = true; }
+  });
+  $('acActive').addEventListener('change', function () { $('acPrevSub').textContent = this.checked ? 'Shown in the store' : 'Hidden until you turn it on'; $('acPrevSub').classList.toggle('ac-off', !this.checked); });
+  $('acPick').addEventListener('ip:change', function (e) {
+    var f = e.detail.files[0], img = $('acPrevImg');
+    if (img._u) URL.revokeObjectURL(img._u);
+    if (f) { img._u = URL.createObjectURL(f); img.src = img._u; img.hidden = false; $('acPrevNo').hidden = true; }
+    else { img.hidden = true; img.removeAttribute('src'); $('acPrevNo').hidden = false; }
+  });
+
+  function busy(on, label) {
+    $('acSubmit').disabled = on; $('acSubmit').textContent = on ? (label || 'Adding…') : 'Add category';
+    form.querySelectorAll('[data-close]').forEach(function (b) { b.disabled = on; });
+    $('acProg').hidden = !on;
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = $('acErr'), name = $('acName'); err.hidden = true;
+    if (!name.value.trim()) { name.classList.add('ac-bad'); $('acNameErr').textContent = 'Give the category a name.'; $('acNameErr').hidden = false; name.focus(); return; }
+    var n = pick ? pick.files().length : 0;
+    busy(true, n ? 'Uploading…' : 'Adding…');
+    $('acProgT').textContent = n ? 'Uploading ' + n + ' image' + (n === 1 ? '' : 's') + '…' : 'Saving…';
+    $('acProgBar').style.width = n ? '0%' : '100%';
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', form.action); xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+    xhr.upload.onprogress = function (ev) {
+      if (!ev.lengthComputable) return;
+      var pct = Math.round(ev.loaded * 100 / ev.total); $('acProgBar').style.width = pct + '%';
+      $('acProgT').textContent = pct < 100 ? 'Uploading… ' + pct + '%' : 'Saving…';
+    };
+    xhr.onload = function () {
+      var d = {}; try { d = JSON.parse(xhr.responseText); } catch (_) {}
+      if (xhr.status === 202 && d.pending) { mPending(d, true); return; }
+      if (xhr.status === 200 && d.success) {
+        $('acProgT').textContent = 'Done';
+        toast('Added “' + d.name + '”' + (d.images ? ' with ' + d.images + ' image' + (d.images === 1 ? '' : 's') : ''));
+        setTimeout(function () { location.reload(); }, 700);
+        return;
+      }
+      busy(false);
+      err.textContent = d.error || (xhr.status === 403 ? "You don't have access to add categories." : "Couldn't add the category. Please try again.");
+      err.hidden = false;
+    };
+    xhr.onerror = function () { busy(false); err.textContent = 'Connection problem. Check your internet and try again.'; err.hidden = false; };
+    xhr.send(new FormData(form));
+  });
+  // closing resets the form so the next category starts fresh
+  $('addCatModal').addEventListener('click', function (e) {
+    if ((e.target === this || e.target.closest('[data-close]')) && !$('acSubmit').disabled) {
+      setTimeout(function () { form.reset(); if (pick) pick.reset(); $('acPrevName').textContent = 'Category name'; $('acErr').hidden = true; $('acNameErr').hidden = true; $('acName').classList.remove('ac-bad'); document.querySelectorAll('.ac-cnt').forEach(function (c) { c.textContent = '0/' + $(c.dataset.for).maxLength; }); }, 250);
+    }
+  });
+
+  document.querySelectorAll('.ct-live').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var want = box.checked;
+      post('/manage/categories/' + box.dataset.pk + '/toggle/').then(function (d) {
+        box.checked = d.is_active; var card = box.closest('[data-row]');
+        card.classList.toggle('ct-off', !d.is_active); card.querySelector('.pc-live-t').textContent = d.is_active ? 'Shown' : 'Hidden';
+        toast(d.is_active ? 'Category shown in the store' : 'Category hidden from the store');
+      }).catch(function () { box.checked = !want; toast("Couldn't save — check your access and try again.", true); });
+    });
+  });
+
+  document.querySelectorAll('[data-move]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      post('/manage/categories/' + b.dataset.pk + '/move/', 'dir=' + b.dataset.move)
+        .then(function () { location.reload(); })
+        .catch(function () { b.disabled = false; toast("Couldn't move it — try again.", true); });
+    });
+  });
+
+  document.querySelectorAll('.ct-del').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var n = +b.dataset.n;
+      $('deleteTarget').textContent = b.dataset.name; $('deleteForm').action = b.dataset.url;
+      $('deleteNote').textContent = n ? 'Its ' + n + ' product' + (n === 1 ? '' : 's') + ' will stay in your catalogue with no category. You can move them afterwards.' : 'It has no products.';
+      $('deleteModal').classList.add('show');
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,141 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Contact Info — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Pages{% endblock %}
+{% block breadcrumb_current %}Contact Info{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Contact info</h1>
+    <p class="page-sub">Shown on the Contact page and in the footer of every store page{% if info.updated_at %} · last saved {{ info.updated_at|ago }}{% endif %}</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{% url 'store:contact' %}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "external" %} View Contact page</a>
+  </div>
+</div>
+
+<form method="post" action="{% url 'manage:contact_info' %}" id="ciForm" class="pg-form" novalidate>
+  {% csrf_token %}
+  <div class="pg-grid">
+    <div class="pg-main">
+      {% if errors %}<div class="pg-alert" role="alert">{% icon "alert" %} Nothing was saved — fix the {{ errors|length }} field{{ errors|length|pluralize }} marked in red.</div>{% endif %}
+
+      <section class="pg-card" aria-labelledby="ciS1">
+        <header class="pg-card-h"><span class="pg-step">{% icon "chat" %}</span><div><h2 id="ciS1">How customers reach you</h2><p>Each one becomes a tap-to-contact button for customers.</p></div></header>
+        <div class="pg-card-b">
+          {% include "manage/_pg_field.html" with name="email" label="Support email" req=1 type="email" val=info.email err=errors.email ph="support@yourshop.com" ac="email" hint="Customers write here from the Contact page and the footer." %}
+          <div class="pg-2">
+            {% include "manage/_pg_field.html" with name="phone" label="Phone number" type="tel" val=info.phone err=errors.phone ph="+91 98765 43210" mode="tel" hint="Shown on the Contact page with a Call button." %}
+            <div>
+              {% include "manage/_pg_field.html" with name="whatsapp_number" label="WhatsApp number" type="tel" val=info.whatsapp_number err=errors.whatsapp_number ph="91 98765 43210" mode="tel" hint="Type it any way — we keep the digits and add 91 to a 10-digit number." %}
+              <a class="pg-test" id="ciWaTest" href="https://wa.me/{{ info.whatsapp_number }}" target="_blank" rel="noopener"{% if not info.whatsapp_number %} hidden{% endif %}>{% icon "external" %} Test this WhatsApp link</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pg-card" aria-labelledby="ciS2">
+        <header class="pg-card-h"><span class="pg-step">{% icon "clock" %}</span><div><h2 id="ciS2">Address &amp; hours</h2><p>Leave the address empty if you don’t take visitors.</p></div></header>
+        <div class="pg-card-b">
+          {% include "manage/_pg_field.html" with name="address_line" label="Address" val=info.address_line err=errors.address_line mx=500 rows=3 ph="Shop / building, street, area, city – PIN code" hint="Line breaks are kept." %}
+          {% include "manage/_pg_field.html" with name="business_hours" label="Support hours" val=info.business_hours err=errors.business_hours mx=200 ph="Mon–Sat, 9 AM – 7 PM" %}
+          {% if edit == 'edit' or edit == 'full' %}
+          <div class="pg-chips" aria-label="Quick fill">
+            <span>Quick fill:</span>
+            <button type="button" class="pg-chip" data-hours="Mon–Sat, 9 AM – 7 PM">Mon–Sat, 9–7</button>
+            <button type="button" class="pg-chip" data-hours="Mon–Fri, 10 AM – 6 PM">Mon–Fri, 10–6</button>
+            <button type="button" class="pg-chip" data-hours="Every day, 10 AM – 8 PM">Every day, 10–8</button>
+          </div>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="pg-card" aria-labelledby="ciS3">
+        <header class="pg-card-h"><span class="pg-step">{% icon "pin" %}</span><div><h2 id="ciS3">Map <small>optional</small></h2><p>A Google map under your address on the Contact page.</p></div></header>
+        <div class="pg-card-b">
+          <ol class="pg-howto">
+            <li>Open <b>Google Maps</b> and find your shop</li>
+            <li>Tap <b>Share</b> → <b>Embed a map</b> → <b>Copy HTML</b></li>
+            <li>Paste it below — the whole code is fine, we keep only the link</li>
+          </ol>
+          {% include "manage/_pg_field.html" with name="map_embed_url" label="Map embed code or link" val=info.map_embed_url err=errors.map_embed_url rows=2 ph="Paste the <iframe …> code or https://www.google.com/maps/embed?pb=…" %}
+          <div class="pg-map" id="ciMap"{% if not info.map_embed_url or errors.map_embed_url %} hidden{% endif %}>
+            {% if info.map_embed_url and not errors.map_embed_url %}<iframe src="{{ info.map_embed_url }}" title="Map preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>{% endif %}
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="pg-prev" aria-label="Preview">
+      <div class="pg-prev-k"><span>{% icon "eye" %} Contact page</span><small>updates as you type</small></div>
+      <div class="ci-pv">
+        <div class="ci-row" data-row="email"><span class="ci-ico">{% icon "mail" %}</span><span><small>Email</small><b data-pv="email">{{ info.email }}</b></span></div>
+        <div class="ci-row" data-row="phone"{% if not info.phone %} hidden{% endif %}><span class="ci-ico">{% icon "phone" %}</span><span><small>Phone</small><b data-pv="phone">{{ info.phone }}</b></span></div>
+        <div class="ci-row" data-row="whatsapp_number"{% if not info.whatsapp_number %} hidden{% endif %}><span class="ci-ico ci-wa">{% icon "chat" %}</span><span><small>WhatsApp</small><b>Chat with us</b></span></div>
+        <div class="ci-row" data-row="business_hours"{% if not info.business_hours %} hidden{% endif %}><span class="ci-ico">{% icon "clock" %}</span><span><small>Hours</small><b data-pv="business_hours">{{ info.business_hours }}</b></span></div>
+        <div class="ci-row" data-row="address_line"{% if not info.address_line %} hidden{% endif %}><span class="ci-ico">{% icon "pin" %}</span><span><small>Address</small><b data-pv="address_line" style="white-space:pre-line">{{ info.address_line }}</b></span></div>
+        <div class="ci-mapph" data-row="map_embed_url"{% if not info.map_embed_url or errors.map_embed_url %} hidden{% endif %}>{% icon "pin" %} Map</div>
+      </div>
+
+      <div class="pg-prev-k" style="margin-top:18px"><span>{% icon "store" %} Footer, on every page</span></div>
+      <div class="ci-foot">
+        <b>Contact Us</b>
+        <span><small>WhatsApp</small><i id="ciFWa">{% if wa_pretty %}{{ wa_pretty }}{% else %}{{ fallback_wa }}{% endif %}</i></span>
+        <span><small>Email</small><i data-pv="email">{{ info.email }}</i></span>
+        <span><small>Support hours</small><i id="ciFHours">{{ info.business_hours|default:fallback_hours }}</i></span>
+      </div>
+      <p class="pg-prev-note" id="ciFNote"{% if info.whatsapp_number %} hidden{% endif %}>No WhatsApp number saved, so the footer keeps the number it showed before ({{ fallback_wa }}).</p>
+    </aside>
+  </div>
+
+  {% if edit == 'edit' or edit == 'full' %}
+  <div class="pg-save" id="pgSave">
+    <span class="pg-save-st" id="pgState">{% if errors %}<b class="is-bad">Not saved</b>{% else %}All changes saved{% endif %}</span>
+    <a href="{% url 'manage:contact_info' %}" class="m-btn m-btn-outline" id="pgDiscard"{% if not errors %} hidden{% endif %}>Discard changes</a>
+    <button type="submit" class="m-btn m-btn-primary" id="pgSubmit">{% icon "save" %} Save changes</button>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var form = document.getElementById('ciForm');
+  var RO = {% if edit == 'edit' or edit == 'full' %}false{% else %}true{% endif %};
+  if (RO) form.querySelectorAll('.m-field').forEach(function (f) { f.readOnly = true; });
+  {% include "manage/_pg_js.html" %}
+  var FB_WA = '{{ fallback_wa|escapejs }}', FB_HOURS = '{{ fallback_hours|escapejs }}';
+  function waDigits(v) { var d = v.replace(/\D/g, ''); if (d.length === 11 && d[0] === '0') d = d.slice(1); if (d.length === 10) d = '91' + d; return d; }
+  function pretty(d) { return d.length === 12 && d.indexOf('91') === 0 ? '+91 ' + d.slice(2, 7) + ' ' + d.slice(7) : (d ? '+' + d : ''); }
+  function mapSrc(v) { var m = v.match(/src\s*=\s*["']([^"']+)["']/i); v = (m ? m[1] : v).trim().replace(/&amp;/g, '&'); return /^https:\/\/(www\.google\.com\/maps\/embed|maps\.google\.com\/maps\?.*output=embed)/.test(v) ? v : ''; }
+  var mapT = null;
+  function paint(f) {
+    var v = f.value.trim(), n = f.name;
+    form.querySelectorAll('[data-pv="' + n + '"]').forEach(function (el) { el.textContent = v; });
+    var row = form.querySelector('[data-row="' + n + '"]'); if (row && n !== 'email') row.hidden = n === 'map_embed_url' ? !mapSrc(v) : !v;
+    if (n === 'whatsapp_number') {
+      var d = waDigits(v), ok = d.length >= 11 && d.length <= 15;
+      document.getElementById('ciFWa').textContent = ok ? pretty(d) : FB_WA;
+      document.getElementById('ciFNote').hidden = !!v;
+      var t = document.getElementById('ciWaTest'); t.hidden = !ok; t.href = 'https://wa.me/' + d;
+    }
+    if (n === 'business_hours') document.getElementById('ciFHours').textContent = v || FB_HOURS;
+    if (n === 'map_embed_url') {
+      clearTimeout(mapT);
+      mapT = setTimeout(function () {
+        var src = mapSrc(v), box = document.getElementById('ciMap');
+        box.hidden = !src;
+        var fr = box.querySelector('iframe');
+        if (src && (!fr || fr.getAttribute('src') !== src)) box.innerHTML = '<iframe title="Map preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>', box.querySelector('iframe').src = src;
+        if (!src) box.innerHTML = '';
+      }, 500);
+    }
+  }
+  fields.forEach(function (f) { f.addEventListener('input', function () { paint(f); }); paint(f); });
+  form.querySelectorAll('[data-hours]').forEach(function (b) {
+    b.addEventListener('click', function () { var f = document.getElementById('pg-business_hours'); f.value = b.dataset.hours; f.dispatchEvent(new Event('input')); f.focus(); });
+  });
+})();
+</script>
+{% endblock %}

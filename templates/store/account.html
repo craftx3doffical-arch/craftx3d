@@ -1,0 +1,120 @@
+{% extends 'store/base.html' %}
+{% load static %}
+{% block title %}Your Account — {{ store_settings.store_name|default:'CraftX3D' }}{% endblock %}
+{% block body_page %}account{% endblock %}
+
+{% block content %}
+<div class="listing-page acct-page">
+  <!-- Greeting + quick chips -->
+  <section class="acct-hello">
+    <div class="acct-hello-row">
+      <span class="acct-avatar">{{ request.user.first_name.0|default:request.user.username.0|upper }}</span>
+      <h1>Hello, {{ request.user.first_name|default:request.user.username }}</h1>
+    </div>
+    <div class="acct-chips">
+      <a href="{% url 'store:my_orders' %}" class="acct-chip">Your Orders</a>
+      <a href="#buy-again" class="acct-chip">Buy Again</a>
+      <a href="{% url 'store:profile' %}" class="acct-chip">Account</a>
+      <a href="{% url 'store:my_favorites' %}" class="acct-chip">Wishlist</a>
+    </div>
+  </section>
+
+  <!-- Orders -->
+  <section class="listing-panel acct-section">
+    <div class="acct-section-head">
+      <h2>Your Orders</h2>
+      {% if orders_total %}<a href="{% url 'store:my_orders' %}">See all ({{ orders_total }})</a>{% endif %}
+    </div>
+    {% if recent_orders %}
+    <div class="acct-orders">
+      {% for order in recent_orders %}
+      <a href="{% url 'store:order_detail' order.order_id %}" class="acct-order">
+        <span class="acct-order-imgs">
+          {% for item in order.items.all|slice:":3" %}
+            {% if item.product and item.product.main_image %}<img src="{{ item.product.main_image.image.url }}" alt="{{ item.product_name }}" loading="lazy">{% else %}<span class="acct-order-noimg">{{ item.product_name|first|upper }}</span>{% endif %}
+          {% endfor %}
+        </span>
+        <span class="acct-order-info">
+          <span class="acct-order-status st-{{ order.status }}">{{ order.head }}</span>
+          <span class="acct-order-meta">#{{ order.order_id }} · {{ order.created_at|date:"d M Y" }}</span>
+          <span class="acct-order-total">₹{{ order.total|floatformat:"-2" }}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="acct-empty">You haven't placed any orders yet. <a href="{% url 'store:products' %}">Start shopping</a></p>
+    {% endif %}
+  </section>
+
+  <!-- Buy again -->
+  <section class="listing-panel acct-section" id="buy-again">
+    <div class="acct-section-head"><h2>Buy Again</h2></div>
+    {% if buy_again %}
+    <div class="rail">{% for product in buy_again %}{% include 'store/_rail_card.html' %}{% endfor %}</div>
+    {% else %}
+    <p class="acct-empty">Products from your delivered orders will appear here.</p>
+    {% endif %}
+  </section>
+
+  <!-- Keep shopping for -->
+  {% if recently_viewed %}
+  <section class="listing-panel acct-section">
+    <div class="acct-section-head"><h2>Keep shopping for</h2></div>
+    <div class="rail">{% for product in recently_viewed %}{% include 'store/_rail_card.html' %}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  <!-- Wishlist -->
+  <section class="listing-panel acct-section">
+    <div class="acct-section-head">
+      <h2>Your Wishlist</h2>
+      {% if wishlist_preview %}<a href="{% url 'store:my_favorites' %}">See all</a>{% endif %}
+    </div>
+    {% if wishlist_preview %}
+    <div class="rail">{% for product in wishlist_preview %}{% include 'store/_rail_card.html' %}{% endfor %}</div>
+    {% else %}
+    <p class="acct-empty">Tap the heart on any product to save it here.</p>
+    {% endif %}
+  </section>
+
+  <!-- Account tiles -->
+  <section class="listing-panel acct-section">
+    <div class="acct-section-head"><h2>Your Account</h2></div>
+    <div class="acct-tiles">
+      <a href="{% url 'store:profile' %}" class="acct-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        <span><strong>Profile</strong><small>Name, phone and city</small></span></a>
+      <a href="{% url 'store:manage_addresses' %}" class="acct-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span><strong>Your Addresses</strong><small>{% if default_address %}{{ default_address.city }} {{ default_address.pincode }}{% if address_total > 1 %} · +{{ address_total|add:"-1" }} more{% endif %}{% else %}Add a delivery address{% endif %}</small></span></a>
+      <a href="{% url 'store:my_orders' %}" class="acct-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <span><strong>Orders &amp; Invoices</strong><small>Track, view and download invoices</small></span></a>
+      <a href="{% url 'store:my_favorites' %}" class="acct-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.7-4.35-9.3-8.1C.9 10.1 1.4 6.6 4.2 4.9c2.4-1.5 5.3-.8 7 1.2l.8 1 .8-1c1.7-2 4.6-2.7 7-1.2 2.8 1.7 3.3 5.2 1.5 8-2.6 3.75-9.3 8.1-9.3 8.1z"/></svg>
+        <span><strong>Wishlist</strong><small>{{ favorite_count }} saved item{{ favorite_count|pluralize }}</small></span></a>
+      <a href="{% url 'store:custom_enquiry' %}" class="acct-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span><strong>Custom Orders</strong><small>Request a made-to-order piece</small></span></a>
+      <a href="{% url 'store:reviews' %}" class="acct-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>
+        <span><strong>Reviews</strong><small>Rate products you've received</small></span></a>
+    </div>
+  </section>
+
+  <!-- Help -->
+  <section class="listing-panel acct-help">
+    <div>
+      <h2>Need help?</h2>
+      <p>Questions about an order, delivery or a custom piece? Our team is here {{ site_contact.hours }}.</p>
+    </div>
+    <div class="acct-help-actions">
+      <a href="{% url 'store:help' %}" class="acct-help-btn">Help Centre</a>
+      <a href="{% url 'store:contact' %}" class="acct-help-btn acct-help-btn-ghost">Contact us</a>
+    </div>
+  </section>
+
+  <a href="{% url 'store:logout' %}" class="acct-signout">Sign out</a>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{# Full-screen player for product.video. Opened by any [data-play-video] button. #}
+<div class="pgal-video-overlay" id="pgalVideoOverlay" role="dialog" aria-modal="true" aria-label="{{ product.name }} video">
+  <button type="button" class="pgal-video-close" aria-label="Close video">✕</button>
+  <div class="pgal-video-box">
+    <video id="pgalVideo" data-src="{{ product.video_src }}" controls playsinline preload="none" controlslist="nodownload"></video>
+    <p class="pgal-video-err" id="pgalVideoErr" hidden>This video can’t play right now. Please check your connection and try again.</p>
+    <p class="pgal-video-name">{{ product.name }}</p>
+  </div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('pgalVideoOverlay'), v = document.getElementById('pgalVideo'), err = document.getElementById('pgalVideoErr'), from = null;
+  function isOpen() { return box.classList.contains('open'); }
+  function hide() {
+    if (!isOpen()) return;
+    v.pause();
+    box.classList.remove('open');
+    document.body.classList.remove('lightbox-open');
+    document.body.style.overflow = '';
+    if (window.startGalleryAuto) startGalleryAuto();
+    if (from) from.focus();
+  }
+  window.playProductVideo = function (btn) {
+    from = btn || null;
+    if (box.parentNode !== document.body) document.body.appendChild(box);   // out of the sticky gallery column
+    if (window.stopGalleryAuto) stopGalleryAuto();
+    err.hidden = true; v.hidden = false;
+    if (!v.src || v.error) v.src = v.dataset.src;       // the file only loads when asked for
+    box.classList.add('open');
+    document.body.classList.add('lightbox-open');
+    document.body.style.overflow = 'hidden';
+    box.querySelector('.pgal-video-close').focus();
+    var p = v.play(); if (p && p.catch) p.catch(function () {});
+    history.pushState({ craftixVideo: true }, '', location.href);      // Back closes the video, not the page
+  };
+  window.closeProductVideo = function () {
+    var back = history.state && history.state.craftixVideo;
+    hide();
+    if (back) history.back();
+  };
+  v.addEventListener('error', function () { if (isOpen()) { v.hidden = true; err.hidden = false; } });
+  box.addEventListener('click', function (e) { if (e.target === box || e.target.closest('.pgal-video-close')) closeProductVideo(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) closeProductVideo(); });
+  window.addEventListener('popstate', hide);
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-play-video]');
+    if (b) playProductVideo(b);
+  });
+})();
+</script>

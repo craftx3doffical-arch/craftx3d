@@ -1,0 +1,285 @@
+{% extends 'manage/base.html' %}
+{% block title %}{% if only %}Today's Deals{% else %}Product Rows{% endif %} — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Storefront{% endblock %}
+{% block breadcrumb_current %}{% if only %}Today's Deals{% else %}Product Rows{% endif %}{% endblock %}
+{% block content %}
+{% load store_extras %}
+<div class="sf-hero">
+  <div class="sf-hero-top">
+    <span class="sf-hero-ico">{% if only %}{% icon "zap" %}{% else %}{% icon "star" %}{% endif %}</span>
+    <div class="sf-hero-text">
+      {% if only %}
+      <span class="sf-eyebrow">Storefront <i>›</i> Home page <i>›</i> Today's Deals</span>
+      <h1 class="page-title">Today's Deals</h1>
+      <p class="page-sub">The deals row near the top of the home page. Add deals, drag them into order, and rename the row. Changes go live on the store straight away.</p>
+      {% else %}
+      <span class="sf-eyebrow">Storefront <i>›</i> Home page <i>›</i> Product rows</span>
+      <h1 class="page-title">Product Rows</h1>
+      <p class="page-sub">Choose and arrange the products in Suggested For You and More Products For You. Today's Deals has <a href="{% url 'manage:todays_deals' %}">its own page</a>.</p>
+      {% endif %}
+    </div>
+    <div class="sf-hero-actions">{% if only %}<a href="{% url 'store:home' %}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "eye" %} See it on the store</a>{% else %}<a href="{% url 'manage:settings' %}#home-sections" class="m-btn m-btn-outline">{% icon "gear" %} Rename rows</a>{% endif %}</div>
+  </div>
+  {% include 'manage/_sf_stats.html' %}
+  {% include 'manage/_storefront_tabs.html' with active=only|yesno:'todays,picks' %}
+</div>
+
+{% for g in groups %}
+<section class="m-card hp-card" id="list-{{ g.key }}" data-row="{{ g.key }}">
+  <header class="hp-head2">
+    <span class="hp-head-ico">{% if g.deals %}{% icon "zap" %}{% elif g.key == 'suggested' %}{% icon "star" %}{% else %}{% icon "box" %}{% endif %}</span>
+    <div class="hp-head-text">
+      <h2 class="hp-title">{% if g.deals %}{{ settings.deals_title|default:g.label }}{% else %}{{ g.label }}{% endif %} <span class="sf-count" data-count>{{ g.board|length }}</span>{% if g.auto %}<span class="hp-auto-tag">{% icon "refresh" %} Automatic</span>{% endif %}</h2>
+      <p class="hp-hint">{% if g.deals %}A swipeable row near the top of the home page. Only real deals can go here — products priced below their M.R.P. or with a live "Extra % off". Remove every card and it fills itself again with the biggest discounts.{% elif g.auto %}Every product appears here automatically — new products join at the end. Arrange the order, and hide any product you don't want in this grid.{% else %}A swipeable row of big photo cards on the home page. Pick the products yourself; the row stays hidden while empty.{% endif %}</p>
+    </div>
+    <span class="hp-saved" data-saved hidden>{% icon "check-circle" %} <span data-saved-text>Saved</span></span>
+  </header>
+  {% if g.deals %}
+  <form method="post" class="hp-rowset">
+    {% csrf_token %}<input type="hidden" name="action" value="row_settings"><input type="hidden" name="list_name" value="deals">
+    <div class="hp-rowset-grid">
+      <label class="hp-rowset-f"><span>Row title</span><input type="text" name="deals_title" class="m-field" maxlength="80" value="{{ settings.deals_title }}" placeholder="Today's Deals"></label>
+      <label class="hp-rowset-f"><span>Line under the title</span><input type="text" name="deals_subtitle" class="m-field" maxlength="120" value="{{ settings.deals_subtitle }}" placeholder="Priced below M.R.P."></label>
+      <label class="hp-rowset-f"><span>"See all deals" link</span><input type="text" name="deals_link" class="m-field" maxlength="300" value="{{ settings.deals_link }}" placeholder="/products/?deals=1 (default)"></label>
+    </div>
+    <div class="hp-rowset-foot">
+      <div class="toggle-switch"><input type="checkbox" class="toggle-input" id="rsDeals" name="show_deals_section" {% if settings.show_deals_section %}checked{% endif %}><label class="toggle-track" for="rsDeals"></label><span class="toggle-label">Show this row on the home page</span></div>
+      <button type="submit" class="m-btn m-btn-outline m-btn-sm">{% icon "save" %} Save row settings</button>
+    </div>
+  </form>
+  {% endif %}
+
+
+  <!-- 1. The lineup, in the order shoppers see it -->
+  <div class="hp-lineup">
+    <div class="hp-sub">
+      <span class="hp-sub-title">Shown on the home page</span>
+      <span class="hp-sub-hint" data-arrange-hint {% if not g.board %}hidden{% endif %}>{% icon "shuffle" %} Drag cards to arrange them, or use the arrows. Changes save automatically.</span>
+    </div>
+    <ol class="hp-board" data-board {% if not g.board %}hidden{% endif %}>
+      {% for pick in g.board %}
+      <li class="hp-slot {% if not pick.product.is_active %}is-off{% endif %}" draggable="true" data-pick="{{ pick.pk }}" data-product="{{ pick.product_id }}">
+        <input type="hidden" data-order-input name="order_{{ pick.pk }}" value="{{ forloop.counter0 }}">
+        <span class="hp-slot-num">{{ forloop.counter }}</span>
+        <span class="hp-slot-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
+{% if g.auto %}<button type="button" class="hp-slot-x" data-hide title="Hide from this row" aria-label="Hide {{ pick.product.name }} from this row"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg></button><button type="button" class="hp-slot-show" data-show aria-label="Show {{ pick.product.name }} in the row again">Show in row</button>{% else %}<button type="button" class="hp-slot-x" data-remove title="Remove from this row" aria-label="Remove {{ pick.product.name }}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>{% endif %}
+        <span class="hp-slot-img">{% if pick.product.main_image %}<img src="{{ pick.product.main_image.image.url }}" alt="" loading="lazy" draggable="false">{% endif %}</span>
+        <span class="hp-slot-name" title="{{ pick.product.name }}">{{ pick.product.name }}</span>
+        <span class="hp-slot-price"><b>₹{{ pick.product.base_price|floatformat:"-2" }}</b>{% if pick.product.compare_price and pick.product.compare_price > pick.product.base_price %} <s>₹{{ pick.product.compare_price|floatformat:"-2" }}</s>{% endif %}</span>
+        {% if not pick.product.is_active %}<span class="m-badge badge-danger hp-slot-flag">Product hidden</span>
+        {% elif g.deals and not pick.product.is_deal %}<span class="m-badge badge-danger hp-slot-flag" title="Shoppers don't see it in Today's Deals until it is priced below M.R.P. again">Not a deal now</span>
+        {% elif g.deals %}<span class="hp-slot-deal">{% if pick.product.extra_off %}Extra {{ pick.product.extra_off.percent }}% off{% else %}{{ pick.product.discount_percent }}% off{% endif %}</span>{% endif %}
+        <span class="hp-slot-move">
+          <button type="button" class="sc-ibtn" data-move="-1" title="Move earlier" aria-label="Move {{ pick.product.name }} earlier"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button type="button" class="sc-ibtn" data-move="1" title="Move later" aria-label="Move {{ pick.product.name }} later"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+        </span>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="hp-empty-box" data-empty {% if g.board %}hidden{% endif %}>
+      <span class="hp-empty-ico">{% icon "box" %}</span>
+      <b>{% if g.auto %}No products showing{% elif g.deals %}Automatic right now{% else %}No products picked yet{% endif %}</b>
+      <span>{% if g.auto %}Every product is hidden from this grid, so it won't show on the home page. Use <b>Show in row</b> below to bring products back.{% elif g.deals %}Shoppers see every product priced below M.R.P., biggest discount first. Tap <b>+ Add</b> below to choose and arrange the deals yourself.{% else %}This row stays hidden on the home page until you add products. Tap <b>+ Add</b> on any product below.{% endif %}</span>
+    </div>
+  </div>
+
+  {% if g.auto %}
+  <!-- 2. Hidden from this row -->
+  <div class="hp-drawer hp-hidden-wrap" data-hidden-wrap {% if not g.hidden_picks %}hidden{% endif %}>
+    <div class="hp-sub"><span class="hp-sub-title">Hidden from this row <span class="sf-count" data-hidden-count>{{ g.hidden_picks|length }}</span></span><span class="hp-sub-hint">Shoppers don't see these here. They still show everywhere else in the store.</span></div>
+    <ol class="hp-board hp-board-hidden" data-hidden-board>
+      {% for pick in g.hidden_picks %}
+      <li class="hp-slot" data-pick="{{ pick.pk }}" data-product="{{ pick.product_id }}">
+        <input type="hidden" data-order-input name="order_{{ pick.pk }}" value="{{ pick.display_order }}">
+        <span class="hp-slot-num"></span>
+        <button type="button" class="hp-slot-x" data-hide title="Hide from this row" aria-label="Hide {{ pick.product.name }} from this row"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg></button><button type="button" class="hp-slot-show" data-show aria-label="Show {{ pick.product.name }} in the row again">Show in row</button>
+        <span class="hp-slot-img">{% if pick.product.main_image %}<img src="{{ pick.product.main_image.image.url }}" alt="" loading="lazy" draggable="false">{% endif %}</span>
+        <span class="hp-slot-name" title="{{ pick.product.name }}">{{ pick.product.name }}</span>
+        <span class="hp-slot-price"><b>₹{{ pick.product.base_price|floatformat:"-2" }}</b></span>
+        <span class="hp-slot-move">
+          <button type="button" class="sc-ibtn" data-move="-1" title="Move earlier" aria-label="Move earlier"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button type="button" class="sc-ibtn" data-move="1" title="Move later" aria-label="Move later"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+        </span>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% else %}
+  <!-- 2. Every product, one tap to add -->
+  <div class="hp-drawer" data-picker>
+    <div class="hp-sub">
+      <span class="hp-sub-title">Add products</span>
+      <span class="hp-sub-hint">{% if g.deals %}Only products that are really on offer are listed. Tap <b>+ Add</b> and it joins the end of the row above.{% else %}Tap <b>+ Add</b> and the product joins the end of the row above.{% endif %}</span>
+    </div>
+    <div class="hp-pick-bar">
+      <label class="hp-search">{% icon "search" %}<input type="search" placeholder="Search by product or category…" aria-label="Search products to add" data-pick-search></label>
+      <span class="hp-pick-count" data-pick-count></span>
+    </div>
+    <div class="hp-pick-grid" data-pick-grid>
+      {% for p in g.pool %}
+      <button type="button" class="hp-pick" data-add="{{ p.pk }}" data-name="{{ p.name|lower }} {{ p.category.name|default:''|lower }}"
+              data-title="{{ p.name }}" data-price="₹{{ p.base_price|floatformat:'-2' }}" data-mrp="{% if p.compare_price and p.compare_price > p.base_price %}₹{{ p.compare_price|floatformat:'-2' }}{% endif %}"
+              data-img="{% if p.main_image %}{{ p.main_image.image.url }}{% endif %}" {% if p.pk in g.chosen %}hidden{% endif %}
+              aria-label="Add {{ p.name }} to {{ g.label }}">
+        <span class="hp-pick-thumb">{% if p.main_image %}<img src="{{ p.main_image.image.url }}" alt="" loading="lazy">{% endif %}<span class="hp-pick-add">+ Add</span></span>
+        <span class="hp-pick-name">{{ p.name }}</span>
+        <span class="hp-pick-price">₹{{ p.base_price|floatformat:"-2" }}{% if g.deals %} · <b class="hp-pick-off">{% if p.extra_off %}Extra {{ p.extra_off.percent }}%{% else %}{{ p.discount_percent }}%{% endif %} off</b>{% elif p.category %} · {{ p.category.name }}{% endif %}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="hp-empty" data-pick-none hidden>No products match your search.</p>
+    <p class="hp-empty" data-pick-all-in hidden>{% icon "check-circle" %} {% if g.deals %}{% if g.pool %}Every product on offer is already in this row. To add more, give a product an M.R.P. above its price, or put it in a Deal Section with an Extra % off.{% else %}No product is priced below its M.R.P. right now. Set an M.R.P. on a product to make it a deal.{% endif %}{% else %}Every active product is already in this row.{% endif %}</p>
+  </div>
+
+  {% endif %}
+
+  <template data-slot-tpl><li class="hp-slot just-moved" draggable="true"><span class="hp-slot-num"></span>
+          <span class="hp-slot-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
+          <button type="button" class="hp-slot-x" data-remove title="Remove from this row" aria-label="Remove"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          <span class="hp-slot-img"></span>
+          <span class="hp-slot-name"></span>
+          <span class="hp-slot-price"></span>
+          <span class="hp-slot-move">
+            <button type="button" class="sc-ibtn" data-move="-1" title="Move earlier" aria-label="Move earlier"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button type="button" class="sc-ibtn" data-move="1" title="Move later" aria-label="Move later"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+          </span></li></template>
+</section>
+{% endfor %}
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+var CSRF = '{{ csrf_token }}';
+function post(data){
+  var fd = new FormData();
+  Object.keys(data).forEach(function(k){ fd.append(k, data[k]); });
+  fd.append('csrfmiddlewaretoken', CSRF);
+  return fetch(location.pathname, {method:'POST', body:fd, headers:{'X-Requested-With':'XMLHttpRequest'}})
+    .then(function(r){ return r.json().then(function(j){ if (!r.ok || !j.success) throw new Error(j.error || 'failed'); return j; }); });
+}
+document.querySelectorAll('[data-row]').forEach(function(row){
+  var key = row.dataset.row;
+  var board = row.querySelector('[data-board]'), empty = row.querySelector('[data-empty]'),
+      hint = row.querySelector('[data-arrange-hint]'), count = row.querySelector('[data-count]'),
+      saved = row.querySelector('[data-saved]'), savedText = row.querySelector('[data-saved-text]'),
+      tpl = row.querySelector('[data-slot-tpl]'), search = row.querySelector('[data-pick-search]'),
+      none = row.querySelector('[data-pick-none]'), allIn = row.querySelector('[data-pick-all-in]'),
+      pickCount = row.querySelector('[data-pick-count]'),
+      hidWrap = row.querySelector('[data-hidden-wrap]'), hidBoard = row.querySelector('[data-hidden-board]'),
+      hidCount = row.querySelector('[data-hidden-count]');
+  var picks = row.querySelectorAll('.hp-pick'), timer = null, dragging = null;
+
+  function flash(msg){ savedText.textContent = msg; saved.hidden = false; clearTimeout(saved._t); saved._t = setTimeout(function(){ saved.hidden = true; }, 2200); }
+  function fail(msg){ alert(msg || 'Something went wrong. Please reload the page and try again.'); }
+  function slots(){ return board.querySelectorAll('.hp-slot'); }
+  function refresh(){
+    var list = slots();
+    list.forEach(function(li, i){
+      li.querySelector('[data-order-input]').value = i;
+      li.querySelector('.hp-slot-num').textContent = i + 1;
+      li.querySelector('[data-move="-1"]').disabled = i === 0;
+      li.querySelector('[data-move="1"]').disabled = i === list.length - 1;
+    });
+    board.hidden = !list.length; empty.hidden = !!list.length; hint.hidden = !list.length;
+    count.textContent = list.length;
+    if (hidBoard) { var h = hidBoard.querySelectorAll('.hp-slot').length; hidCount.textContent = h; hidWrap.hidden = !h; }
+    filter();
+  }
+  function filter(){
+    if (!search) return;
+    var q = (search.value || '').trim().toLowerCase(), shown = 0, left = 0;
+    picks.forEach(function(b){
+      if (b.dataset.chosen === '1') { b.hidden = true; return; }
+      left++;
+      var ok = !q || b.dataset.name.indexOf(q) > -1; b.hidden = !ok; if (ok) shown++;
+    });
+    none.hidden = !(left && !shown); allIn.hidden = left > 0;
+    pickCount.textContent = left ? left + ' available' : '';
+  }
+  function saveOrder(){
+    refresh();
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      var data = {action:'reorder', list_name:key};
+      slots().forEach(function(li){ var inp = li.querySelector('[data-order-input]'); data[inp.name] = inp.value; });
+      post(data).then(function(){ flash('Order saved'); }).catch(function(){ fail('Could not save the new order. Please reload the page and try again.'); });
+    }, 350);
+  }
+  // mark products already in the row
+  slots().forEach(function(li){ var b = row.querySelector('.hp-pick[data-add="' + li.dataset.product + '"]'); if (b) b.dataset.chosen = '1'; });
+
+  // Hide / show (automatic "More Products For You" row)
+  function hideShow(btn, hide){
+    var li = btn.closest('.hp-slot'); btn.disabled = true; li.classList.add('removing');
+    post({action: hide ? 'hide' : 'show', list_name:key, pick:li.dataset.pick}).then(function(){
+      btn.disabled = false; li.classList.remove('removing');
+      if (hide) { hidBoard.appendChild(li); li.draggable = false; refresh(); flash('Hidden from row'); }
+      else { board.appendChild(li); li.draggable = true; li.classList.add('just-moved'); setTimeout(function(){ li.classList.remove('just-moved'); }, 900); saveOrder(); flash('Shown at the end of the row'); }
+    }).catch(function(){ btn.disabled = false; li.classList.remove('removing'); fail(); });
+  }
+  if (hidBoard) hidBoard.addEventListener('click', function(e){ var b = e.target.closest('[data-show]'); if (b) hideShow(b, false); });
+
+  // + Add: instantly into the lineup
+  var grid = row.querySelector('[data-pick-grid]');
+  if (grid) grid.addEventListener('click', function(e){
+    var b = e.target.closest('.hp-pick'); if (!b || b.disabled) return;
+    b.disabled = true; b.classList.add('busy');
+    post({action:'add', list_name:key, product:b.dataset.add}).then(function(j){
+      var li = tpl.content.firstElementChild.cloneNode(true);
+      li.dataset.pick = j.pick; li.dataset.product = b.dataset.add;
+      var inp = document.createElement('input'); inp.type = 'hidden'; inp.setAttribute('data-order-input', ''); inp.name = 'order_' + j.pick; li.prepend(inp);
+      if (b.dataset.img) { var img = document.createElement('img'); img.src = b.dataset.img; img.alt = ''; img.draggable = false; li.querySelector('.hp-slot-img').appendChild(img); }
+      var nm = li.querySelector('.hp-slot-name'); nm.textContent = b.dataset.title; nm.title = b.dataset.title;
+      var pr = li.querySelector('.hp-slot-price'), bold = document.createElement('b'); bold.textContent = b.dataset.price; pr.appendChild(bold);
+      if (b.dataset.mrp) { var st = document.createElement('s'); st.textContent = b.dataset.mrp; pr.appendChild(document.createTextNode(' ')); pr.appendChild(st); }
+      li.querySelector('[data-remove]').setAttribute('aria-label', 'Remove ' + b.dataset.title);
+      board.appendChild(li);
+      b.dataset.chosen = '1'; b.disabled = false; b.classList.remove('busy');
+      refresh(); flash('Added');
+      setTimeout(function(){ li.classList.remove('just-moved'); }, 900);
+    }).catch(function(err){ b.disabled = false; b.classList.remove('busy'); fail(err && err.message !== 'failed' ? err.message : null); });
+  });
+
+  // remove / move
+  board.addEventListener('click', function(e){
+    var hb = e.target.closest('[data-hide]');
+    if (hb) { hideShow(hb, true); return; }
+    var rm = e.target.closest('[data-remove]');
+    if (rm) {
+      var li = rm.closest('.hp-slot'); rm.disabled = true; li.classList.add('removing');
+      post({action:'remove', list_name:key, pick:li.dataset.pick}).then(function(){
+        var b = row.querySelector('.hp-pick[data-add="' + li.dataset.product + '"]'); if (b) b.dataset.chosen = '';
+        li.remove(); refresh(); flash('Removed');
+      }).catch(function(){ rm.disabled = false; li.classList.remove('removing'); fail(); });
+      return;
+    }
+    var mv = e.target.closest('[data-move]'); if (!mv) return;
+    var it = mv.closest('.hp-slot'), dir = parseInt(mv.dataset.move, 10);
+    if (dir < 0 && it.previousElementSibling) board.insertBefore(it, it.previousElementSibling);
+    else if (dir > 0 && it.nextElementSibling) board.insertBefore(it.nextElementSibling, it);
+    else return;
+    it.classList.add('just-moved'); setTimeout(function(){ it.classList.remove('just-moved'); }, 500);
+    saveOrder();
+    var again = it.querySelector('[data-move="' + dir + '"]'); (again && !again.disabled ? again : mv).focus();
+  });
+  // drag & drop
+  board.addEventListener('dragstart', function(e){
+    dragging = e.target.closest('.hp-slot'); if (!dragging) return;
+    dragging.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', dragging.dataset.pick); } catch (err) {}
+  });
+  board.addEventListener('dragover', function(e){
+    if (!dragging) return; e.preventDefault();
+    var over = e.target.closest('.hp-slot'); if (!over || over === dragging) return;
+    var r = over.getBoundingClientRect();
+    board.insertBefore(dragging, (e.clientX - r.left) > r.width / 2 ? over.nextSibling : over);
+  });
+  board.addEventListener('drop', function(e){ e.preventDefault(); });
+  board.addEventListener('dragend', function(){ if (!dragging) return; dragging.classList.remove('dragging'); dragging = null; saveOrder(); });
+
+  if (search) search.addEventListener('input', filter);
+  refresh();
+});
+})();
+</script>
+{% endblock %}

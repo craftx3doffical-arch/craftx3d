@@ -1,0 +1,76 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{{ label }} — Visitors — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Visitors{% endblock %}
+{% block breadcrumb_current %}{{ label }}{% endblock %}
+{% block content %}
+<a href="{% url 'manage:visitors' %}" class="od-back">‹ Back to Visitors</a>
+
+<div class="cd-hero m-card">
+  <span class="tm-av cd-av {% if user %}cu-av{% else %}vi-guest{% endif %}">{% if user %}{{ label|first|upper }}{% else %}?{% endif %}</span>
+  <div class="cd-who">
+    <h1 class="page-title">{{ label }} <span class="cu-status {% if not user %}vi-guest-tag{% endif %}">{% if user %}Customer{% else %}Guest{% endif %}</span></h1>
+    <p class="cd-contact">
+      <span>First seen {{ first|date:"d M Y, g:i A" }}</span>
+      <span>Last seen {{ last|ago }}</span>
+      {% if user %}<span>Signed in first on {{ signed_at|date:"d M Y" }}</span>{% else %}<span>Has not signed in on this browser</span>{% endif %}
+    </p>
+  </div>
+  {% if user %}<a href="{% url 'manage:customer_detail' user.pk %}" class="m-btn m-btn-outline">Open customer profile</a>{% endif %}
+</div>
+
+<div class="tm-kpis cu-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Visits</span><b class="tm-kpi-v">{{ n_sessions }}</b><span class="tm-kpi-s">separate times they came</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Pages opened</span><b class="tm-kpi-v">{{ pages }}</b></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Products viewed</span><b class="tm-kpi-v">{{ viewed|length }}</b></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Added to cart</span><b class="tm-kpi-v">{{ carts }}</b></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Orders placed</span><b class="tm-kpi-v">{{ orders|length }}</b>{% if orders %}<span class="tm-kpi-s">{% for o in orders %}<a href="{% url 'manage:order_detail' o.order_id %}">#{{ o.order_id }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</div>
+</div>
+
+<div class="od-grid">
+  <section class="m-card od-card">
+    <div class="od-card-h"><h2>Journey</h2><span>every page, newest visit first</span></div>
+    {% for s in sessions %}
+    <div class="vj-visit">
+      <div class="vj-head">
+        <b>{{ s.start|date:"D, d M Y" }}</b>
+        <span>{{ s.start|date:"g:i A" }} – {{ s.end|date:"g:i A" }} · {{ s.minutes }} min · from {{ s.source }} · {{ s.device }}{% if s.signed_in %} · signed in{% endif %}</span>
+      </div>
+      <ol class="vj-steps">
+        {% for st in s.steps %}
+        <li class="vj-step vj-{{ st.kind }} vj-t-{{ st.page_type }}">
+          <time>{{ st.created_at|date:"g:i A" }}</time>
+          <div class="vj-body">
+            {% if st.kind == 'cart' %}<b class="vi-cart">Added to cart</b> {{ st.product.name|default:"a product" }}
+            {% elif st.product %}<span class="vj-type">Viewed</span> <a href="{% url 'manage:product_edit' st.product.pk %}">{{ st.product.name }}</a>
+            {% elif st.search_term %}<span class="vj-type">Searched</span> “{{ st.search_term }}”
+            {% elif st.path|slice:":14" == '/order-placed/' %}<b class="vi-ordered">Placed an order</b>
+            {% else %}<span class="vj-type">{% if st.page_type == 'listing' %}Browsed the shop{% if st.category %} · {{ st.category.name }}{% endif %}{% elif st.page_type == 'home' %}Home page{% elif st.page_type == 'cart' %}Opened the cart{% elif st.page_type == 'checkout' %}Checkout{% elif st.page_type == 'account' %}Account pages{% else %}Page{% endif %}</span> <code>{{ st.path }}</code>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endfor %}
+    {% if n_sessions > 40 %}<p class="cd-empty">Showing the latest 40 visits of {{ n_sessions }}.</p>{% endif %}
+  </section>
+
+  <aside class="od-col od-side">
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Products they looked at</h2></div>
+      {% if viewed %}
+      <ul class="cd-list vj-prods">{% for v in viewed %}<li>
+        {% with img=v.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+        <span>{{ v.p.name|default:"Removed product" }}<small>{{ v.views }} view{{ v.views|pluralize }}{% if v.carts %} · <b class="vi-cart">added to cart</b>{% endif %}</small></span>
+      </li>{% endfor %}</ul>
+      {% else %}<p class="cd-empty">No product pages opened.</p>{% endif %}
+    </section>
+    {% if searches %}
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Searches</h2></div>
+      <ul class="cd-list">{% for q in searches %}<li><span>“{{ q }}”</span></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

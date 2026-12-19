@@ -1,0 +1,1 @@
+{% if d is not None %}<small class="in-delta {% if d > 0 %}up{% elif d < 0 %}down{% endif %}">{% if d > 0 %}▲ {{ d }}%{% elif d < 0 %}▼ {{ d|stringformat:"d"|cut:"-" }}%{% else %}No change{% endif %} <span>vs previous</span></small>{% else %}<small class="in-delta"><span>no earlier data to compare</span></small>{% endif %}

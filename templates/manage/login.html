@@ -1,0 +1,99 @@
+{% load static %}{% load store_extras %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in — Seller Hub · {{ store_settings.store_name|default:"CraftX3D" }}</title>
+  <link rel="icon" type="image/x-icon" href="{% static 'img/favicon.ico' %}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static_v 'css/manage.css' %}">
+  <link rel="stylesheet" href="{% static_v 'css/manage-pro.css' %}">
+</head>
+<body class="ml-body sl-body">
+<div class="sl-page">
+  <header class="sl-top">
+    <img src="{% static 'img/logo-navbar.png' %}" alt="{{ store_settings.store_name|default:'CraftX3D' }}" class="sl-logo" onerror="this.style.display='none'">
+    <span class="sl-hub">Seller Hub</span>
+  </header>
+
+  <main class="sl-main">
+    <div class="sl-card">
+      <h1 class="sl-title">Sign in</h1>
+      <p class="sl-sub">Choose how you work with the store, then sign in with your own username.</p>
+
+      <div class="sl-tabs" role="tablist" aria-label="Sign in as">
+        {% for key, label, desc in tabs %}
+        <button type="button" role="tab" class="sl-tab{% if tab == key %} on{% endif %}" data-tab="{{ key }}" data-desc="{{ desc }}" aria-selected="{% if tab == key %}true{% else %}false{% endif %}">
+          <span class="sl-tab-ico" aria-hidden="true">
+            {% if key == 'owner' %}<svg viewBox="0 0 24 24"><path d="M2 20h20"/><path d="m4 16 2-9 6 5 6-5 2 9z"/></svg>
+            {% elif key == 'manager' %}<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg>
+            {% else %}<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 16 0v1"/></svg>{% endif %}
+          </span>
+          <span class="sl-tab-name">{{ label }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <p class="sl-tab-desc" id="slTabDesc">{% for key, label, desc in tabs %}{% if tab == key %}{{ desc }}{% endif %}{% endfor %}</p>
+
+      {% if messages %}{% for m in messages %}<div class="sl-ok" role="status">{{ m }}</div>{% endfor %}{% endif %}
+      {% if error %}
+      <div class="sl-error" role="alert">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>{{ error }}</span>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'manage:login' %}" id="slForm">
+        {% csrf_token %}
+        <input type="hidden" name="login_as" id="slAs" value="{{ tab }}">
+        <label class="sl-label" for="username"><span id="slWho">{% for key, label, desc in tabs %}{% if tab == key %}{{ label }}{% endif %}{% endfor %}</span> username</label>
+        <input type="text" id="username" name="username" class="sl-input" value="{{ username }}" placeholder="Enter your username" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false">
+
+        <label class="sl-label" for="password">Password</label>
+        <div class="sl-pw">
+          <input type="password" id="password" name="password" class="sl-input" placeholder="Enter your password" required autocomplete="current-password">
+          <button type="button" class="sl-pw-btn" onclick="togglePw(this)" aria-label="Show password">Show</button>
+        </div>
+        <p class="sl-caps" id="slCaps" hidden>Caps Lock is on</p>
+
+        <button type="submit" class="sl-submit" id="slSubmit">Sign in as <span id="slBtnWho">{% for key, label, desc in tabs %}{% if tab == key %}{{ label }}{% endif %}{% endfor %}</span></button>
+      </form>
+
+      <div class="sl-help">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Signing in starts your check-in for the day. Forgot your password? Ask the store owner to reset it from <b>Team</b>.</span>
+      </div>
+    </div>
+    <p class="sl-foot">&copy; {% now "Y" %} {{ store_settings.store_name|default:"CraftX3D" }} · <a href="{% url 'store:home' %}">Back to store</a></p>
+  </main>
+</div>
+<script>
+(function () {
+  var tabs = document.querySelectorAll('.sl-tab'), as = document.getElementById('slAs');
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      tabs.forEach(function (x) { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
+      as.value = t.dataset.tab;
+      var name = t.querySelector('.sl-tab-name').textContent.trim();
+      document.getElementById('slWho').textContent = name;
+      document.getElementById('slBtnWho').textContent = name;
+      document.getElementById('slTabDesc').textContent = t.dataset.desc;
+      document.getElementById('username').focus();
+    });
+  });
+  var pw = document.getElementById('password'), caps = document.getElementById('slCaps');
+  pw.addEventListener('keyup', function (e) { caps.hidden = !(e.getModifierState && e.getModifierState('CapsLock')); });
+  document.getElementById('slForm').addEventListener('submit', function () {
+    var b = document.getElementById('slSubmit'); setTimeout(function () { b.disabled = true; b.textContent = 'Signing in…'; }, 0);
+  });
+})();
+function togglePw(btn) {
+  var inp = document.getElementById('password'), show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Hide' : 'Show';
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+}
+</script>
+</body>
+</html>

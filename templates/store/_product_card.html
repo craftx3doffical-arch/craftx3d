@@ -1,0 +1,44 @@
+{% load store_extras %}{# Shared marketplace-style product card. Used by home, products and favourites. #}
+<div class="product-card pc{% if not product.is_in_stock %} product-card-oos{% endif %}"{% if fav_page %} data-fav-card{% endif %} data-href="{% url 'store:product_detail' product.slug %}">
+  <div class="qa-media">
+  <a href="{% url 'store:product_detail' product.slug %}" class="pc-media-link" aria-label="{{ product.name }}">
+    <div class="product-img-wrap" data-images="{% for img in product.images.all %}{{ img.image.url }}{% if not forloop.last %}|{% endif %}{% endfor %}">
+      {% if product.main_image %}
+        <img src="{{ product.main_image.image.url }}" alt="{{ product.name }}" loading="lazy" class="prod-cycle-img">
+      {% else %}
+        <div class="pc-noimg" aria-hidden="true">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        </div>
+      {% endif %}
+      {% if not product.is_in_stock %}
+        <div class="oos-overlay"><span class="oos-badge">Coming Soon</span></div>
+      {% elif product.is_bestseller %}
+        <span class="pc-tag">Bestseller</span>
+      {% endif %}
+    </div>
+  </a>
+  {% if product.rating_count %}<span class="pc-rchip" aria-label="Rated {{ product.avg_rating|floatformat:1 }} out of 5 by {{ product.rating_count }} buyer{{ product.rating_count|pluralize }}">{{ product.avg_rating|floatformat:1 }}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg><i>{{ product.rating_count }}</i></span>{% endif %}
+  {% include 'store/_quick_add.html' %}
+  </div>
+
+  <button type="button" class="fav-btn{% if fav_page or product.pk in favorite_product_ids %} is-favorited{% endif %}" onclick="toggleFavorite({{ product.pk }}, this, event)" aria-pressed="{% if fav_page or product.pk in favorite_product_ids %}true{% else %}false{% endif %}" aria-label="{% if fav_page or product.pk in favorite_product_ids %}Remove from wishlist{% else %}Add to wishlist{% endif %}">
+    {% include 'store/_fav_icon.html' %}
+  </button>
+
+  <div class="product-body">
+    {% if product.category %}<div class="pc-cat">{{ product.category.name }}</div>{% endif %}
+    <a href="{% url 'store:product_detail' product.slug %}" class="product-name">{{ product.name }}</a>
+
+
+    {% if product.show_mega_deal and product.discount_percent %}
+    <div class="pc-deal"><span class="deal-badge">{{ product.discount_percent }}% off</span>{% if product.mega_deal_label %}<span class="deal-label">{{ product.mega_deal_label }}</span>{% endif %}</div>
+    {% endif %}
+    <div class="product-price-row pc-fk">
+      {% if product.compare_price and product.discount_percent %}<span class="pc-fk-off" aria-label="{{ product.discount_percent }}% off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="4" x2="12" y2="19"/><polyline points="6 13 12 19 18 13"/></svg>{{ product.discount_percent }}%</span>
+      <span class="price-original">₹{{ product.compare_price|floatformat:"-2" }}</span>{% endif %}
+      <span class="price-current">₹{{ product.base_price|floatformat:"-2" }}</span>
+    </div>
+    {% with xo=product.extra_off %}{% if xo %}<div class="px-extra"><span class="px-extra-tag">Extra {{ xo.percent }}% off</span> <b>₹{{ product.deal_price|floatformat:"-2" }}</b> in cart</div>{% endif %}{% endwith %}
+
+  </div>
+</div>

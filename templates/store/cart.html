@@ -1,0 +1,281 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% load static %}
+{% block title %}Your Cart — CraftX3D{% endblock %}
+{% block content %}
+
+{# Everything inside #bkRoot is swapped for a fresh copy after each change, so prices, coupon and totals always match the server. #}
+<div class="bk{% if not cart_items %} is-empty{% endif %}" id="bkRoot">
+  {% if cart_items %}
+  <div class="bk-main">
+    <section class="bk-card bk-list" aria-labelledby="bkTitle">
+      <header class="bk-head">
+        <h1 id="bkTitle">Shopping Cart</h1>
+        <span class="bk-head-p">Price</span>
+      </header>
+
+      <div class="bk-topbuy">
+        <div>Subtotal <b>₹{{ cart.subtotal|floatformat:"-2" }}</b></div>
+        {% if request.user.is_authenticated %}
+        <a href="{% url 'store:checkout' %}" class="bk-buy">Proceed to Buy ({{ cart.item_count }} item{{ cart.item_count|pluralize }})</a>
+        {% else %}
+        <a href="{% url 'store:login' %}?next={{ request.path }}" class="bk-buy">Sign in to Buy ({{ cart.item_count }} item{{ cart.item_count|pluralize }})</a>
+        {% endif %}
+      </div>
+
+      {% for item in cart_items %}
+      {% with p=item.product mrp=item.mrp %}
+      <article class="bk-item" id="cart-item-{{ item.pk }}">
+        <a class="bk-img" href="{% url 'store:product_detail' p.slug %}" tabindex="-1" aria-hidden="true">
+          {% if p.main_image %}<img src="{{ p.main_image.image.url }}" alt="" loading="lazy">{% else %}{% icon "box" %}{% endif %}
+        </a>
+
+        <div class="bk-name"><a href="{% url 'store:product_detail' p.slug %}">{{ p.name }}</a></div>
+
+        <div class="bk-price">
+          <div class="bk-now">{% if mrp %}<span class="bk-off">-{{ item.off_percent }}%</span>{% endif %}<b>₹{{ item.unit_price|floatformat:"-2" }}</b></div>
+          {% if mrp %}<div class="bk-mrp">M.R.P.: <s>₹{{ mrp|floatformat:"-2" }}</s></div>{% endif %}
+          {% if item.deal_percent %}<div class="bk-deal">Includes extra {{ item.deal_percent }}% off</div>{% endif %}
+          {% if item.quantity > 1 or item.selected_packaging %}<div class="bk-line">Total for {{ item.quantity }}: <b>₹{{ item.total_price|floatformat:"-2" }}</b></div>{% endif %}
+        </div>
+
+        <div class="bk-body">
+          {% if not p.is_in_stock %}<div class="bk-stock is-out">Currently unavailable</div>
+          {% elif p.track_inventory and p.stock <= p.low_stock_threshold %}<div class="bk-stock is-low">Only {{ p.stock }} left in stock</div>
+          {% else %}<div class="bk-stock">In stock</div>{% endif %}
+
+          {% if p.show_delivery_estimate %}{% with d=p.delivery_estimate_dates %}<div class="bk-meta">Estimated delivery <b>{{ d.0|date:"D, j M" }}{% if d.0 != d.1 %} – {{ d.1|date:"D, j M" }}{% endif %}</b></div>{% endwith %}
+          {% elif p.show_standard_delivery %}<div class="bk-meta">{{ p.standard_delivery_title|default:"Standard delivery" }}: <b>{{ p.standard_delivery_days }} day{{ p.standard_delivery_days|pluralize }}</b></div>{% endif %}
+          {% if item.parcel_charge %}<div class="bk-meta">+ ₹{{ item.parcel_charge|floatformat:"-2" }} {{ p.parcel_charge_title|default:"Parcel & Packaging Fee" }}{% if item.quantity > 1 %} × {{ item.quantity }}{% endif %}</div>{% endif %}
+          {% if item.selected_size %}<div class="bk-meta">Size: <b>{{ item.selected_size }}</b></div>{% endif %}
+
+          {% with ch=item.customization_data.choices ph=item.customization_data.uploaded_photos %}
+          {% if ch or ph %}
+          <details class="bk-cust" data-keep="c{{ item.pk }}"{% if ch|length < 5 %} open{% endif %}>
+            <summary>Your customisation</summary>
+            {% if ch %}<dl>{% for label, value in ch.items %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
+            {% if ph %}<div class="bk-photos">{% for k, f in ph.items %}<a href="{{ f.url }}" target="_blank" rel="noopener" title="{{ f.label }}"><img src="{{ f.url }}" alt="{{ f.label }}" loading="lazy" onerror="this.replaceWith(this.alt)"></a>{% endfor %}</div>{% endif %}
+          </details>
+          {% endif %}
+          {% endwith %}
+
+          <div class="bk-acts">
+            <div class="bk-qty" role="group" aria-label="Quantity of {{ p.name }}">
+              <button type="button" id="bkDec{{ item.pk }}" data-bk="decrease" data-id="{{ item.pk }}" aria-label="{% if item.quantity == 1 %}Delete item{% else %}Decrease quantity{% endif %}">{% if item.quantity == 1 %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v5m4-5v5"/></svg>{% else %}−{% endif %}</button>
+              <span aria-live="polite">{{ item.quantity }}</span>
+              <button type="button" id="bkInc{{ item.pk }}" data-bk="increase" data-id="{{ item.pk }}" aria-label="Increase quantity"{% if item.quantity >= p.max_per_order %} disabled title="Maximum {{ p.max_per_order }} per order"{% endif %}>+</button>
+            </div>
+            <button type="button" class="bk-link" data-bk="remove" data-id="{{ item.pk }}">Delete</button>
+            {% if request.user.is_authenticated %}<button type="button" class="bk-link" data-fav="{{ p.pk }}">{% if p.pk in favorite_product_ids %}Remove from favourites{% else %}Add to favourites{% endif %}</button>{% endif %}
+            {% if p.category %}<a class="bk-link" href="{% url 'store:products' %}?category={{ p.category.slug }}">See more like this</a>{% endif %}
+            <button type="button" class="bk-link" data-share="{{ request.scheme }}://{{ request.get_host }}{% url 'store:product_detail' p.slug %}" data-name="{{ p.name }}">Share</button>
+          </div>
+        </div>
+      </article>
+      {% endwith %}
+      {% endfor %}
+
+      <div class="bk-sub">Subtotal ({{ cart.item_count }} item{{ cart.item_count|pluralize }}): <b>₹{{ cart.subtotal|floatformat:"-2" }}</b></div>
+    </section>
+
+    <details class="bk-card bk-note" data-keep="note"{% if cart.notes %} open{% endif %}>
+      <summary>Add a note for the seller <small>Delivery or packing instructions</small></summary>
+      <textarea id="orderNotes" rows="3" aria-label="Note for the seller" placeholder="e.g. Please pack it as a gift">{{ cart.notes }}</textarea>
+      <button type="button" class="bk-ghost" id="bkSaveNote">Save note</button>
+    </details>
+  </div>
+
+  <aside class="bk-side">
+    <section class="bk-card bk-sum" aria-label="Order summary">
+      <h2>Order summary</h2>
+
+      <div class="bk-rows">
+        <div><span>Subtotal ({{ cart.item_count }} item{{ cart.item_count|pluralize }})</span><span>₹{{ cart.subtotal|floatformat:"-2" }}</span></div>
+        {% if cart.parcel_charge_total %}<div><span>Parcel &amp; packaging</span><span>₹{{ cart.parcel_charge_total|floatformat:"-2" }}</span></div>{% endif %}
+        {% if cart.discount_amount %}<div class="is-save"><span>Coupon discount</span><span>−₹{{ cart.discount_amount|floatformat:"-2" }}</span></div>{% endif %}
+        {% if cart.gift_wrap %}<div><span>Gift wrap</span><span>₹{{ cart.gift_wrap_price|floatformat:"-2" }}</span></div>{% endif %}
+        <div class="bk-total"><span>Total</span><span id="cart-total">₹{{ cart.total|floatformat:"-2" }}</span></div>
+      </div>
+      {% if cart.total_savings %}<p class="bk-saved">You save ₹{{ cart.total_savings|floatformat:"-2" }} on this order</p>{% endif %}
+
+      {% if request.user.is_authenticated %}
+      <a href="{% url 'store:checkout' %}" class="bk-buy">Proceed to Buy ({{ cart.item_count }} item{{ cart.item_count|pluralize }})</a>
+      {% else %}
+      <a href="{% url 'store:login' %}?next={{ request.path }}" class="bk-buy">Sign in to Buy ({{ cart.item_count }} item{{ cart.item_count|pluralize }})</a>
+      {% endif %}
+      <p class="bk-safe">{% icon "lock" %} Secure checkout</p>
+    </section>
+
+    <section class="bk-card bk-extra">
+      {% if cart.coupon %}
+      <div class="bk-cp-on">
+        <div><b>{% if cart.coupon.is_secret %}Secret discount{% else %}{{ cart.coupon.code }}{% endif %}</b>
+        {% if cart.discount_amount %}<small>Applied. You save ₹{{ cart.discount_amount|floatformat:"-2" }}</small>{% else %}<small class="is-low">Not active: {% if cart.subtotal < cart.coupon.min_order_value %}needs an order of ₹{{ cart.coupon.min_order_value|floatformat:"-2" }} or more{% else %}this coupon has ended{% endif %}</small>{% endif %}</div>
+        <button type="button" class="bk-link" id="bkCpOff">Remove</button>
+      </div>
+      {% else %}
+      <details data-keep="coupon">
+        <summary>Apply a coupon</summary>
+        <form class="bk-cp" id="bkCpForm">
+          <input type="text" id="couponCode" aria-label="Coupon code" placeholder="Enter coupon code" autocomplete="off" autocapitalize="characters">
+          <button class="bk-ghost">Apply</button>
+        </form>
+        <p class="bk-cp-msg" id="bkCpMsg" role="alert"></p>
+        {% for c in available_coupons %}
+        <div class="bk-cp-row">
+          <div><b>{{ c.code }}</b><small>{% if c.discount_type == 'flat' %}₹{{ c.discount_value|floatformat:"-2" }}{% else %}{{ c.discount_value|floatformat:"-2" }}%{% endif %} off{% if c.min_order_value %} on orders above ₹{{ c.min_order_value|floatformat:"-2" }}{% endif %}</small></div>
+          <button type="button" class="bk-link" data-cp="{{ c.code }}">Apply</button>
+        </div>
+        {% endfor %}
+      </details>
+      {% endif %}
+
+      {% if store_settings.gift_wrap_enabled %}
+      <label class="bk-gift"><input type="checkbox" id="giftWrap"{% if cart.gift_wrap %} checked{% endif %}><span>Add gift wrap to this order</span><b>₹{{ store_settings.gift_wrap_price|floatformat:"-2" }}</b></label>
+      {% endif %}
+    </section>
+  </aside>
+
+  {% else %}
+  <section class="bk-card bk-none">
+    <span class="bk-none-i">{% icon "cart" %}</span>
+    <div>
+      <h1>Your cart is empty</h1>
+      <p>Items you add will show up here.</p>
+      <div class="bk-none-b">
+        <a href="{% url 'store:products' %}" class="bk-buy">Start shopping</a>
+        {% if not request.user.is_authenticated %}<a href="{% url 'store:login' %}?next={{ request.path }}" class="bk-ghost">Sign in to see your cart</a>{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+{% if recommended %}
+<section class="bk-rail" aria-labelledby="bkRec">
+  <div class="bk-card">
+    <header><h2 id="bkRec">{% if cart_items %}You might also like{% else %}Popular picks for you{% endif %}</h2><a href="{% url 'store:products' %}">See all</a></header>
+    <div class="bk-rail-w">
+      <button type="button" class="bk-arrow is-prev" aria-label="Previous products" hidden>{% icon "chev-right" %}</button>
+      <div class="rail">{% for product in recommended %}{% include 'store/_rail_card.html' %}{% endfor %}</div>
+      <button type="button" class="bk-arrow" aria-label="Next products" hidden>{% icon "chev-right" %}</button>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if recently_viewed %}
+<section class="bk-rail" aria-labelledby="bkSeen">
+  <div class="bk-card">
+    <header><h2 id="bkSeen">Recently viewed</h2></header>
+    <div class="bk-rail-w">
+      <button type="button" class="bk-arrow is-prev" aria-label="Previous products" hidden>{% icon "chev-right" %}</button>
+      <div class="rail">{% for product in recently_viewed %}{% include 'store/_rail_card.html' %}{% endfor %}</div>
+      <button type="button" class="bk-arrow" aria-label="Next products" hidden>{% icon "chev-right" %}</button>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var root = document.getElementById('bkRoot'), busy = false, turn = 0;
+  function toast(t, kind) { if (typeof showToast === 'function') showToast(t, kind || 'info'); }
+  function csrf() { var m = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/); return m ? decodeURIComponent(m[1]) : '{{ csrf_token }}'; }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', body: body || '',
+      headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }
+    }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+
+  // Redraw the cart from the server, keeping what the customer has open or typed.
+  function sync() {
+    var mine = ++turn;
+    return fetch(location.pathname, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        if (mine !== turn) return;                       // a newer redraw is on its way
+        var next = new DOMParser().parseFromString(html, 'text/html').getElementById('bkRoot');
+        if (!next) throw new Error('no cart');
+        root.querySelectorAll('details[data-keep]').forEach(function (d) {
+          var n = next.querySelector('[data-keep="' + d.dataset.keep + '"]'); if (n) n.open = d.open;
+        });
+        var note = root.querySelector('#orderNotes'), note2 = next.querySelector('#orderNotes');
+        var typed = note && note.value !== note.defaultValue ? note.value : null;
+        var focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : '';
+        root.className = next.className;
+        root.innerHTML = next.innerHTML;
+        if (typed !== null && note2) root.querySelector('#orderNotes').value = typed;
+        var f = focus && document.getElementById(focus); if (f) f.focus({ preventScroll: true });
+      });
+  }
+  function run(job, after) {
+    if (busy) return;
+    busy = true; root.classList.add('is-busy');
+    job().then(function (d) { return drawer().then(function () { if (after) after(d); }); })
+      .catch(function () { toast('Something went wrong. Refreshing your cart…', 'error'); setTimeout(function () { location.reload(); }, 900); })
+      .finally(function () { busy = false; root.classList.remove('is-busy'); });
+  }
+  // The slide-out cart and this page show the same cart, so refresh both together.
+  var plainDrawer = null;
+  function drawer() { if (plainDrawer) plainDrawer(); return sync(); }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (typeof refreshCartDrawer === 'function') { plainDrawer = refreshCartDrawer; window.refreshCartDrawer = function (cb) { plainDrawer(cb); sync().catch(function () {}); }; }
+    if (typeof closeCartDrawer === 'function') { var shut = closeCartDrawer; window.closeCartDrawer = function () { shut(); sync().catch(function () {}); }; }
+  });
+  function badge(n) {
+    var b = document.getElementById('cartBadgeNav'); if (!b || n === undefined) return;
+    b.textContent = n; b.style.display = n > 0 ? 'flex' : 'none';
+  }
+  function coupon(code) {
+    if (!code) return;
+    run(function () { return post('/cart/coupon/', 'coupon_code=' + encodeURIComponent(code)); }, function (d) {
+      if (d.success) { toast(d.message, 'success'); return; }
+      var m = document.getElementById('bkCpMsg'), i = document.getElementById('couponCode');
+      if (m) m.textContent = d.message; if (i) { i.value = code; i.focus(); }
+    });
+  }
+
+  root.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var act = b.dataset.bk;
+    if (act) {
+      run(function () { return post('/cart/update/' + b.dataset.id + '/', 'action=' + act); }, function (d) {
+        badge(d.cart_count);
+        if (d.limit_message) toast(d.limit_message, 'error');
+        else if (d.removed || d.already_removed) toast('Removed from cart');
+      });
+    } else if (b.dataset.cp) coupon(b.dataset.cp);
+    else if (b.id === 'bkCpOff') run(function () { return post('/cart/remove-coupon/'); }, function () { toast('Coupon removed'); });
+    else if (b.id === 'bkSaveNote') {
+      var t = document.getElementById('orderNotes');
+      post('/cart/save-notes/', 'notes=' + encodeURIComponent(t.value)).then(function () { t.defaultValue = t.value; toast('Note saved', 'success'); })
+        .catch(function () { toast('Could not save the note. Please try again.', 'error'); });
+    } else if (b.dataset.fav) {
+      post('/favorites/toggle/' + b.dataset.fav + '/').then(function (d) {
+        b.textContent = d.is_favorited ? 'Remove from favourites' : 'Add to favourites';
+        toast(d.is_favorited ? 'Added to favourites' : 'Removed from favourites', 'success');
+      }).catch(function () { toast('Could not update favourites.', 'error'); });
+    } else if (b.dataset.share) {
+      if (navigator.share) navigator.share({ title: b.dataset.name, url: b.dataset.share }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.share).then(function () { toast('Link copied', 'success'); });
+      else window.prompt('Copy this link', b.dataset.share);
+    }
+  });
+  root.addEventListener('submit', function (e) { e.preventDefault(); coupon(document.getElementById('couponCode').value.trim().toUpperCase()); });
+  root.addEventListener('change', function (e) { if (e.target.id === 'giftWrap') run(function () { return post('/cart/gift-wrap/'); }); });
+
+  // Product rows: arrows appear only when there is more to see in that direction.
+  document.querySelectorAll('.bk-rail-w').forEach(function (w) {
+    var rail = w.querySelector('.rail'), a = w.querySelectorAll('.bk-arrow');
+    function show() { a[0].hidden = rail.scrollLeft < 8; a[1].hidden = rail.scrollLeft + rail.clientWidth > rail.scrollWidth - 8; }
+    function go(d) { return function () { rail.scrollBy({ left: d * rail.clientWidth * .85, behavior: 'smooth' }); }; }
+    a[0].onclick = go(-1); a[1].onclick = go(1);
+    rail.addEventListener('scroll', show, { passive: true }); window.addEventListener('resize', show); window.addEventListener('load', show); show();
+  });
+})();
+</script>
+{% endblock %}

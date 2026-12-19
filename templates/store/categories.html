@@ -1,0 +1,58 @@
+{% extends 'store/base.html' %}
+{% load static %}
+{% block title %}Shop by Category — {{ store_settings.store_name|default:'CraftX3D' }}{% endblock %}
+{% block body_page %}categories{% endblock %}
+
+{% block content %}
+<div class="listing-page cats-page">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="{% url 'store:home' %}">Home</a><span aria-hidden="true">›</span><span>Categories</span>
+  </nav>
+
+  <div class="listing-panel">
+    <div class="listing-head">
+      <div>
+        <h1 class="listing-title">Shop by Category</h1>
+        <span class="listing-count">{{ all_categories|length }} categor{{ all_categories|length|pluralize:"y,ies" }}</span>
+      </div>
+    </div>
+
+    <div class="cats-grid">
+      <a href="{% url 'store:products' %}" class="cats-card">
+        <span class="cats-card-img cat-tile-all">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </span>
+        <span class="cats-card-name">All Products</span>
+      </a>
+      <a href="{% url 'store:products' %}?deals=1" class="cats-card">
+        <span class="cats-card-img cats-card-deal"><span>%</span></span>
+        <span class="cats-card-name">Deals</span>
+      </a>
+      <a href="{% url 'store:products' %}?bestseller=1" class="cats-card">
+        <span class="cats-card-img cats-card-best">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>
+        </span>
+        <span class="cats-card-name">Bestsellers</span>
+      </a>
+      {% for cat in all_categories %}
+      <a href="{% url 'store:products' %}?category={{ cat.slug }}" class="cats-card">
+        <span class="cats-card-img">
+          {% with img=cat.images.all|first %}
+          {% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">
+          {% else %}<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>{% endif %}
+          {% endwith %}
+        </span>
+        <span class="cats-card-name">{{ cat.name }}</span>
+        <span class="cats-card-count">{{ cat.product_total }} item{{ cat.product_total|pluralize }}</span>
+      </a>
+      {% endfor %}
+      <a href="{% url 'store:custom_enquiry' %}" class="cats-card">
+        <span class="cats-card-img cats-card-custom">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </span>
+        <span class="cats-card-name">Custom Orders</span>
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends 'manage/base.html' %}
+{% block title %}Deal Sections — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Storefront{% endblock %}
+{% block breadcrumb_current %}Deal Sections{% endblock %}
+{% block content %}
+{% load store_extras %}
+<div class="sf-hero">
+  <div class="sf-hero-top">
+    <span class="sf-hero-ico">{% icon "tag" %}</span>
+    <div class="sf-hero-text">
+      <span class="sf-eyebrow">Storefront <i>›</i> Home page <i>›</i> Deal blocks</span>
+      <h1 class="page-title">Deal Sections</h1>
+      <p class="page-sub">Coloured deal blocks such as "Top Deals of the sale" or "Extra 15% Off", with an optional countdown. Every tile opens its product.</p>
+    </div>
+    <div class="sf-hero-actions"><a href="{% url 'manage:deal_section_add' %}" class="m-btn m-btn-primary">{% icon "tag" %} Add Deal Section</a></div>
+  </div>
+  {% include 'manage/_sf_stats.html' %}
+  {% include 'manage/_storefront_tabs.html' with active='deals' %}
+</div>
+
+{% if sections %}<div class="sc-toolbar">
+  <span class="sc-toolbar-title">Deal blocks <span class="sf-count">{{ sections|length }}</span></span>
+  <span class="sc-toolbar-hint">{% icon "shuffle" %} They appear on the home page in this order. Use the arrows to move one.</span>
+</div>{% endif %}
+{% for sec in sections %}
+<div class="m-card ds-admin sc-card {% if not sec.is_active %}is-off{% endif %}" id="deal-{{ sec.pk }}">
+  <div class="ds-prev" style="--ds-bg:{{ sec.bg_color }};--ds-label:{{ sec.label_bg_color }}">
+    <div class="ds-prev-head">
+      <div><div class="ds-prev-title">{{ sec.title }}</div>{% if sec.ends_at %}<div class="ds-prev-timer">Ends {{ sec.ends_at|date:"d M Y, h:i A" }}</div>{% endif %}</div>
+      {% if sec.badge_image %}<img src="{{ sec.badge_image.url }}" alt="" class="ds-prev-logo">{% elif sec.badge_text %}<span class="ds-prev-badge">{{ sec.badge_text }}</span>{% endif %}
+    </div>
+    <div class="ds-prev-rail">
+      {% for it in sec.items.all %}
+      <div class="ds-prev-tile"><span class="ds-prev-img">{% if it.image_url %}<img src="{{ it.image_url }}" alt="" loading="lazy">{% endif %}<span class="ds-prev-label">{{ it.display_label }}</span></span><span class="ds-prev-cap">{{ it.display_caption }}</span></div>
+      {% empty %}<div class="ds-prev-empty">No products yet — edit to add some.</div>{% endfor %}
+    </div>
+  </div>
+  <footer class="sc-foot">
+    <span class="sc-pos sc-pos-inline">Block {{ forloop.counter }}</span>
+    <label class="sc-switch" title="Show on the home page">
+      <input type="checkbox" {% if sec.is_active %}checked{% endif %} onchange="toggleSec({{ sec.pk }}, this)" aria-label="Show {{ sec.title }} on the home page">
+      <span class="sc-switch-track"></span><span class="sc-switch-label">{% if not sec.is_active %}Hidden{% elif sec.ends_at and sec.ends_at <= now %}Ended{% else %}Live{% endif %}</span>
+    </label>
+    <span class="sc-meta">{% with ot=sec.offer_text %}{% if ot %}<span class="sc-offer">{{ ot }}</span><span class="sc-dot"></span>{% endif %}{% endwith %}{% icon "box" %} {{ sec.items.all|length }} product{{ sec.items.all|length|pluralize }}
+      {% if sec.ends_at %}<span class="sc-dot"></span>{% icon "clock" %} {% if sec.ends_at <= now %}Ended{% else %}Ends{% endif %} {{ sec.ends_at|date:"d M, h:i A" }}{% else %}<span class="sc-dot"></span>No countdown{% endif %}</span>
+    <div class="sc-move">
+      <form method="post" action="{% url 'manage:deal_section_move' sec.pk 'up' %}">{% csrf_token %}<button class="sc-ibtn" title="Move up" aria-label="Move up" {% if forloop.first %}disabled{% endif %}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></button></form>
+      <form method="post" action="{% url 'manage:deal_section_move' sec.pk 'down' %}">{% csrf_token %}<button class="sc-ibtn" title="Move down" aria-label="Move down" {% if forloop.last %}disabled{% endif %}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></form>
+    </div>
+    <div class="sc-actions">
+      <button type="button" class="sc-ibtn sc-danger" onclick="deleteSec({{ sec.pk }}, '{{ sec.title|escapejs }}')" title="Delete" aria-label="Delete">{% icon "trash" %}</button>
+      <a href="{% url 'manage:deal_section_edit' sec.pk %}" class="m-btn m-btn-primary m-btn-sm sc-edit">{% icon "pen" %} Edit</a>
+    </div>
+  </footer>
+</div>
+{% empty %}
+<div class="m-card" style="padding:48px 24px;text-align:center;">
+  <h3 style="margin:0 0 6px;">No deal sections yet</h3>
+  <p style="color:var(--m-muted);margin:0 0 16px;">Create a block like "Top Deals of the sale" and pick the products to show in it.</p>
+  <a href="{% url 'manage:deal_section_add' %}" class="m-btn m-btn-primary">+ Add Deal Section</a>
+</div>
+{% endfor %}
+{% endblock %}
+{% block extra_js %}
+<script>
+function toggleSec(pk, btn) {
+  fetch('/manage/deal-sections/' + pk + '/toggle/', {method:'POST', headers:{'X-CSRFToken':'{{ csrf_token }}'}})
+    .then(function(r){ if (!r.ok) throw r; return r.json(); }).then(function(){ location.reload(); })
+    .catch(function(){ if (btn) btn.checked = !btn.checked; alert('Could not change the section. Please reload and try again.'); });
+}
+function deleteSec(pk, title) {
+  if (!confirm('Delete the deal section "' + title + '" and its tiles?')) return;
+  var f = document.createElement('form'); f.method = 'POST'; f.action = '/manage/deal-sections/' + pk + '/delete/';
+  f.innerHTML = '<input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">';
+  document.body.appendChild(f); f.submit();
+}
+</script>
+{% endblock %}

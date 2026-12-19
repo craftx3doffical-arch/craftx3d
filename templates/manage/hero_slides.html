@@ -1,0 +1,96 @@
+{% extends 'manage/base.html' %}
+{% block title %}Hero Slides — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Storefront{% endblock %}
+{% block breadcrumb_current %}Hero Slides{% endblock %}
+{% block content %}
+{% load store_extras %}
+<div class="sf-hero">
+  <div class="sf-hero-top">
+    <span class="sf-hero-ico">{% icon "image" %}</span>
+    <div class="sf-hero-text">
+      <span class="sf-eyebrow">Storefront <i>›</i> Home page <i>›</i> Top banner</span>
+      <h1 class="page-title">Hero Slides</h1>
+      <p class="page-sub">Big product banners that slide at the top of the store home page. Each slide opens its product when tapped.</p>
+    </div>
+    <div class="sf-hero-actions"><a href="{% url 'manage:hero_slide_add' %}" class="m-btn m-btn-primary">{% icon "image" %} Add Slide</a></div>
+  </div>
+  {% include 'manage/_sf_stats.html' %}
+  {% include 'manage/_storefront_tabs.html' with active='hero' %}
+</div>
+
+{% if slides %}
+<div class="sc-toolbar">
+  <span class="sc-toolbar-title">Slides <span class="sf-count">{{ slides|length }}</span></span>
+  <span class="sc-toolbar-hint">{% icon "shuffle" %} Shoppers see them in this order. Use the arrows to move a slide.</span>
+</div>
+<div class="hs-admin-grid">
+  {% for sl in slides %}
+  <article class="sc-card {% if not sl.is_active %}is-off{% endif %}" id="slide-{{ sl.pk }}">
+    <div class="sc-media">
+      {% include 'manage/_hero_preview.html' %}
+      <span class="sc-pos">Slide {{ forloop.counter }}</span>
+      <span class="sc-state {% if sl.is_active %}on{% endif %}" id="slideState{{ sl.pk }}"><i></i>{{ sl.is_active|yesno:"Live,Hidden" }}</span>
+    </div>
+    <div class="sc-body">
+      <div class="sc-title">{{ sl.display_title|default:"Untitled slide" }}</div>
+      <dl class="sc-facts">
+        <div><dt>Opens</dt><dd>{% if sl.product %}{% icon "box" %} Product page{% if not sl.product.is_active %} <span class="m-badge badge-danger">product hidden</span>{% endif %}{% else %}{% icon "link" %} <code>{{ sl.url|truncatechars:34 }}</code>{% endif %}</dd></div>
+        <div><dt>Price shown</dt><dd>{% if sl.show_price and sl.price %}<b>₹{{ sl.price|floatformat:"-2" }}</b>{% if sl.mrp %} <s>₹{{ sl.mrp|floatformat:"-2" }}</s>{% endif %}{% else %}<span class="sc-muted">Not shown</span>{% endif %}</dd></div>
+        <div><dt>Button</dt><dd>{{ sl.cta_text|default:"Shop Now" }}</dd></div>
+        {% if sl.badge_text %}<div><dt>Badge</dt><dd>{{ sl.badge_text }}</dd></div>{% endif %}
+      </dl>
+    </div>
+    <footer class="sc-foot">
+      <label class="sc-switch" title="Show on the home page">
+        <input type="checkbox" {% if sl.is_active %}checked{% endif %} onchange="toggleSlide({{ sl.pk }}, this)" aria-label="Show {{ sl.display_title }} on the home page">
+        <span class="sc-switch-track"></span><span class="sc-switch-label">{{ sl.is_active|yesno:"Live,Hidden" }}</span>
+      </label>
+      <div class="sc-move">
+        <form method="post" action="{% url 'manage:hero_slide_move' sl.pk 'up' %}">{% csrf_token %}<button class="sc-ibtn" title="Move up" aria-label="Move up" {% if forloop.first %}disabled{% endif %}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button></form>
+        <form method="post" action="{% url 'manage:hero_slide_move' sl.pk 'down' %}">{% csrf_token %}<button class="sc-ibtn" title="Move down" aria-label="Move down" {% if forloop.last %}disabled{% endif %}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></form>
+      </div>
+      <div class="sc-actions">
+        <a href="{{ sl.url }}" target="_blank" rel="noopener" class="sc-ibtn" title="Open on the store" aria-label="Open on the store">{% icon "eye" %}</a>
+        <button type="button" class="sc-ibtn sc-danger" onclick="deleteSlide({{ sl.pk }}, '{{ sl.display_title|escapejs }}')" title="Delete" aria-label="Delete">{% icon "trash" %}</button>
+        <a href="{% url 'manage:hero_slide_edit' sl.pk %}" class="m-btn m-btn-primary m-btn-sm sc-edit">{% icon "pen" %} Edit</a>
+      </div>
+    </footer>
+  </article>
+  {% endfor %}
+  <a href="{% url 'manage:hero_slide_add' %}" class="sc-add">
+    <span class="sc-add-ico">+</span>
+    <b>Add a slide</b>
+    <span>Pick a product. Its name, price and photo fill in for you.</span>
+  </a>
+</div>
+{% else %}
+<div class="m-card sc-empty">
+  <span class="sf-hero-ico">{% icon "image" %}</span>
+  <h3>No hero slides yet</h3>
+  <p>Pick a product and it becomes a big promo banner at the top of the home page.</p>
+  <a href="{% url 'manage:hero_slide_add' %}" class="m-btn m-btn-primary">Add your first slide</a>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+function toggleSlide(pk, btn) {
+  fetch('/manage/hero-slides/' + pk + '/toggle/', {method:'POST', headers:{'X-CSRFToken':'{{ csrf_token }}'}})
+    .then(function(r){ if (!r.ok) throw r; return r.json(); })
+    .then(function(d){
+      var card = document.getElementById('slide-' + pk), st = document.getElementById('slideState' + pk);
+      var txt = d.is_active ? 'Live' : 'Hidden';
+      if (card) { card.classList.toggle('is-off', !d.is_active); card.querySelector('.sc-switch-label').textContent = txt; }
+      if (st) { st.classList.toggle('on', d.is_active); st.lastChild.textContent = txt; }
+      if (btn) btn.checked = d.is_active;
+    })
+    .catch(function(){ if (btn) btn.checked = !btn.checked; alert('Could not change the slide. Please reload and try again.'); });
+}
+function deleteSlide(pk, title) {
+  if (!confirm('Delete the slide "' + title + '"?')) return;
+  var f = document.createElement('form'); f.method = 'POST'; f.action = '/manage/hero-slides/' + pk + '/delete/';
+  f.innerHTML = '<input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">';
+  document.body.appendChild(f); f.submit();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,153 @@
+{% extends 'manage/base.html' %}
+{% block title %}{% if is_new %}Add{% else %}Edit{% endif %} Hero Slide — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Hero Slides{% endblock %}
+{% block breadcrumb_current %}{% if is_new %}Add slide{% else %}{{ slide.display_title }}{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1 class="page-title">{% if is_new %}Add Hero Slide{% else %}Edit Hero Slide{% endif %}</h1>
+  <p class="page-sub">Choose a product: its name, price, M.R.P., rating and photo fill in automatically. Change anything below.</p></div>
+  <a href="{% url 'manage:hero_slides' %}" class="m-btn m-btn-outline">← Back to slides</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="slideForm">
+  {% csrf_token %}
+  <div class="form-section-card" style="margin-bottom:16px;">
+    <div class="form-section-header">Live preview</div>
+    <div class="form-section-body">
+      <div class="hsp hsp-lg hsp-{{ slide.text_color|default:'light' }}" id="pv" style="--hs-bg:{{ slide.bg_color|default:'#5A1D5C' }};--hs-art:{{ slide.art_bg_color|default:'#FBEFE2' }}">
+        <div class="hsp-panel">
+          <span class="hsp-badge" id="pvBadge"{% if not slide.badge_text %} hidden{% endif %}>{{ slide.badge_text }}</span>
+          <span class="hsp-title" id="pvTitle">{{ slide.display_title|default:"Choose a product" }}</span>
+          <span class="hsp-price" id="pvPrice"></span>
+          <span class="hsp-sub" id="pvSub"{% if not slide.subtitle %} hidden{% endif %}>{{ slide.subtitle }}</span>
+          <span class="hsp-cta" id="pvCta"{% if not slide.cta_text %} hidden{% endif %}>{{ slide.cta_text }}</span>
+        </div>
+        <div class="hsp-art"><img id="pvImg" src="{{ slide.image_url }}" alt=""{% if not slide.image_url %} hidden{% endif %}></div>
+      </div>
+      <p class="m-form-hint" style="margin-top:8px;">Star rating appears on the store only when the product has approved reviews.</p>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;" class="hs-form-grid">
+    <div class="form-section-card">
+      <div class="form-section-header">Product &amp; text</div>
+      <div class="form-section-body">
+        <div class="m-form-group-light">
+          <label class="m-form-label-light">Product (slide opens this)</label>
+          <select name="product" id="fProduct" class="m-field">
+            <option value="">— No product (use custom link) —</option>
+            {% for p in products %}
+            <option value="{{ p.pk }}" {% if slide.product_id == p.pk %}selected{% endif %}
+              data-name="{{ p.name }}" data-price="{{ p.base_price|floatformat:'-2' }}"
+              data-mrp="{% if p.compare_price and p.compare_price > p.base_price %}{{ p.compare_price|floatformat:'-2' }}{% endif %}"
+              data-img="{% if p.main_image %}{{ p.main_image.image.url }}{% endif %}">{{ p.name }} — ₹{{ p.base_price|floatformat:"-2" }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Title</label>
+          <input type="text" name="title" id="fTitle" class="m-field" maxlength="80" value="{{ slide.title }}" placeholder="Blank = product name"></div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Spec / highlight line</label>
+          <input type="text" name="subtitle" id="fSub" class="m-field" maxlength="120" value="{{ slide.subtitle }}" placeholder="16 colours · USB-C · 20 cm"></div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Badge (optional)</label>
+            <input type="text" name="badge_text" id="fBadge" class="m-field" maxlength="30" value="{{ slide.badge_text }}" placeholder="New Launch"></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Button text</label>
+            <input type="text" name="cta_text" id="fCta" class="m-field" maxlength="40" value="{{ slide.cta_text }}" placeholder="Shop Now"></div>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Word before price</label>
+            <input type="text" name="price_label" id="fPriceLabel" class="m-field" maxlength="20" value="{{ slide.price_label }}" placeholder="From"></div>
+          <div class="m-form-group-light" style="display:flex;flex-direction:column;justify-content:flex-end;gap:10px;">
+            <div class="toggle-switch"><input type="checkbox" class="toggle-input" id="fShowPrice" name="show_price" {% if slide.show_price %}checked{% endif %}><label class="toggle-track" for="fShowPrice"></label><span class="toggle-label">Show price</span></div>
+            <div class="toggle-switch"><input type="checkbox" class="toggle-input" id="fShowRating" name="show_rating" {% if slide.show_rating %}checked{% endif %}><label class="toggle-track" for="fShowRating"></label><span class="toggle-label">Show star rating</span></div>
+          </div>
+        </div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Custom link (only without a product)</label>
+          <input type="text" name="link" class="m-field" maxlength="300" value="{{ slide.link }}" placeholder="/products/?category=lamps"></div>
+      </div>
+    </div>
+
+    <div class="form-section-card">
+      <div class="form-section-header">Image, colours &amp; order</div>
+      <div class="form-section-body">
+        <div class="m-form-group-light">
+          <label class="m-form-label-light">Slide image (optional)</label>
+          {% if slide.image %}<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><img src="{{ slide.image.url }}" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:8px;background:#f4f5f7;"><label style="font-size:.8rem;"><input type="checkbox" name="remove_image" value="1"> Remove and use product photo</label></div>{% endif %}
+          <input type="file" name="image" id="fImage" class="m-field" accept="image/png,image/jpeg,image/webp">
+          <p class="m-form-hint">Blank = product's main photo. A PNG with a transparent background looks best.</p>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Panel colour</label>
+            <input type="color" name="bg_color" id="fBg" class="m-field" value="{{ slide.bg_color|default:'#5A1D5C' }}" style="height:42px;padding:4px;"></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Photo background</label>
+            <input type="color" name="art_bg_color" id="fArt" class="m-field" value="{{ slide.art_bg_color|default:'#FBEFE2' }}" style="height:42px;padding:4px;"></div>
+        </div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Text colour</label>
+          <select name="text_color" id="fText" class="m-field">{% for v, l in text_choices %}<option value="{{ v }}" {% if slide.text_color == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Quick colour themes</label>
+          <div class="hs-swatches">
+            <button type="button" data-bg="#5A1D5C" data-art="#FBEFE2" data-tc="light" style="--a:#5A1D5C;--b:#FBEFE2" aria-label="Plum"></button>
+            <button type="button" data-bg="#1C1C1E" data-art="#F1F3F6" data-tc="light" style="--a:#1C1C1E;--b:#F1F3F6" aria-label="Charcoal"></button>
+            <button type="button" data-bg="#D95A04" data-art="#FFF3EA" data-tc="light" style="--a:#D95A04;--b:#FFF3EA" aria-label="Orange"></button>
+            <button type="button" data-bg="#0F4C81" data-art="#EAF4FF" data-tc="light" style="--a:#0F4C81;--b:#EAF4FF" aria-label="Blue"></button>
+            <button type="button" data-bg="#1F5F3F" data-art="#EEF8EE" data-tc="light" style="--a:#1F5F3F;--b:#EEF8EE" aria-label="Green"></button>
+            <button type="button" data-bg="#FFE8A3" data-art="#FFFFFF" data-tc="dark" style="--a:#FFE8A3;--b:#FFFFFF" aria-label="Sunny"></button>
+          </div>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Display order</label>
+            <input type="number" name="display_order" class="m-field" min="0" value="{{ slide.display_order|default:0 }}">
+            <p class="m-form-hint">Lower numbers show first.</p></div>
+          <div class="m-form-group-light" style="display:flex;align-items:flex-end;">
+            <div class="toggle-switch"><input type="checkbox" class="toggle-input" id="fActive" name="is_active" {% if slide.is_active %}checked{% endif %}><label class="toggle-track" for="fActive"></label><span class="toggle-label">Live on home page</span></div>
+          </div>
+        </div>
+        <button type="submit" class="m-btn m-btn-primary" style="width:100%;justify-content:center;padding:11px;margin-top:6px;">{% if is_new %}Add Slide{% else %}Save Changes{% endif %}</button>
+      </div>
+    </div>
+  </div>
+</form>
+<style>@media (max-width: 900px){ .hs-form-grid{ grid-template-columns:1fr !important; } }</style>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var pv = $('pv'), uploaded = '';
+  var savedImg = {% if slide.image %}'{{ slide.image.url|escapejs }}'{% else %}''{% endif %};
+  function opt(){ var o = $('fProduct').selectedOptions[0]; return (o && o.value) ? o.dataset : null; }
+  function setText(el, v){ el.textContent = v; el.hidden = !v; }
+  function render(){
+    var p = opt();
+    $('pvTitle').textContent = $('fTitle').value || (p ? p.name : 'Slide title');
+    setText($('pvSub'), $('fSub').value);
+    setText($('pvBadge'), $('fBadge').value);
+    setText($('pvCta'), $('fCta').value);
+    var price = $('pvPrice');
+    if (p && $('fShowPrice').checked) {
+      price.innerHTML = '';
+      price.appendChild(document.createTextNode(($('fPriceLabel').value ? $('fPriceLabel').value + ' ' : '') + '₹' + p.price + (p.mrp ? ' ' : '')));
+      if (p.mrp) { var s = document.createElement('s'); s.textContent = '₹' + p.mrp; price.appendChild(s); }
+      price.hidden = false;
+    } else { price.hidden = true; }
+    var img = uploaded || (document.querySelector('[name=remove_image]:checked') ? '' : savedImg) || (p ? p.img : '');
+    $('pvImg').src = img || ''; $('pvImg').hidden = !img;
+    pv.style.setProperty('--hs-bg', $('fBg').value);
+    pv.style.setProperty('--hs-art', $('fArt').value);
+    pv.className = 'hsp hsp-lg hsp-' + $('fText').value;
+  }
+  $('slideForm').addEventListener('input', render);
+  $('slideForm').addEventListener('change', render);
+  $('fImage').addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    if (uploaded) URL.revokeObjectURL(uploaded);
+    uploaded = f ? URL.createObjectURL(f) : '';
+    render();
+  });
+  document.querySelectorAll('.hs-swatches button').forEach(function(b){
+    b.addEventListener('click', function(){ $('fBg').value = b.dataset.bg; $('fArt').value = b.dataset.art; $('fText').value = b.dataset.tc; render(); });
+  });
+  render();
+})();
+</script>
+{% endblock %}

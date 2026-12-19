@@ -1,0 +1,98 @@
+{% extends 'manage/base.html' %}
+{% block title %}Activity log — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Team{% endblock %}
+{% block breadcrumb_current %}Activity log{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Activity log</h1>
+    <p class="page-sub">Every sign-in, every change and every blocked attempt — who did it, when, and exactly what changed.</p>
+  </div>
+  <div class="tm-head-actions">
+    <a href="{% url 'manage:team' %}" class="m-btn m-btn-outline">People &amp; access</a>
+    <a href="?{{ qs }}{% if qs %}&{% endif %}export=csv" class="m-btn m-btn-outline">Download CSV</a>
+  </div>
+</div>
+
+<form method="get" class="m-card tm-filters">
+  <label class="tm-fl tm-fl-q"><span>Search</span><input type="search" name="q" class="m-field" value="{{ q }}" placeholder="Product name, person, what changed…"></label>
+  <label class="tm-fl"><span>Person</span>
+    <select name="member" class="m-field m-field-select">
+      <option value="">Everyone</option>
+      {% for m in members %}<option value="{{ m.pk }}" {% if who == m.pk|stringformat:"d" %}selected{% endif %}>{{ m.display_name }}</option>{% endfor %}
+    </select></label>
+  <label class="tm-fl"><span>Section</span>
+    <select name="section" class="m-field m-field-select">
+      <option value="">All sections</option>
+      {% for key, label, d, i in sections %}<option value="{{ key }}" {% if sec == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <label class="tm-fl"><span>Type</span>
+    <select name="action" class="m-field m-field-select">
+      <option value="">Everything</option>
+      {% for key, label in action_choices %}<option value="{{ key }}" {% if act == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <label class="tm-fl"><span>From</span><input type="date" name="from" class="m-field" value="{{ d_from|date:'Y-m-d' }}"></label>
+  <label class="tm-fl"><span>To</span><input type="date" name="to" class="m-field" value="{{ d_to|date:'Y-m-d' }}"></label>
+  <div class="tm-fl tm-fl-btns">
+    <button type="submit" class="m-btn m-btn-primary">Apply</button>
+    <a href="{% url 'manage:team_activity' %}" class="m-btn m-btn-outline">Reset</a>
+  </div>
+</form>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}</span>{% if page.paginator.num_pages > 1 %}<span class="tm-card-sub">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% endif %}</div>
+  <ol class="al-list">
+    {% for a in page %}
+    {% ifchanged %}<li class="al-day">{{ a.created_at|date:"l, d M Y" }}</li>{% endifchanged %}
+    <li class="al-item">
+      <span class="act-ico act-{{ a.action }}" aria-hidden="true"></span>
+      <div class="al-body">
+        <div class="al-line">
+          <span class="tm-av tm-av-sm">{% if a.staff %}{{ a.staff.initials }}{% else %}?{% endif %}</span>
+          <b class="al-who">{{ a.staff_name }}</b>
+          {% if a.staff_role %}<span class="tm-role tm-role-{{ a.staff_role|lower }}">{{ a.staff_role }}</span>{% endif %}
+          <span class="al-what">{{ a.summary }}</span>
+        </div>
+        <div class="al-meta">
+          <span>{{ a.created_at|time:"g:i A" }}</span>
+          <span class="al-tag al-tag-{{ a.action }}">{{ a.get_action_display }}</span>
+          {% if a.section_label %}<span>{{ a.section_label }}</span>{% endif %}
+          {% if a.ip_address %}<span class="tm-muted">IP {{ a.ip_address }}</span>{% endif %}
+        </div>
+        {% if a.changes %}
+        <details class="al-diff"{% if a.field_count <= 3 %} open{% endif %}>
+          <summary>{% if a.field_count %}{{ a.field_count }} field{{ a.field_count|pluralize }} changed{% else %}Details{% endif %}</summary>
+          {% for c in a.changes %}
+          <div class="al-obj">
+            <div class="al-obj-h"><span class="al-op al-op-{{ c.op }}">{% if c.op == 'created' %}Added{% elif c.op == 'deleted' %}Deleted{% else %}Changed{% endif %}</span> {{ c.model }}{% if c.object %}: <b>{{ c.object }}</b>{% endif %}</div>
+            {% if c.fields %}
+            <table class="al-tbl">
+              <thead><tr><th>Field</th><th>{% if c.op == 'created' %}Value{% else %}Before{% endif %}</th>{% if c.op != 'created' %}<th>After</th>{% endif %}</tr></thead>
+              <tbody>
+              {% for f in c.fields %}
+                <tr><td>{{ f.label }}</td>
+                {% if c.op == 'created' %}<td class="al-new">{{ f.new|default:"—"|truncatechars:160 }}</td>
+                {% else %}<td class="al-old">{{ f.old|default:"(empty)"|truncatechars:160 }}</td><td class="al-new">{{ f.new|default:"(empty)"|truncatechars:160 }}</td>{% endif %}</tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </details>
+        {% endif %}
+      </div>
+    </li>
+    {% empty %}
+    <li class="tm-empty">No activity matches these filters.</li>
+    {% endfor %}
+  </ol>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Newer</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Older ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

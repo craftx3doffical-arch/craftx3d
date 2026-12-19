@@ -1,0 +1,89 @@
+{% extends 'manage/base.html' %}
+{% block title %}Attendance — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Team{% endblock %}
+{% block breadcrumb_current %}Attendance{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Attendance</h1>
+    <p class="page-sub">Check-in and check-out times for everyone, {{ d_from|date:"d M" }} – {{ d_to|date:"d M Y" }}.</p>
+  </div>
+  <div class="tm-head-actions">
+    <a href="{% url 'manage:team' %}" class="m-btn m-btn-outline">People &amp; access</a>
+    <a href="?{% if who %}member={{ who }}&{% endif %}from={{ d_from|date:'Y-m-d' }}&to={{ d_to|date:'Y-m-d' }}&export=csv" class="m-btn m-btn-outline">Download CSV</a>
+  </div>
+</div>
+
+<form method="get" class="m-card tm-filters">
+  <label class="tm-fl"><span>Person</span>
+    <select name="member" class="m-field m-field-select">
+      <option value="">Everyone</option>
+      {% for m in members %}<option value="{{ m.pk }}" {% if who == m.pk|stringformat:"d" %}selected{% endif %}>{{ m.display_name }} ({{ m.role_label }})</option>{% endfor %}
+    </select></label>
+  <label class="tm-fl"><span>From</span><input type="date" name="from" class="m-field" value="{{ d_from|date:'Y-m-d' }}"></label>
+  <label class="tm-fl"><span>To</span><input type="date" name="to" class="m-field" value="{{ d_to|date:'Y-m-d' }}"></label>
+  <div class="tm-fl tm-fl-btns">
+    <button type="submit" class="m-btn m-btn-primary">Apply</button>
+    <a href="{% url 'manage:team_attendance' %}" class="m-btn m-btn-outline">Reset</a>
+  </div>
+</form>
+
+{% if total_rows %}
+<div class="at-totals">
+  {% for t in total_rows %}
+  <div class="at-total">
+    <span class="tm-av tm-av-{{ t.staff.login_role }}">{{ t.staff.initials }}</span>
+    <div><b>{{ t.staff.display_name }}</b><span>{{ t.staff.role_label }}</span></div>
+    <dl><dt>Worked</dt><dd>{{ t.hours }}</dd><dt>Days</dt><dd>{{ t.days }}</dd><dt>Avg / day</dt><dd>{{ t.avg }}</dd></dl>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">Day by day</span><span class="tm-card-sub">First check-in and last check-out of each day</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table">
+      <thead><tr><th>Date</th><th>Person</th><th>Checked in</th><th>Checked out</th><th>Time worked</th><th class="hide-mobile">Visits</th></tr></thead>
+      <tbody>
+      {% for r in day_rows %}
+        <tr>
+          <td class="tm-num">{{ r.date|date:"D, d M" }}</td>
+          <td><div class="tm-person tm-person-sm"><span class="tm-av tm-av-{{ r.staff.login_role }}">{{ r.staff.initials }}</span><div class="tm-person-t"><b>{{ r.staff.display_name }}</b><span>{{ r.staff.role_label }}</span></div></div></td>
+          <td class="tm-num">{{ r.first_in|time:"g:i A" }}</td>
+          <td class="tm-num">{% if r.live %}<span class="tm-status tm-st-live"><i></i>Still checked in</span>{% elif r.last_out %}{{ r.last_out|time:"g:i A" }}{% else %}—{% endif %}</td>
+          <td class="tm-num"><b>{{ r.hours }}</b></td>
+          <td class="hide-mobile tm-num">{{ r.count }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="tm-empty">No check-ins in this period.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">Every sign-in</span><span class="tm-card-sub">Each time someone signed in, newest first</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table">
+      <thead><tr><th>Person</th><th>Check in</th><th>Check out</th><th>Duration</th><th class="hide-mobile">Ended by</th><th class="hide-mobile">Device</th><th class="hide-mobile">IP address</th></tr></thead>
+      <tbody>
+      {% for s in sessions %}
+        <tr>
+          <td><b>{{ s.staff.display_name }}</b></td>
+          <td class="tm-num">{{ s.check_in|date:"d M, g:i A" }}</td>
+          <td class="tm-num">{% if s.is_live %}<span class="tm-status tm-st-live"><i></i>Now</span>{% else %}{{ s.ended_at|date:"d M, g:i A" }}{% endif %}</td>
+          <td class="tm-num">{{ s.duration_label }}</td>
+          <td class="hide-mobile">{% if s.is_live %}—{% elif s.end_reason == 'checkout' %}<span class="at-end at-end-co">Checked out</span>{% elif s.end_reason == 'logout' %}<span class="at-end">Signed out</span>{% else %}<span class="at-end at-end-auto" title="No activity for 30 minutes — counted until they were last seen">Inactive</span>{% endif %}</td>
+          <td class="hide-mobile tm-muted">{{ s.device|default:"—" }}</td>
+          <td class="hide-mobile tm-muted">{{ s.ip_address|default:"—" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="tm-empty">No sign-ins in this period.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

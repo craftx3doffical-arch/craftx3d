@@ -1,0 +1,72 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Review emails — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}Review emails{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Review emails</h1>
+    <p class="page-sub">When you mark an order delivered, the customer gets a thank-you email with a link to review it.</p>
+  </div>
+</div>
+{% include 'manage/_mail_off.html' %}
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Orders emailed</span><b class="tm-kpi-v">{{ kpi.sent }}</b><span class="tm-kpi-s">asked for a review</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Opened the link</span><b class="tm-kpi-v">{{ kpi.opened }}</b><span class="tm-kpi-s">of {{ kpi.sent }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Reviewed</span><b class="tm-kpi-v">{{ kpi.reviewed }}</b><span class="tm-kpi-s">of the orders emailed</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Review rate</span><b class="tm-kpi-v">{{ kpi.rate }}%</b><span class="tm-kpi-s">reviewed ÷ emailed</span></div>
+</div>
+
+<details class="m-card ml-set">
+  <summary><span class="m-card-title">Email settings</span><span class="ml-pill {% if conf.is_on %}is-ok{% endif %}">{% if conf.is_on %}Sends automatically{% else %}Automatic emails off{% endif %}</span></summary>
+  <form method="post" action="{% url 'manage:review_email_settings' %}">
+    {% csrf_token %}
+    <label class="ml-check"><input type="checkbox" name="is_on" {% if conf.is_on %}checked{% endif %}><span><b>Send automatically when an order is delivered</b><small>When this is off, use the Send button on each order.</small></span></label>
+    <label class="op-f"><span>Subject</span><input class="m-field" name="subject" maxlength="150" required value="{{ conf.subject }}"></label>
+    <label class="op-f"><span>Message <em>The product, stars and review button are added below it</em></span><textarea class="m-field" name="message" rows="3" maxlength="1000" required>{{ conf.message }}</textarea></label>
+    <button type="submit" class="m-btn m-btn-primary">Save</button>
+  </form>
+</details>
+
+<nav class="op-tabs" aria-label="Order groups">
+  {% for key, label, n in tabs %}<a href="?show={{ key }}{% if search %}&q={{ search|urlencode }}{% endif %}" class="op-tab{% if show == key %} on{% endif %}"{% if show == key %} aria-current="page"{% endif %}><span>{{ label }}</span><b>{{ n }}</b></a>{% endfor %}
+</nav>
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search customer, email or order number…" aria-label="Search orders">
+    {% if search %}<a href="?show={{ show }}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} delivered order{{ page.paginator.count|pluralize }}</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table it-table ml-table">
+      <thead><tr><th>Customer</th><th>Order</th><th>Email</th><th>Opened link</th><th>Review</th><th></th></tr></thead>
+      <tbody>
+      {% for o in orders %}
+        <tr>
+          <td>{% if o.user and can.customers %}<a class="tm-link" href="{% url 'manage:customer_detail' o.user_id %}">{{ o.full_name }}</a>{% else %}<b>{{ o.full_name }}</b>{% endif %}<small>{{ o.email|default:o.user.email|default:"No email" }}</small></td>
+          <td>{% if can.orders %}<a class="tm-link" href="{% url 'manage:order_detail' o.order_id %}">#{{ o.order_id }}</a>{% else %}#{{ o.order_id }}{% endif %}<small>{{ o.lines.0.product_name|truncatechars:34 }}{% if o.lines|length > 1 %} +{{ o.lines|length|add:"-1" }} more{% endif %}</small><small>Delivered {{ o.delivered_at|date:"j M Y" }}</small></td>
+          <td>{% if not o.mail %}<span class="ml-pill">Not sent</span>
+              {% elif o.mail.status == 'failed' %}<span class="ml-pill is-bad">Failed</span><small class="ml-err">{{ o.mail.error|truncatechars:90 }}</small>
+              {% elif o.mail.sent_at %}<span class="ml-pill is-ok">Sent</span><small>{{ o.mail.sent_at|date:"j M, g:i A" }}{% if o.mail.times_sent > 1 %} · {{ o.mail.times_sent }} times{% endif %}</small>
+              {% else %}<span class="ml-pill">Waiting</span>{% endif %}</td>
+          <td>{% if o.mail.clicked_at %}{{ o.mail.clicked_at|date:"j M, g:i A" }}{% elif o.mail.sent_at %}Not yet{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+          <td>{% for r in o.given %}<a class="ml-rev" href="{% url 'manage:reviews' %}?status={{ r.status }}"><b>{{ r.rating }} ★</b> {{ r.title|truncatechars:34 }}</a>{% endfor %}{% if o.todo > 0 %}<small>{% if o.given %}{{ o.todo }} more to review{% else %}No review yet{% endif %}</small>{% endif %}</td>
+          <td class="tm-act-col">{% if o.todo > 0 and o.user and can.reviews != 'view' %}<form method="post" action="{% url 'manage:review_email_send' o.order_id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="m-btn m-btn-outline m-btn-sm">{% if o.mail.status == 'failed' %}Try again{% elif o.mail.sent_at %}Send again{% else %}Send email{% endif %}</button></form>{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="tm-empty">{% if show or search %}No orders match. <a class="tm-link" href="{% url 'manage:review_emails' %}">Show all</a>{% else %}Nothing yet. An order shows here when you mark it delivered.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'manage/_mail_pager.html' %}
+</div>
+{% endblock %}

@@ -1,0 +1,271 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{{ meta.title }} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}{{ meta.title }}{% endblock %}
+{% block content %}
+{% with edit=can.enquiries %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ meta.title }}</h1>
+    <p class="page-sub">{{ meta.sub }} · <b data-ib-count="new">{{ counts.new }}</b> waiting for a reply</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{% if is_custom %}{% url 'manage:export_custom_enquiries' %}{% else %}{% url 'manage:export_enquiries' %}{% endif %}" class="m-btn m-btn-outline">{% icon "download" %} Export CSV</a>
+  </div>
+</div>
+
+<div class="in-kpis ib-kpis">
+  <a class="in-kpi iv-kpi-link{% if kpi.new %} iv-kpi-warn{% endif %}" href="?status=new"><span>Waiting for a reply</span><b data-ib-count="new">{{ kpi.new }}</b><small>{% if kpi.oldest %}oldest {% if kpi.oldest_days %}{{ kpi.oldest_days }} day{{ kpi.oldest_days|pluralize }}{% else %}from today{% endif %} ›{% else %}all answered{% endif %}</small></a>
+  <a class="in-kpi iv-kpi-link" href="?status=in_progress"><span>In progress</span><b data-ib-count="in_progress">{{ kpi.in_progress }}</b><small>being handled</small></a>
+  <div class="in-kpi"><span>Received this week</span><b>{{ kpi.week }}</b><small>last 7 days</small></div>
+  <div class="in-kpi"><span>{{ meta.done }} lately</span><b>{{ kpi.resolved_30 }}</b><small>closed in the last 30 days</small></div>
+</div>
+
+<nav class="op-tabs" aria-label="Status">
+  <a href="?{{ qs_tabless }}" class="op-tab{% if not tab %} on{% endif %}"><span>All</span><b data-ib-count="all">{{ counts.all }}</b></a>
+  <a href="?{{ qs_tabless }}{% if qs_tabless %}&{% endif %}status=new" class="op-tab{% if tab == 'new' %} on{% endif %}"><span>New</span><b data-ib-count="new" class="{% if counts.new %}op-hot{% endif %}">{{ counts.new }}</b></a>
+  <a href="?{{ qs_tabless }}{% if qs_tabless %}&{% endif %}status=in_progress" class="op-tab{% if tab == 'in_progress' %} on{% endif %}"><span>In progress</span><b data-ib-count="in_progress">{{ counts.in_progress }}</b></a>
+  <a href="?{{ qs_tabless }}{% if qs_tabless %}&{% endif %}status=resolved" class="op-tab op-tab-done{% if tab == 'resolved' %} on{% endif %}"><span>{{ meta.done }}</span><b data-ib-count="resolved">{{ counts.resolved }}</b></a>
+</nav>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if tab %}<input type="hidden" name="status" value="{{ tab }}">{% endif %}
+    {% if sort == 'old' %}<input type="hidden" name="sort" value="old">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search name, phone, email, {% if is_custom %}product, {% endif %}message or note…" aria-label="Search">
+    {% if search %}<a href="?{% if tab %}status={{ tab }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort">
+    {% if tab %}<input type="hidden" name="status" value="{{ tab }}">{% endif %}
+    {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    <label><span>Sort</span><select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+      <option value="new" {% if sort != 'old' %}selected{% endif %}>Newest first</option>
+      <option value="old" {% if sort == 'old' %}selected{% endif %}>Oldest first</option>
+    </select></label>
+  </form>
+</div>
+
+{% if enquiries or sel %}
+<div class="ib{% if sel and not auto_selected %} ib-open{% endif %}">
+  <!-- List -->
+  <section class="ib-list" aria-label="{{ meta.title }}">
+    <ul>
+      {% for e in enquiries %}
+      <li>
+        <a href="?{{ qs_noid }}{% if qs_noid %}&{% endif %}id={{ e.pk }}" class="ib-item is-{{ e.status }}{% if sel and sel.pk == e.pk %} on{% endif %}" data-item="{{ e.pk }}"{% if sel and sel.pk == e.pk %} aria-current="true"{% endif %}>
+          <span class="ib-av ib-av-{{ e.status }}" aria-hidden="true">{{ e.full_name|slice:":1"|upper|default:"?" }}</span>
+          <span class="ib-item-b">
+            <span class="ib-item-top"><b>{{ e.full_name|default:"No name" }}</b><time datetime="{{ e.created_at|date:'c' }}" title="{{ e.created_at|date:'d M Y, g:i A' }}">{{ e.created_at|ago }}</time></span>
+            <span class="ib-item-subj">{% if is_custom %}{% with ps=e.all_products %}{% if ps %}{{ ps.0.name }}{% if ps|length > 1 %} +{{ ps|length|add:"-1" }} more{% endif %}{% else %}Custom idea{% endif %}{% endwith %}{% else %}{{ e.subject|default:"(no subject)" }}{% endif %}</span>
+            <span class="ib-item-snip">{{ e.message|truncatechars:90 }}</span>
+            <span class="ib-item-tags">
+              <span class="ib-st is-{{ e.status }}" data-st="{{ e.pk }}">{% if e.status == 'resolved' %}{{ meta.done }}{% elif e.status == 'in_progress' %}In progress{% else %}New{% endif %}</span>
+              {% if e.image %}<span class="ib-tag" title="Has a photo">{% icon "camera" %} Photo</span>{% endif %}
+              {% if is_custom and e.quantity %}<span class="ib-tag">Qty {{ e.quantity }}</span>{% endif %}
+              {% if is_custom and e.budget %}<span class="ib-tag">{{ e.budget|truncatechars:18 }}</span>{% endif %}
+              {% if e.staff_note %}<span class="ib-tag" title="Has a staff note">{% icon "pen" %} Note</span>{% endif %}
+            </span>
+          </span>
+        </a>
+      </li>
+      {% empty %}
+      <li class="ib-none">Nothing in this list. The message you opened is shown on the right.</li>
+      {% endfor %}
+    </ul>
+    {% if page.paginator.num_pages > 1 %}
+    <nav class="ib-pager" aria-label="Pages">
+      {% if page.has_previous %}<a href="?{{ qs_nopage }}{% if qs_nopage %}&{% endif %}page={{ page.previous_page_number }}">‹ Newer</a>{% else %}<span></span>{% endif %}
+      <span>{{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</span>
+      {% if page.has_next %}<a href="?{{ qs_nopage }}{% if qs_nopage %}&{% endif %}page={{ page.next_page_number }}">Older ›</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+
+  <!-- Open message -->
+  <section class="ib-pane" aria-label="Message">
+    {% if sel %}
+    {% with e=sel %}
+    <a href="?{{ qs_noid }}" class="ib-back">‹ Back to {{ meta.title|lower }}</a>
+    <header class="ib-head">
+      <span class="ib-av ib-av-lg ib-av-{{ e.status }}" id="ibAv" aria-hidden="true">{{ e.full_name|slice:":1"|upper|default:"?" }}</span>
+      <div class="ib-who">
+        <h2>{{ e.full_name|default:"No name" }}</h2>
+        <p>{% if e.email %}<span>{{ e.email }}</span>{% endif %}{% if e.phone %}<span>{{ e.phone }}</span>{% endif %}</p>
+        <small>Received {{ e.created_at|date:"D, d M Y · g:i A" }} ({{ e.created_at|ago }})</small>
+      </div>
+      <div class="ib-steps" role="radiogroup" aria-label="Status" data-pk="{{ e.pk }}">
+        {% for key, label in statuses %}
+        <button type="button" role="radio" data-status="{{ key }}" class="ib-step is-{{ key }}{% if e.status == key %} on{% endif %}" aria-checked="{% if e.status == key %}true{% else %}false{% endif %}" {% if edit != 'edit' and edit != 'full' %}disabled{% endif %}>
+          <i aria-hidden="true"></i>{% if key == 'resolved' %}{{ meta.done }}{% else %}{{ label }}{% endif %}
+        </button>
+        {% endfor %}
+      </div>
+    </header>
+
+    <div class="ib-actions">
+      {% if links.mailto %}<a href="{{ links.mailto }}" class="m-btn m-btn-primary ib-reply" data-reply>{% icon "mail" %} Reply by email</a>{% endif %}
+      {% if links.whatsapp %}<a href="{{ links.whatsapp }}" target="_blank" rel="noopener" class="m-btn m-btn-outline ib-wa" data-reply>{% icon "chat" %} WhatsApp</a>{% endif %}
+      {% if links.tel %}<a href="{{ links.tel }}" class="m-btn m-btn-outline">{% icon "phone" %} Call</a>{% endif %}
+      {% if e.email %}<button type="button" class="m-btn m-btn-outline ib-copy" data-copy="{{ e.email }}">Copy email</button>{% endif %}
+      {% if e.phone %}<button type="button" class="m-btn m-btn-outline ib-copy" data-copy="{{ e.phone }}">Copy phone</button>{% endif %}
+    </div>
+    {% if edit == 'edit' or edit == 'full' %}<p class="ib-hint" id="ibHint"{% if e.status != 'new' %} hidden{% endif %}>Replying moves it to <b>In progress</b> so the team knows someone is on it.</p>{% endif %}
+
+    <div class="ib-ctx">
+      {% if history.orders %}
+      <span class="ib-ctx-good">{% icon "cart" %} Customer · {{ history.orders }} paid order{{ history.orders|pluralize }} · ₹{{ history.spent|floatformat:"0g" }}{% if can.orders %} · <a href="{% url 'manage:orders' %}?q={{ history.search|urlencode }}">See orders</a>{% endif %}</span>
+      {% else %}<span>{% icon "user" %} No orders yet from this email or phone</span>{% endif %}
+      {% if history.messages %}<span>{% icon "chat" %} {{ history.messages }} other message{{ history.messages|pluralize }} — <a href="?q={{ e.email|default:e.phone|urlencode }}">see them</a></span>{% else %}<span>First message from them</span>{% endif %}
+    </div>
+
+    {% if is_custom %}
+    <div class="ib-req">
+      <h3>What they want{% with n=e.all_products|length %}{% if n > 1 %} <small>· {{ n }} products</small>{% endif %}{% endwith %}</h3>
+      <div class="ib-prods">
+        {% for p in e.all_products %}
+        <a class="ib-prod" href="{% if can.products %}{% url 'manage:product_edit' p.pk %}{% else %}{% url 'store:product_detail' p.slug %}{% endif %}"{% if not can.products %} target="_blank" rel="noopener"{% endif %}>
+          {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+          <span><b>{{ p.name }}</b><small>₹{{ p.base_price|floatformat:"-2" }}</small></span>
+        </a>
+        {% empty %}
+        <span class="ib-prod ib-prod-none">{% icon "sparkle" %}<span><b>Custom idea</b><small>No product picked</small></span></span>
+        {% endfor %}
+      </div>
+      <dl class="ib-facts">
+        <div><dt>Quantity</dt><dd>{{ e.quantity|default:"—" }}</dd></div>
+        <div><dt>Budget</dt><dd>{{ e.budget|default:"—" }}</dd></div>
+        {% if e.all_products and e.quantity %}{% with p=e.all_products.0 %}<div><dt>{% if e.all_products|length > 1 %}First item price × qty{% else %}Catalogue price × qty{% endif %}</dt><dd>₹{% widthratio p.base_price 1 e.quantity %}</dd></div>{% endwith %}{% endif %}
+      </dl>
+    </div>
+    {% endif %}
+
+    <article class="ib-msg">
+      {% if not is_custom %}<h3>{{ e.subject|default:"(no subject)" }}</h3>{% else %}<h3>Their message</h3>{% endif %}
+      <div class="ib-bubble">{{ e.message|linebreaksbr }}</div>
+      {% if e.image %}
+      <figure class="ib-att">
+        <a href="{{ e.image.url }}" target="_blank" rel="noopener"><img src="{{ e.image.url }}" alt="Photo sent by {{ e.full_name }}" loading="lazy"></a>
+        <figcaption>{% icon "camera" %} Photo they sent · <a href="{{ e.image.url }}" target="_blank" rel="noopener">Open full size</a> · <a href="{{ e.image.url }}" download>Download</a></figcaption>
+      </figure>
+      {% endif %}
+    </article>
+
+    <div class="ib-note">
+      <div class="ac-lbl"><label for="ibNote">Staff note <small>only the team sees this — quote, follow-up, who's handling it</small></label><span class="ib-saved" id="ibSaved" aria-live="polite"></span></div>
+      <textarea id="ibNote" rows="3" maxlength="4000" class="m-field m-field-textarea" placeholder="e.g. Quoted ₹1,200 for 3 lamps, waiting for photo approval" data-pk="{{ e.pk }}" {% if edit != 'edit' and edit != 'full' %}readonly{% endif %}>{{ e.staff_note }}</textarea>
+    </div>
+
+    <footer class="ib-foot">
+      {% if next_new %}<a href="?{{ qs_noid }}{% if qs_noid %}&{% endif %}id={{ next_new.pk }}" class="m-btn m-btn-outline">Next waiting {{ meta.noun }} ›</a>{% else %}<span class="ib-allclear">{% icon "check-circle" %} No other {{ meta.noun }}s waiting</span>{% endif %}
+      {% if edit == 'full' %}
+      <form method="post" action="{% url 'manage:enquiry_delete' e.pk %}" id="ibDelForm">{% csrf_token %}<input type="hidden" name="next" value="{{ list_url }}?{{ qs_noid }}"><button type="button" class="ib-del" id="ibDel">{% icon "trash" %} Delete</button></form>
+      {% endif %}
+    </footer>
+    {% endwith %}
+    {% endif %}
+  </section>
+</div>
+{% else %}
+<div class="op-empty">
+  <div class="op-empty-ico">{% icon "chat" %}</div>
+  {% if search %}<b>Nothing matches “{{ search }}”.</b><span>Try a name, phone number or a word from the message. <a href="?">Show all</a></span>
+  {% elif tab %}<b>No {% if tab == 'new' %}new{% elif tab == 'in_progress' %}in-progress{% else %}{{ meta.done|lower }}{% endif %} {{ meta.noun }}s.</b><span>{% if tab == 'new' %}You're all caught up.{% else %}Try another tab.{% endif %}</span>
+  {% else %}<b>No {{ meta.noun }}s yet.</b><span>{% if is_custom %}When a customer sends the Custom Orders form, it shows here.{% else %}When a customer writes to you from the Contact or Help page, it shows here.{% endif %}</span>{% endif %}
+</div>
+{% endif %}
+
+<div class="m-modal-overlay" id="ibDelModal" role="dialog" aria-modal="true" aria-labelledby="ibdTitle">
+  <div class="m-modal" style="max-width:400px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="ibdTitle">Delete this {{ meta.noun }}?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>It is removed for good, with its photo and staff note. To keep it but take it off the New list, mark it {{ meta.done }} instead.</p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><button type="button" class="m-btn m-btn-danger" id="ibDelGo">Delete</button></div>
+  </div>
+</div>
+<div class="op-toasts" id="pcToasts" aria-live="polite"></div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}', DONE = '{{ meta.done|escapejs }}';
+  var LABEL = { new: 'New', in_progress: 'In progress', resolved: DONE };
+  function $(id) { return document.getElementById(id); }
+  function toast(msg, bad) {
+    var t = document.createElement('div'); t.className = 'op-toast' + (bad ? ' op-toast-err' : '');
+    t.textContent = msg; $('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 2600);
+  }
+  function save(pk, data) {
+    return fetch('/manage/enquiries/' + pk + '/status/', { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data).toString() })
+      .then(function (r) { if (!r.ok) throw r; return r.json(); });
+  }
+  function counts(c) {
+    Object.keys(c).forEach(function (k) {
+      document.querySelectorAll('[data-ib-count="' + k + '"]').forEach(function (b) {
+        b.textContent = c[k];
+        if (k === 'new' && b.closest('.op-tab')) b.classList.toggle('op-hot', c[k] > 0);   // orange badge only while something waits
+      });
+    });
+    var badge = document.querySelector('.sidebar-link.active .sidebar-badge');
+    if (badge) { if (c.new) badge.textContent = c.new; else badge.remove(); }
+  }
+  function show(st) {
+    var steps = document.querySelector('.ib-steps'); if (!steps) return;
+    steps.querySelectorAll('.ib-step').forEach(function (b) { var on = b.dataset.status === st; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    var pk = steps.dataset.pk, chip = document.querySelector('[data-st="' + pk + '"]');
+    if (chip) { chip.className = 'ib-st is-' + st; chip.textContent = LABEL[st]; }
+    var item = document.querySelector('[data-item="' + pk + '"]'); if (item) item.className = item.className.replace(/is-\w+/, 'is-' + st);
+    document.querySelectorAll('.ib-av').forEach(function (a) { if (a.id === 'ibAv' || (item && item.contains(a))) a.className = a.className.replace(/ib-av-(new|in_progress|resolved)/, 'ib-av-' + st); });
+    var h = $('ibHint'); if (h) h.hidden = st !== 'new';
+  }
+  function setStatus(st, quiet) {
+    var steps = document.querySelector('.ib-steps'); if (!steps) return Promise.resolve();
+    var before = steps.querySelector('.ib-step.on'); before = before ? before.dataset.status : '';
+    if (st === before) return Promise.resolve();
+    show(st);
+    return save(steps.dataset.pk, { status: st }).then(function (d) { counts(d.counts); if (!quiet) toast('Marked ' + LABEL[d.status]); })
+      .catch(function () { show(before); toast("Couldn't change the status — check your access and try again.", true); });
+  }
+  document.querySelectorAll('.ib-step').forEach(function (b) { b.addEventListener('click', function () { setStatus(b.dataset.status); }); });
+  // Replying from a New message moves it to In progress
+  document.querySelectorAll('[data-reply]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var on = document.querySelector('.ib-step.on'), canEdit = on && !on.disabled;
+      if (canEdit && on.dataset.status === 'new') setStatus('in_progress', true).then(function () { toast('Moved to In progress'); });
+    });
+  });
+
+  // Staff note autosave
+  var note = $('ibNote'), timer, last = note ? note.value : '';
+  function saveNote() {
+    if (!note || note.readOnly || note.value === last) return;
+    var v = note.value; $('ibSaved').textContent = 'Saving…'; $('ibSaved').className = 'ib-saved';
+    save(note.dataset.pk, { note: v }).then(function (d) { last = v; $('ibSaved').textContent = '✓ Saved ' + d.saved_at; })
+      .catch(function () { $('ibSaved').textContent = "Couldn't save"; $('ibSaved').className = 'ib-saved bad'; });
+  }
+  if (note) { note.addEventListener('input', function () { clearTimeout(timer); $('ibSaved').textContent = 'Typing…'; timer = setTimeout(saveNote, 900); }); note.addEventListener('blur', saveNote); }
+  window.addEventListener('beforeunload', function (e) { if (note && note.value !== last && !note.readOnly) { saveNote(); } });
+
+  // Copy
+  document.querySelectorAll('.ib-copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = t; }, 1400); }, function () { toast('Copy not allowed here.', true); });
+    });
+  });
+
+  // Delete
+  var dm = $('ibDelModal');
+  dm.addEventListener('click', function (e) { if (e.target === dm || e.target.closest('[data-close]')) dm.classList.remove('show'); });
+  if ($('ibDel')) { $('ibDel').addEventListener('click', function () { dm.classList.add('show'); }); $('ibDelGo').addEventListener('click', function () { $('ibDelForm').submit(); }); }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') dm.classList.remove('show'); });
+
+  // Keep the open message in view in the list
+  var cur = document.querySelector('.ib-item.on'); if (cur && cur.scrollIntoView) { var list = cur.closest('.ib-list'); if (list) list.scrollTop = cur.offsetTop - list.offsetTop - 60; }
+})();
+</script>
+{% endblock %}

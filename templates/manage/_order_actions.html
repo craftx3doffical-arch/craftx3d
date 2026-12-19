@@ -1,0 +1,108 @@
+{# Ship / Cancel dialogs and the code that moves an order to its next stage. #}
+<div class="op-modal" id="opShipModal" role="dialog" aria-modal="true" aria-labelledby="opShipTitle" hidden>
+  <div class="op-modal-box">
+    <div class="op-modal-head"><h2 id="opShipTitle">Mark as shipped</h2><button type="button" class="op-x" data-op-close aria-label="Close">✕</button></div>
+    <p class="op-modal-sub">Order <b data-op-oid></b>. Add the courier details so you can find the parcel later. You can skip them and add them on the order page.</p>
+    <label class="op-f"><span>Courier</span><input type="text" id="opCourier" class="m-field" maxlength="100" placeholder="e.g. Delhivery, India Post, DTDC" list="opCouriers"></label>
+    <datalist id="opCouriers"><option value="Delhivery"><option value="India Post"><option value="DTDC"><option value="Blue Dart"><option value="Ekart"><option value="Xpressbees"><option value="Shadowfax"></datalist>
+    <label class="op-f"><span>Tracking / AWB number</span><input type="text" id="opTracking" class="m-field" maxlength="100" placeholder="e.g. 1234567890"></label>
+    <div class="op-modal-foot"><button type="button" class="m-btn m-btn-outline" data-op-close>Cancel</button><button type="button" class="m-btn m-btn-primary" id="opShipGo">Mark as shipped</button></div>
+  </div>
+</div>
+
+<div class="op-modal" id="opCancelModal" role="dialog" aria-modal="true" aria-labelledby="opCancelTitle" hidden>
+  <div class="op-modal-box">
+    <div class="op-modal-head"><h2 id="opCancelTitle">Cancel this order?</h2><button type="button" class="op-x" data-op-close aria-label="Close">✕</button></div>
+    <p class="op-modal-sub">Order <b data-op-oid></b> moves to the <b>Cancelled</b> page and its items go back into stock. Refunds are not sent automatically — refund the payment from your Razorpay dashboard.</p>
+    <fieldset class="op-reasons">
+      <legend>Reason</legend>
+      {% for r in cancel_reasons %}<label class="op-reason"><input type="radio" name="opReason" value="{{ r }}"{% if forloop.first %} checked{% endif %}><span>{{ r }}</span></label>{% endfor %}
+      <label class="op-reason"><input type="radio" name="opReason" value="__other"><span>Other reason</span></label>
+    </fieldset>
+    <input type="text" id="opReasonOther" class="m-field" maxlength="300" placeholder="Write the reason" hidden>
+    <div class="op-modal-foot"><button type="button" class="m-btn m-btn-outline" data-op-close>Keep order</button><button type="button" class="m-btn op-btn-danger" id="opCancelGo">Cancel order</button></div>
+  </div>
+</div>
+<div class="op-toasts" id="opToasts" aria-live="polite"></div>
+
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}';
+  var pending = null;
+  function $(id) { return document.getElementById(id); }
+  function openModal(m, oid) {
+    m.querySelectorAll('[data-op-oid]').forEach(function (b) { b.textContent = '#' + oid; });
+    m.hidden = false; document.body.classList.add('op-lock');
+    var f = m.querySelector('input:not([type=radio]):not([hidden]), button.m-btn-primary, .op-btn-danger'); if (f) setTimeout(function () { f.focus(); }, 30);
+  }
+  function closeModals() {
+    document.querySelectorAll('.op-modal').forEach(function (m) { m.hidden = true; });
+    document.body.classList.remove('op-lock'); pending = null;
+  }
+  document.querySelectorAll('[data-op-close]').forEach(function (b) { b.addEventListener('click', closeModals); });
+  document.querySelectorAll('.op-modal').forEach(function (m) { m.addEventListener('click', function (e) { if (e.target === m) closeModals(); }); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModals(); });
+  document.querySelectorAll('input[name=opReason]').forEach(function (r) {
+    r.addEventListener('change', function () { var o = $('opReasonOther'); o.hidden = r.value !== '__other' || !r.checked; if (!o.hidden) o.focus(); });
+  });
+
+  function toast(html, kind) {
+    var t = document.createElement('div');
+    t.className = 'op-toast' + (kind ? ' op-toast-' + kind : '');
+    t.innerHTML = html; $('opToasts').appendChild(t);
+    setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 300); }, 5000);
+  }
+  window.opToast = toast;
+
+  function send(oid, status, extra, btn) {
+    var body = new URLSearchParams(Object.assign({ status: status }, extra || {}));
+    if (btn) { btn.disabled = true; btn.dataset.txt = btn.textContent; btn.textContent = 'Saving…'; }
+    return fetch('/manage/orders/' + encodeURIComponent(oid) + '/status/', {
+      method: 'POST', body: body,
+      headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.success) throw new Error(d.error || d.message || 'Could not update the order.');
+      document.dispatchEvent(new CustomEvent('op:moved', { detail: { oid: oid, data: d } }));
+      if (d.mail) { var s = document.createElement('span'); s.textContent = d.mail; toast(s.innerHTML, /^Review email sent/.test(d.mail) ? '' : 'warn'); }
+      return d;
+    }).catch(function (e) {
+      var m = document.createElement('span'); m.textContent = e.message || 'Could not update the order. Check your connection and try again.';
+      toast(m.innerHTML, 'err');
+      if (btn) { btn.disabled = false; btn.textContent = btn.dataset.txt; }
+    });
+  }
+
+  // <button data-op-move="shipped" data-oid="CX123"> anywhere on the page
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-op-move]');
+    if (!b) return;
+    e.preventDefault();
+    var oid = b.dataset.oid, st = b.dataset.opMove;
+    if (st === 'shipped') { pending = { oid: oid, btn: b }; $('opCourier').value = b.dataset.courier || ''; $('opTracking').value = b.dataset.tracking || ''; openModal($('opShipModal'), oid); return; }
+    if (st === 'cancelled') { pending = { oid: oid, btn: b }; openModal($('opCancelModal'), oid); return; }
+    if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+    send(oid, st, null, b);
+  });
+  $('opShipGo').addEventListener('click', function () {
+    if (!pending) return; var p = pending; closeModals();
+    send(p.oid, 'shipped', { courier: $('opCourier').value.trim(), tracking_number: $('opTracking').value.trim() }, p.btn);
+  });
+  $('opCancelGo').addEventListener('click', function () {
+    if (!pending) return;
+    var r = document.querySelector('input[name=opReason]:checked'), reason = r ? r.value : '';
+    if (reason === '__other') { reason = $('opReasonOther').value.trim(); if (!reason) { $('opReasonOther').focus(); return; } }
+    var p = pending; closeModals();
+    send(p.oid, 'cancelled', { reason: reason }, p.btn);
+  });
+
+  // Live tab / sidebar counts after a move
+  document.addEventListener('op:moved', function (e) {
+    var c = e.detail.data.counts || {};
+    document.querySelectorAll('[data-op-count]').forEach(function (el) {
+      var k = el.dataset.opCount; if (c[k] !== undefined) el.textContent = c[k];
+    });
+    var badge = document.querySelector('.sidebar-link[href$="/manage/orders/"] .sidebar-badge');
+    if (badge) { if (c.pending) badge.textContent = c.pending; else badge.remove(); }
+  });
+})();
+</script>

@@ -1,0 +1,40 @@
+{% load store_extras %}{# One product tile row on the Deal Section form. n = row number (or __N__), it = DealItem or None #}
+<div class="ds-row dsf-row"{% if it %} data-own="{% if it.extra_off_percent is not None %}{{ it.extra_off_percent }}{% endif %}"{% endif %}>
+  {% if it %}<input type="hidden" name="item_{{ n }}_id" value="{{ it.pk }}">{% endif %}
+  <div class="dsr-top">
+    <span class="dsf-pos" aria-hidden="true"></span>
+    <span class="ds-row-thumb">{% if it and it.image_url %}<img src="{{ it.image_url }}" alt="">{% endif %}</span>
+    <div class="dsf-main">
+      <select name="item_{{ n }}_product" class="m-field dsf-product" aria-label="Product">
+        {% if not it %}<option value="">— Choose a product —</option>{% endif %}
+        {% for p in products %}<option value="{{ p.pk }}" data-price="{{ p.base_price|floatformat:'-2' }}" data-mrp="{% if p.compare_price and p.compare_price > p.base_price %}{{ p.compare_price|floatformat:'-2' }}{% endif %}" data-img="{% if p.main_image %}{{ p.main_image.image.url }}{% endif %}"{% if it and p.pk == it.product_id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+      </select>
+      <span class="dsr-prices"></span>
+    </div>
+    <div class="dsr-off">
+      <span class="dsr-k">Extra off</span>
+      <div class="dsr-off-in">
+        <input type="number" name="item_{{ n }}_off" class="m-field dsr-off-f" min="0" max="90" step="1" inputmode="numeric" value="{% if it and it.extra_off_percent is not None %}{{ it.extra_off_percent }}{% endif %}" aria-label="Extra % off for this product (blank = block's)">
+        <span>%</span>
+      </div>
+      <button type="button" class="dsr-reset" hidden>Use block %</button>
+      <span class="dsr-src"></span>
+    </div>
+    <div class="dsr-pay"><span class="dsr-k">Customer pays</span><b class="dsr-final">—</b><small class="dsr-save"></small></div>
+    <span class="dsr-acts">
+      <span class="dsf-move">
+        <button type="button" class="sc-ibtn" data-dir="-1" title="Move up" aria-label="Move up">{% icon "chev-up" %}</button>
+        <button type="button" class="sc-ibtn" data-dir="1" title="Move down" aria-label="Move down">{% icon "chev-down" %}</button>
+      </span>
+      {% if it %}<label class="sc-ibtn sc-danger dsf-rm" title="Remove this tile"><input type="checkbox" name="item_{{ n }}_remove" value="1" aria-label="Remove this tile">{% icon "trash" %}</label>
+      {% else %}<button type="button" class="sc-ibtn sc-danger ds-row-del" title="Remove this tile" aria-label="Remove this tile">{% icon "trash" %}</button>{% endif %}
+    </span>
+  </div>
+  <div class="dsr-sub">
+    <label class="dsr-txt"><span>Tile label</span><input type="text" name="item_{{ n }}_label" class="m-field dsr-label" maxlength="40" value="{% if it %}{{ it.label }}{% endif %}" placeholder="Automatic"></label>
+    <label class="dsr-txt"><span>Caption</span><input type="text" name="item_{{ n }}_caption" class="m-field" maxlength="60" value="{% if it %}{{ it.caption }}{% endif %}" placeholder="Product name"></label>
+    <label class="ds-row-file{% if it and it.image %} has-file{% endif %}" title="Custom tile image">{% icon "image" %} <span>{% if it and it.image %}Change image{% else %}Own image{% endif %}</span><input type="file" name="item_{{ n }}_image" accept="image/png,image/jpeg,image/webp"></label>
+    {% if it and it.image %}<label class="dsr-rmimg"><input type="checkbox" name="item_{{ n }}_remove_image" value="1"> Use product photo</label>{% endif %}
+    <span class="dsr-removed-note">Will be removed when you save — untick the bin to keep it.</span>
+  </div>
+</div>

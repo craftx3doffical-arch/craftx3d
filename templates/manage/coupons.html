@@ -1,0 +1,371 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Coupons — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Sales{% endblock %}
+{% block breadcrumb_current %}Coupons{% endblock %}
+{% block content %}
+{% with edit=can.coupons %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Coupons</h1>
+    <p class="page-sub">{{ kpi.live }} live coupon{{ kpi.live|pluralize }} of {{ kpi.total }} · discount codes customers type or tap in the cart</p>
+  </div>
+  {% if edit == 'edit' or edit == 'full' %}<div class="page-header-actions"><button type="button" class="m-btn m-btn-primary" id="cpNew">+ Create coupon</button></div>{% endif %}
+</div>
+
+<div class="in-kpis cp-kpis">
+  <div class="in-kpi"><span>Live now</span><b>{{ kpi.live }}</b><small>{% if kpi.ending_soon %}<span class="cp-warn">{{ kpi.ending_soon }} ending within 3 days</span>{% else %}customers can use these{% endif %}</small></div>
+  <div class="in-kpi"><span>Orders with a coupon</span><b>{{ kpi.orders }}</b><small>{% if kpi.share is not None %}{{ kpi.share }}% of paid orders{% else %}no paid orders yet{% endif %}</small></div>
+  <div class="in-kpi"><span>Sales from those orders</span><b>₹{{ kpi.sales|floatformat:"0g" }}</b><small>paid, not cancelled</small></div>
+  <div class="in-kpi"><span>Discount given</span><b>₹{{ kpi.discount|floatformat:"0g" }}</b><small>total taken off by coupons</small></div>
+</div>
+
+<nav class="op-tabs" aria-label="Coupon status">
+  {% for key, label in tabs %}
+  <a href="?{{ qs_tabless }}{% if key %}{% if qs_tabless %}&{% endif %}tab={{ key }}{% endif %}" class="op-tab{% if tab == key %} on{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>
+    <span>{{ label }}</span><b>{% if key == '' %}{{ counts.all }}{% elif key == 'live' %}{{ counts.live }}{% elif key == 'scheduled' %}{{ counts.scheduled }}{% elif key == 'expired' %}{{ counts.expired }}{% elif key == 'used_up' %}{{ counts.used_up }}{% else %}{{ counts.off }}{% endif %}</b>
+  </a>
+  {% if key == 'scheduled' %}<span class="op-tab-sep" aria-hidden="true"></span>{% endif %}
+  {% endfor %}
+</nav>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+    {% if sort != 'new' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search by code or note…" aria-label="Search coupons">
+    {% if search %}<a href="?{% if tab %}tab={{ tab }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort">
+    {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+    {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    <label><span>Sort</span><select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+      {% for key, label in sorts %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  </form>
+</div>
+
+{% if coupons %}
+<div class="m-card pc-card">
+  <div class="m-table-wrap">
+    <table class="m-table pc-table cp-table">
+      <thead><tr><th>Coupon</th><th>Discount</th><th class="hide-mobile">Valid</th><th>Used</th><th class="hide-mobile pc-num" title="Paid orders that used this code, not cancelled">Results</th><th>Status</th><th class="pc-act"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {% for c in coupons %}
+        <tr data-row="{{ c.pk }}" class="cp-{{ c.state }}"
+            data-code="{{ c.code }}" data-type="{{ c.discount_type }}" data-value="{{ c.discount_value|floatformat:'-2' }}" data-min="{{ c.min_order_value|floatformat:'-2' }}"
+            data-max="{% if c.max_uses %}{{ c.max_uses }}{% endif %}" data-from="{{ c.valid_from|date:'Y-m-d' }}" data-until="{{ c.valid_until|date:'Y-m-d' }}"
+            data-desc="{{ c.description }}" data-active="{{ c.is_active|yesno:'1,0' }}" data-secret="{{ c.is_secret|yesno:'1,0' }}" data-used="{{ c.used_count }}">
+          <td>
+            <div class="cp-code-cell">
+              <span class="cp-ticket"><b>{{ c.code }}</b><button type="button" class="cp-copy" data-copy="{{ c.code }}" title="Copy code" aria-label="Copy {{ c.code }}">Copy</button></span>
+              <small>{% if c.is_secret %}<span class="cp-secret">{% icon "lock" %} Secret</span>{% else %}<span class="cp-public">Shown in cart offers</span>{% endif %}{% if c.description %} · {{ c.description|truncatechars:60 }}{% endif %}</small>
+            </div>
+          </td>
+          <td class="cp-disc"><b>{% if c.discount_type == 'percent' %}{{ c.discount_value|floatformat:"-2" }}% off{% else %}₹{{ c.discount_value|floatformat:"-2" }} off{% endif %}</b><small>{% if c.min_order_value %}on orders of ₹{{ c.min_order_value|floatformat:"-2" }}+{% else %}no minimum order{% endif %}</small></td>
+          <td class="hide-mobile cp-dates">
+            <span>{% if c.valid_from %}{{ c.valid_from|date:"d M Y" }}{% else %}Any time{% endif %} – {% if c.valid_until %}{{ c.valid_until|date:"d M Y" }}{% else %}no end date{% endif %}</span>
+            {% if c.state == 'scheduled' %}<small class="cp-info">Starts {% if c.starts_in == 1 %}tomorrow{% else %}in {{ c.starts_in }} days{% endif %}</small>
+            {% elif c.days_left is not None %}<small class="{% if c.days_left <= 3 %}cp-warn{% endif %}">{% if c.days_left == 0 %}Ends tonight{% elif c.days_left == 1 %}Ends tomorrow{% else %}{{ c.days_left }} days left{% endif %}</small>
+            {% elif c.state == 'expired' %}<small>Ended {{ c.valid_until|ago }}</small>{% endif %}
+          </td>
+          <td class="cp-use">
+            <span><b>{{ c.used_count }}</b>{% if c.max_uses %} / {{ c.max_uses }}{% else %} <small>no limit</small>{% endif %}</span>
+            {% if c.use_pct is not None %}<span class="cp-bar" title="{{ c.use_pct }}% used"><i style="width:{{ c.use_pct }}%"></i></span>{% endif %}
+          </td>
+          <td class="hide-mobile pc-num cp-res">{% if c.orders %}<b>{{ c.orders }} order{{ c.orders|pluralize }}</b><small>₹{{ c.sales|floatformat:"0g" }} sales · ₹{{ c.given|floatformat:"0g" }} off</small>{% else %}<span class="pc-zero">No orders yet</span>{% endif %}</td>
+          <td class="cp-statc">
+            <div class="cp-st">
+              <label class="pc-switch" title="Switch the coupon on or off">
+                <input type="checkbox" class="cp-live" data-pk="{{ c.pk }}" {% if c.is_active %}checked{% endif %} {% if edit != 'edit' and edit != 'full' %}disabled{% endif %} aria-label="Coupon {{ c.code }} on"><span></span>
+              </label>
+              <span class="cp-badge is-{{ c.state }}" id="cpb-{{ c.pk }}">{{ c.state_label }}</span>
+            </div>
+          </td>
+          <td class="pc-act">
+            <div class="pc-acts">
+              {% if edit == 'edit' or edit == 'full' %}
+              <button type="button" class="m-btn m-btn-outline m-btn-sm cp-edit">Edit</button>
+              <button type="button" class="m-btn-icon cp-dup" title="Duplicate" aria-label="Duplicate {{ c.code }}">{% icon "clipboard" %}</button>
+              {% endif %}
+              {% if edit == 'full' %}<button type="button" class="m-btn-icon cp-del" data-url="{% url 'manage:coupon_delete' c.pk %}" data-code="{{ c.code }}" data-used="{{ c.used_count }}" title="Delete" aria-label="Delete {{ c.code }}">{% icon "trash" %}</button>{% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="op-empty">
+  <div class="op-empty-ico">{% icon "tag" %}</div>
+  {% if search %}<b>No coupon matches “{{ search }}”.</b><span><a href="?">Show all coupons</a></span>
+  {% elif tab %}<b>No coupons here.</b><span>Try another tab.</span>
+  {% else %}<b>No coupons yet.</b><span>Create a discount code to share on Instagram, WhatsApp or with loyal customers.</span>
+    {% if edit == 'edit' or edit == 'full' %}<button type="button" class="m-btn m-btn-primary" style="margin-top:10px" onclick="document.getElementById('cpNew').click()">+ Create your first coupon</button>{% endif %}{% endif %}
+</div>
+{% endif %}
+
+<!-- Create / edit -->
+<div class="m-modal-overlay" id="cpModal" role="dialog" aria-modal="true" aria-labelledby="cpTitle">
+  <form class="m-modal ac-modal cp-modal" method="post" id="cpForm" novalidate data-add="{% url 'manage:coupon_add' %}">
+    {% csrf_token %}
+    <header class="ac-head">
+      <span class="ac-head-ico" aria-hidden="true">{% icon "tag" %}</span>
+      <div><h2 id="cpTitle">Create a coupon</h2><p id="cpSub">Set the code, the discount and when it can be used.</p></div>
+      <button type="button" class="m-modal-close" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="ac-body">
+      <div class="ac-cols cp-cols">
+        <div>
+          <section class="cp-sec">
+            <h3>Code</h3>
+            <div class="ac-field">
+              <div class="ac-lbl"><label for="cpCode">Coupon code <span class="req">*</span></label><span class="ac-cnt" id="cpCodeCnt">0/30</span></div>
+              <div class="cp-code-in">
+                <input type="text" name="code" id="cpCode" class="m-field" maxlength="30" placeholder="e.g. DIWALI20" autocomplete="off" spellcheck="false" aria-describedby="cpCodeHint cpErr-code">
+                <button type="button" class="m-btn m-btn-outline" id="cpGen">Generate</button>
+              </div>
+              <p class="m-form-hint" id="cpCodeHint">Letters and numbers, no spaces. Customers type it at checkout.</p>
+              <p class="ac-ferr" id="cpErr-code" hidden></p>
+            </div>
+          </section>
+
+          <section class="cp-sec">
+            <h3>Discount</h3>
+            <div class="cp-type" role="radiogroup" aria-label="Discount type">
+              <label class="cp-opt"><input type="radio" name="discount_type" value="percent" checked><span><b>Percentage</b><small>e.g. 20% off the cart</small></span></label>
+              <label class="cp-opt"><input type="radio" name="discount_type" value="flat"><span><b>Flat amount</b><small>e.g. ₹100 off the cart</small></span></label>
+            </div>
+            <div class="m-form-row">
+              <div class="ac-field">
+                <div class="ac-lbl"><label for="cpVal">How much off <span class="req">*</span></label></div>
+                <div class="cp-affix"><span class="cp-pre" id="cpPre" hidden>₹</span><input type="number" name="discount_value" id="cpVal" class="m-field" min="0" step="0.01" inputmode="decimal" placeholder="20"><span class="cp-suf" id="cpSuf">%</span></div>
+                <p class="ac-ferr" id="cpErr-discount_value" hidden></p>
+              </div>
+              <div class="ac-field">
+                <div class="ac-lbl"><label for="cpMin">Minimum order</label></div>
+                <div class="cp-affix"><span class="cp-pre">₹</span><input type="number" name="min_order_value" id="cpMin" class="m-field" min="0" step="1" inputmode="decimal" placeholder="0"></div>
+                <p class="ac-ferr" id="cpErr-min_order_value" hidden></p>
+              </div>
+            </div>
+          </section>
+
+          <section class="cp-sec">
+            <h3>When and how often</h3>
+            <div class="m-form-row">
+              <div class="ac-field"><div class="ac-lbl"><label for="cpFrom">Starts</label><small class="cp-opt-t">empty = now</small></div><input type="date" name="valid_from" id="cpFrom" class="m-field"><p class="ac-ferr" id="cpErr-valid_from" hidden></p></div>
+              <div class="ac-field"><div class="ac-lbl"><label for="cpUntil">Ends</label><small class="cp-opt-t">last day it works</small></div><input type="date" name="valid_until" id="cpUntil" class="m-field"><p class="ac-ferr" id="cpErr-valid_until" hidden></p></div>
+            </div>
+            <div class="cp-quick" aria-label="Quick end dates">
+              <span>Ends in:</span>
+              <button type="button" data-days="7">1 week</button><button type="button" data-days="30">1 month</button><button type="button" data-days="90">3 months</button><button type="button" data-days="">No end</button>
+            </div>
+            <div class="ac-field" style="margin-top:14px">
+              <div class="ac-lbl"><label for="cpMax">Total uses allowed</label><small class="cp-opt-t">empty = no limit</small></div>
+              <input type="number" name="max_uses" id="cpMax" class="m-field" min="0" step="1" inputmode="numeric" placeholder="No limit" style="max-width:180px">
+              <p class="m-form-hint" id="cpUsedNote" hidden></p>
+              <p class="ac-ferr" id="cpErr-max_uses" hidden></p>
+            </div>
+          </section>
+
+          <section class="cp-sec">
+            <h3>Who sees it</h3>
+            <div class="cp-type" role="radiogroup" aria-label="Visibility">
+              <label class="cp-opt"><input type="radio" name="visibility" value="public" checked><span><b>Show in cart offers</b><small>Listed in the cart so anyone can tap Apply</small></span></label>
+              <label class="cp-opt"><input type="radio" name="visibility" value="secret"><span><b>{% icon "lock" %} Secret</b><small>Only works if typed. Never listed.</small></span></label>
+            </div>
+            <div class="ac-field" style="margin-top:14px">
+              <div class="ac-lbl"><label for="cpDesc">Note <small>optional, only staff see it</small></label><span class="ac-cnt" id="cpDescCnt">0/200</span></div>
+              <input type="text" name="description" id="cpDesc" class="m-field" maxlength="200" placeholder="e.g. Instagram giveaway, Diwali 2026">
+            </div>
+            <label class="ac-vis" for="cpActive">
+              <span class="ac-vis-t"><b>Coupon is on</b><small>Turn off to pause it without deleting.</small></span>
+              <span class="pc-switch"><input type="checkbox" id="cpActive" name="is_active" checked><span></span></span>
+            </label>
+          </section>
+        </div>
+
+        <aside class="ac-prev cp-prev" aria-label="Preview">
+          <span class="ac-prev-k">Customers see</span>
+          <div class="cp-prev-card" id="cpPrevCard">
+            <div class="cp-prev-top"><span class="cp-prev-code" id="cpPrevCode">YOURCODE</span><span class="cp-prev-apply">Apply</span></div>
+            <b class="cp-prev-off" id="cpPrevOff">20% off</b>
+            <small id="cpPrevMin">No minimum order</small>
+          </div>
+          <p class="cp-prev-secret" id="cpPrevSecret" hidden>{% icon "lock" %} Secret: not listed in the cart. In the price summary it shows as “Secret discount”.</p>
+          <span class="ac-prev-k" style="margin-top:16px">Summary</span>
+          <p class="cp-sum" id="cpSum"></p>
+        </aside>
+      </div>
+      <p class="ac-err" id="cpErr" role="alert" hidden></p>
+    </div>
+    <footer class="ac-foot">
+      <button type="button" class="m-btn m-btn-outline" data-close>Cancel</button>
+      <button type="submit" class="m-btn m-btn-primary" id="cpSubmit">Create coupon</button>
+    </footer>
+  </form>
+</div>
+
+<!-- Delete -->
+<div class="m-modal-overlay" id="cpDelModal" role="dialog" aria-modal="true" aria-labelledby="cpdTitle">
+  <div class="m-modal" style="max-width:420px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="cpdTitle">Delete coupon?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>Delete <strong id="cpdCode"></strong>? Customers won't be able to use it any more.</p><p class="pc-tip" id="cpdNote"></p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><form id="cpdForm" method="post">{% csrf_token %}<button type="submit" class="m-btn m-btn-danger">Delete</button></form></div>
+  </div>
+</div>
+<div class="op-toasts" id="pcToasts" aria-live="polite"></div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}';
+  function $(id) { return document.getElementById(id); }
+  function toast(msg, bad) {
+    var t = document.createElement('div'); t.className = 'op-toast' + (bad ? ' op-toast-err' : '');
+    t.textContent = msg; $('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 2800);
+  }
+  document.querySelectorAll('.m-modal-overlay').forEach(function (m) {
+    m.addEventListener('click', function (e) { if ((e.target === m || e.target.closest('[data-close]')) && !(m.id === 'cpModal' && $('cpSubmit').disabled)) m.classList.remove('show'); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.m-modal-overlay.show').forEach(function (m) { m.classList.remove('show'); }); });
+
+  // copy code
+  document.querySelectorAll('.cp-copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var done = function () { b.textContent = 'Copied'; b.classList.add('ok'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('ok'); }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, function () { toast('Copy not allowed here — select the code instead.', true); });
+      else { var r = document.createRange(); r.selectNodeContents(b.previousElementSibling); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    });
+  });
+
+  // on/off
+  document.querySelectorAll('.cp-live').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var want = box.checked;
+      fetch('/manage/coupons/' + box.dataset.pk + '/toggle/', { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { if (!r.ok) throw r; return r.json(); })
+        .then(function (d) {
+          box.checked = d.is_active; var b = $('cpb-' + box.dataset.pk); b.className = 'cp-badge is-' + d.state; b.textContent = d.label;
+          var row = box.closest('[data-row]'); row.dataset.active = d.is_active ? '1' : '0'; row.className = 'cp-' + d.state;
+          toast(d.is_active ? 'Coupon switched on' : 'Coupon switched off — customers can\'t use it now');
+        })
+        .catch(function () { box.checked = !want; toast("Couldn't save — check your access and try again.", true); });
+    });
+  });
+
+  // delete
+  document.querySelectorAll('.cp-del').forEach(function (b) {
+    b.addEventListener('click', function () {
+      $('cpdCode').textContent = b.dataset.code; $('cpdForm').action = b.dataset.url;
+      var u = +b.dataset.used;
+      $('cpdNote').textContent = u ? 'It has been used ' + u + ' time' + (u === 1 ? '' : 's') + '. Those orders keep their discount. To stop it but keep its history here, switch it off instead.' : 'It has not been used yet.';
+      $('cpDelModal').classList.add('show');
+    });
+  });
+
+  // ── create / edit form ──
+  var form = $('cpForm'); if (!form) return;
+  var F = { code: $('cpCode'), val: $('cpVal'), min: $('cpMin'), from: $('cpFrom'), until: $('cpUntil'), max: $('cpMax'), desc: $('cpDesc'), active: $('cpActive') };
+  function radio(name) { var r = form.querySelector('input[name=' + name + ']:checked'); return r ? r.value : ''; }
+  function setRadio(name, v) { var r = form.querySelector('input[name=' + name + '][value="' + v + '"]'); if (r) r.checked = true; }
+  function money(v) { var n = parseFloat(v); if (isNaN(n)) return ''; return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function fmtDate(s) { if (!s) return ''; var d = new Date(s + 'T00:00:00'); return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  function refresh() {
+    var pct = radio('discount_type') === 'percent';
+    $('cpPre').hidden = pct; $('cpSuf').hidden = !pct; F.val.placeholder = pct ? '20' : '100'; F.val.max = pct ? 100 : '';
+    var code = F.code.value.trim() || 'YOURCODE', v = F.val.value, mn = parseFloat(F.min.value) || 0;
+    $('cpCodeCnt').textContent = F.code.value.length + '/30'; $('cpDescCnt').textContent = F.desc.value.length + '/200';
+    $('cpPrevCode').textContent = code;
+    var off = v ? (pct ? (+v).toString() + '% off' : money(v) + ' off') : (pct ? '__% off' : '₹__ off');
+    $('cpPrevOff').textContent = off;
+    $('cpPrevMin').textContent = mn ? 'On orders above ' + money(mn) : 'No minimum order';
+    var secret = radio('visibility') === 'secret';
+    $('cpPrevCard').classList.toggle('is-secret', secret); $('cpPrevSecret').hidden = !secret;
+    $('cpPrevCard').classList.toggle('is-off', !F.active.checked);
+    var s = [];
+    s.push(v ? 'Customers get ' + off + (mn ? ' when the cart is ' + money(mn) + ' or more.' : ' on any cart.') : 'Enter how much off.');
+    if (pct && v && +v >= 50) s.push('That is a big discount — double-check it.');
+    if (!pct && v && mn && +v >= mn) s.push('The discount is as big as the minimum order, so some carts would be free.');
+    var f = F.from.value, u = F.until.value;
+    s.push(f || u ? 'Works ' + (f ? 'from ' + fmtDate(f) : 'from now') + (u ? ' to the end of ' + fmtDate(u) + '.' : ' with no end date.') : 'Works from now, with no end date.');
+    s.push(F.max.value ? 'Can be used ' + F.max.value + ' time' + (F.max.value === '1' ? '' : 's') + ' in total.' : 'No limit on how many times.');
+    s.push(secret ? 'Secret — share it yourself.' : 'Listed in the cart offers.');
+    if (!F.active.checked) s.push('Switched off: nobody can use it until you turn it on.');
+    $('cpSum').textContent = s.join(' ');
+  }
+  form.addEventListener('input', refresh); form.addEventListener('change', refresh);
+  F.code.addEventListener('input', function () { var p = F.code.selectionStart; F.code.value = F.code.value.toUpperCase().replace(/\s+/g, ''); F.code.setSelectionRange(p, p); });
+
+  $('cpGen').addEventListener('click', function () {
+    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = '', a = new Uint32Array(6); crypto.getRandomValues(a);
+    for (var i = 0; i < 6; i++) r += A[a[i] % A.length];
+    var v = F.val.value, pct = radio('discount_type') === 'percent';
+    F.code.value = 'CX' + (v ? (pct ? Math.round(v) : 'R' + Math.round(v)) : '') + r.slice(0, v ? 4 : 6);
+    refresh(); F.code.focus();
+  });
+  form.querySelectorAll('[data-days]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!b.dataset.days) { F.until.value = ''; refresh(); return; }
+      var base = F.from.value ? new Date(F.from.value + 'T00:00:00') : new Date();
+      base.setDate(base.getDate() + parseInt(b.dataset.days, 10) - 1); F.until.value = iso(base); refresh();
+    });
+  });
+
+  function clearErrs() { form.querySelectorAll('.ac-ferr').forEach(function (p) { p.hidden = true; }); form.querySelectorAll('.ac-bad').forEach(function (x) { x.classList.remove('ac-bad'); }); $('cpErr').hidden = true; }
+  var editing = null;
+  function open(row, dup) {
+    clearErrs(); form.reset(); editing = row && !dup ? row.dataset.row : null;
+    form.action = editing ? '/manage/coupons/' + editing + '/edit/' : form.dataset.add;
+    $('cpTitle').textContent = editing ? 'Edit ' + row.dataset.code : (dup ? 'Duplicate ' + row.dataset.code : 'Create a coupon');
+    $('cpSub').textContent = editing ? 'Changes apply to new orders straight away.' : 'Set the code, the discount and when it can be used.';
+    $('cpSubmit').textContent = editing ? 'Save changes' : 'Create coupon';
+    var used = row && !dup ? +row.dataset.used : 0;
+    F.code.readOnly = !!used; $('cpGen').disabled = !!used;
+    $('cpCodeHint').textContent = used ? "Used " + used + " time" + (used === 1 ? '' : 's') + ", so the code can't change." : 'Letters and numbers, no spaces. Customers type it at checkout.';
+    $('cpUsedNote').hidden = !used; $('cpUsedNote').textContent = used ? 'Used ' + used + ' time' + (used === 1 ? '' : 's') + ' so far.' : '';
+    if (row) {
+      F.code.value = dup ? '' : row.dataset.code; setRadio('discount_type', row.dataset.type); F.val.value = row.dataset.value;
+      F.min.value = row.dataset.min === '0' ? '' : row.dataset.min; F.max.value = row.dataset.max; F.from.value = dup ? '' : row.dataset.from; F.until.value = dup ? '' : row.dataset.until;
+      F.desc.value = row.dataset.desc; F.active.checked = row.dataset.active === '1'; setRadio('visibility', row.dataset.secret === '1' ? 'secret' : 'public');
+    }
+    refresh(); $('cpModal').classList.add('show');
+    setTimeout(function () { (F.code.readOnly ? F.val : F.code).focus(); }, 60);
+  }
+  var nb = $('cpNew'); if (nb) nb.addEventListener('click', function () { open(null); });
+  document.querySelectorAll('.cp-edit').forEach(function (b) { b.addEventListener('click', function () { open(b.closest('[data-row]')); }); });
+  document.querySelectorAll('.cp-dup').forEach(function (b) { b.addEventListener('click', function () { open(b.closest('[data-row]'), true); }); });
+  if (location.hash === '#new' && nb) open(null);
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); clearErrs();
+    var miss = !F.code.value.trim() ? ['code', 'Enter a coupon code.'] : (!F.val.value ? ['discount_value', 'Enter how much off.'] : null);
+    if (miss) { var p = $('cpErr-' + miss[0]); p.textContent = miss[1]; p.hidden = false; (miss[0] === 'code' ? F.code : F.val).classList.add('ac-bad'); (miss[0] === 'code' ? F.code : F.val).focus(); return; }
+    var btn = $('cpSubmit'), label = btn.textContent; btn.disabled = true; btn.textContent = 'Saving…';
+    fetch(form.action, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRFToken': CSRF }, body: new FormData(form) })
+      .then(function (r) { return r.json().then(function (d) { d._status = r.status; return d; }, function () { return { _status: r.status }; }); })
+      .then(function (d) {
+        if (d.success) { toast((d.created ? 'Created ' : 'Saved ') + d.code); setTimeout(function () { location.reload(); }, 600); return; }
+        btn.disabled = false; btn.textContent = label;
+        var first = null;
+        Object.keys(d.errors || {}).forEach(function (k) {
+          var p = $('cpErr-' + k); if (!p) return; p.textContent = d.errors[k]; p.hidden = false;
+          var inp = form.querySelector('[name=' + k + ']'); if (inp) { inp.classList.add('ac-bad'); first = first || inp; }
+        });
+        if (first) first.focus();
+        else { $('cpErr').textContent = d._status === 403 ? "You don't have access to change coupons." : "Couldn't save. Please try again."; $('cpErr').hidden = false; }
+      })
+      .catch(function () { btn.disabled = false; btn.textContent = label; $('cpErr').textContent = 'Connection problem. Try again.'; $('cpErr').hidden = false; });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}Order #{{ order.order_id }} — CraftX3D{% endblock %}
+{% block content %}
+<div class="mo">
+  <nav class="mo-crumb" aria-label="Breadcrumb"><a href="{% url 'store:account' %}">Your Account</a> <span>›</span> <a href="{% url 'store:my_orders' %}">Your Orders</a> <span>›</span> <b>Order details</b></nav>
+
+  <header class="mo-head">
+    <div><h1>Order details</h1><p>Placed on {{ order.created_at|date:"j M Y, g:i A" }} <i></i> Order #{{ order.order_id }}</p></div>
+    <div class="mo-head-a">
+      <a href="{% url 'store:customer_invoice' order.order_id %}" target="_blank" class="mo-btn">{% icon "file" %} Invoice</a>
+      <a href="https://wa.me/{{ site_contact.whatsapp }}?text={{ 'Hi, I need help with order '|add:order.order_id|urlencode }}" target="_blank" rel="noopener" class="mo-btn">{% icon "chat" %} Get help</a>
+    </div>
+  </header>
+
+  <section class="mo-panel">
+    <h2 class="mo-st is-{{ order.tone }}">{{ order.head }}</h2>
+    <p class="mo-sub">{{ order.sub }}</p>
+    {% if order.status != 'cancelled' %}
+    <ol class="mo-steps">
+      {% for s in order.step_rows %}
+      <li class="{% if s.state %}is-{{ s.state }}{% endif %}"{% if s.state == 'now' %} aria-current="step"{% endif %}>
+        <i>{% if s.state == 'done' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{% endif %}</i>
+        <b>{{ s.label }}</b><small>{% if s.at %}{{ s.at|date:"j M, g:i A" }}{% endif %}</small>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+    {% if order.tracking_number %}<p class="mo-track">{% icon "truck" %} <span>{{ order.courier|default:"Courier" }} tracking number: <b>{{ order.tracking_number }}</b></span></p>{% endif %}
+  </section>
+
+  <div class="mo-cols">
+    <section class="mo-panel">
+      <div class="mo-panel-h"><h2>{{ items_data|length }} item{{ items_data|length|pluralize }} in this order</h2></div>
+      {% for entry in items_data %}{% with item=entry.item %}
+      <div class="mo-item">
+        {% with img=item.product.main_image %}<span class="mo-img">{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}{% icon "box" %}{% endif %}</span>{% endwith %}
+        <div class="mo-item-t">
+          {% if item.product.is_active %}<a class="mo-name" href="{% url 'store:product_detail' item.product.slug %}">{{ item.product_name }}</a>{% else %}<span class="mo-name">{{ item.product_name }}</span>{% endif %}
+          <small>Quantity {{ item.quantity }} × ₹{{ item.unit_price|floatformat:"-2g" }}</small>
+          {% if entry.choices or entry.order_images %}
+          <details class="mo-cust" open>
+            <summary>Your customisation</summary>
+            {% if entry.choices %}<dl>{% for f in entry.choices %}<div><dt>{{ f.label }}</dt><dd{% if f.kind == 'font' %} style="font-family:'{{ f.value }}',serif"{% endif %}>{{ f.value }}</dd></div>{% endfor %}</dl>{% endif %}
+            {% if entry.order_images %}<div class="mo-photos">{% for img in entry.order_images %}<a href="{{ img.image.url }}" target="_blank" rel="noopener"><img src="{{ img.image.url }}" alt="{{ img.slot_label|default:'Your photo' }}" loading="lazy"><small>{{ img.slot_label|default:"Photo" }}</small></a>{% endfor %}</div>{% endif %}
+          </details>
+          {% endif %}
+          <div class="mo-item-a">
+            {% if item.product.is_active %}<a href="{% url 'store:product_detail' item.product.slug %}">{% icon "refresh" %} Buy it again</a>{% endif %}
+            {% if entry.can_review %}<a href="{% url 'store:write_review' %}?product={{ item.product.pk }}">{% icon "star" %} Write a review</a>{% elif entry.reviewed %}<span>You reviewed this product</span>{% endif %}
+          </div>
+        </div>
+        <b class="mo-price">₹{{ item.total_price|floatformat:"-2g" }}</b>
+      </div>
+      {% endwith %}{% endfor %}
+    </section>
+
+    <aside>
+      <section class="mo-panel">
+        <div class="mo-panel-h"><h2>Payment</h2><span class="mo-paid{% if order.payment_status == 'refunded' %} is-ref{% endif %}">{% if order.payment_status == 'refunded' %}Refunded{% else %}{% icon "check-circle" %} Paid{% endif %}</span></div>
+        {% include 'store/_order_money.html' %}
+        <p class="mo-pay">{{ order.get_payment_method_display }}{% if order.razorpay_payment_id %}<br>Payment ID: <span>{{ order.razorpay_payment_id }}</span>{% endif %}</p>
+      </section>
+      <section class="mo-panel mo-addr">
+        <h2>Delivery address</h2>
+        <p><b>{{ order.full_name }}</b><br>{{ order.address }}<br>{{ order.city }}, {{ order.state }} {{ order.pincode }}<br>Phone: {{ order.phone }}</p>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}

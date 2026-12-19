@@ -1,0 +1,95 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}About Page — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Pages{% endblock %}
+{% block breadcrumb_current %}About Page{% endblock %}
+{% block content %}
+{% with ro=edit %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">About page</h1>
+    <p class="page-sub">Your brand story on the store’s About Us page{% if content.updated_at %} · last saved {{ content.updated_at|ago }}{% endif %}</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{% url 'store:about' %}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "external" %} View live page</a>
+  </div>
+</div>
+
+<form method="post" action="{% url 'manage:about_page' %}" id="abForm" class="pg-form" novalidate>
+  {% csrf_token %}
+  <div class="pg-grid">
+    <div class="pg-main">
+      {% if errors %}<div class="pg-alert" role="alert">{% icon "alert" %} Nothing was saved — fix the {{ errors|length }} field{{ errors|length|pluralize }} marked in red.</div>{% endif %}
+
+      <section class="pg-card" aria-labelledby="abS1">
+        <header class="pg-card-h"><span class="pg-step">1</span><div><h2 id="abS1">Top banner</h2><p>The first thing visitors read, in large text on a dark background.</p></div></header>
+        <div class="pg-card-b">
+          {% include "manage/_pg_field.html" with name="hero_heading" err=errors.hero_heading label="Heading" req=1 mx=200 val=content.hero_heading ph="e.g. The Story Behind CraftX3D" %}
+          {% include "manage/_pg_field.html" with name="hero_subheading" err=errors.hero_subheading label="Intro line" mx=300 val=content.hero_subheading ph="One sentence about what you make and why" rows=2 %}
+        </div>
+      </section>
+
+      <section class="pg-card" aria-labelledby="abS2">
+        <header class="pg-card-h"><span class="pg-step">2</span><div><h2 id="abS2">Our story</h2><p>How you started and what you care about.</p></div></header>
+        <div class="pg-card-b">
+          {% include "manage/_pg_field.html" with name="story_title" err=errors.story_title label="Story title" req=1 mx=200 val=content.story_title ph="e.g. How It All Started" %}
+          {% include "manage/_pg_field.html" with name="story_content" err=errors.story_content label="Story" req=1 mx=6000 val=content.story_content ph="Write a few short paragraphs." rows=8 hint="Each line becomes its own paragraph — press Enter to start a new one." words=1 %}
+          {% include "manage/_pg_field.html" with name="mission_statement" err=errors.mission_statement label="Mission" mx=600 val=content.mission_statement ph="e.g. Quality, precision and personalisation — always." rows=2 hint="Shown in a highlighted box under the story." %}
+        </div>
+      </section>
+
+      <section class="pg-card" aria-labelledby="abS3">
+        <header class="pg-card-h"><span class="pg-step">3</span><div><h2 id="abS3">Team</h2><p>The closing section with a quote from the makers.</p></div></header>
+        <div class="pg-card-b">
+          {% include "manage/_pg_field.html" with name="team_section_title" err=errors.team_section_title label="Team title" req=1 mx=200 val=content.team_section_title ph="e.g. Meet the Makers" %}
+          {% include "manage/_pg_field.html" with name="team_subtitle" err=errors.team_subtitle label="Team subtitle" mx=300 val=content.team_subtitle ph="e.g. A small team of designers and engineers." %}
+          {% include "manage/_pg_field.html" with name="team_quote" err=errors.team_quote label="Team quote" mx=600 val=content.team_quote ph="A line from your team, in your own words." rows=3 hint="Quote marks are added for you." %}
+        </div>
+      </section>
+      <p class="pg-foot-note">The “What sets us apart” cards and the small stats boxes on the store page are part of the page design and stay the same.</p>
+    </div>
+
+    <aside class="pg-prev" aria-label="Live preview">
+      <div class="pg-prev-k"><span>{% icon "eye" %} Live preview</span><small>updates as you type</small></div>
+      <div class="ab-pv">
+        <div class="ab-pv-hero"><small>Our story</small><b data-pv="hero_heading">{{ content.hero_heading }}</b><p data-pv="hero_subheading">{{ content.hero_subheading }}</p></div>
+        <div class="ab-pv-story"><b data-pv="story_title">{{ content.story_title }}</b><div data-pv-paras="story_content">{% for p in paras %}<p>{{ p }}</p>{% endfor %}</div><div class="ab-pv-mission" data-pv="mission_statement"{% if not content.mission_statement %} hidden{% endif %}>{{ content.mission_statement }}</div></div>
+        <div class="ab-pv-vals" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="ab-pv-team"><small>Meet the makers</small><b data-pv="team_section_title">{{ content.team_section_title }}</b><p data-pv="team_subtitle">{{ content.team_subtitle }}</p><q data-pv="team_quote"{% if not content.team_quote %} hidden{% endif %}>{{ content.team_quote }}</q></div>
+      </div>
+    </aside>
+  </div>
+
+  {% if edit == 'edit' or edit == 'full' %}
+  <div class="pg-save" id="pgSave">
+    <span class="pg-save-st" id="pgState">{% if errors %}<b class="is-bad">Not saved</b>{% else %}All changes saved{% endif %}</span>
+    <a href="{% url 'manage:about_page' %}" class="m-btn m-btn-outline" id="pgDiscard"{% if not errors %} hidden{% endif %}>Discard changes</a>
+    <button type="submit" class="m-btn m-btn-primary" id="pgSubmit">{% icon "save" %} Save changes</button>
+  </div>
+  {% endif %}
+</form>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var form = document.getElementById('abForm');
+  var RO = {% if edit == 'edit' or edit == 'full' %}false{% else %}true{% endif %};
+  if (RO) form.querySelectorAll('.m-field').forEach(function (f) { f.readOnly = true; });
+  {% include "manage/_pg_js.html" %}
+  function paint(f) {
+    var v = f.value.trim(), n = f.name;
+    if (n === 'story_content') {
+      var box = form.querySelector('[data-pv-paras]'); box.innerHTML = '';
+      v.split('\n').forEach(function (line) { line = line.trim(); if (line) { var p = document.createElement('p'); p.textContent = line; box.appendChild(p); } });
+      return;
+    }
+    var el = form.querySelector('[data-pv="' + n + '"]'); if (!el) return;
+    el.textContent = n === 'team_quote' ? v.replace(/^["“”]+|["“”]+$/g, '') : v;
+    if (n === 'mission_statement' || n === 'team_quote') el.hidden = !v;
+  }
+  fields.forEach(function (f) { f.addEventListener('input', function () { paint(f); }); paint(f); });
+})();
+</script>
+{% endblock %}

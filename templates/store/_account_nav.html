@@ -1,0 +1,15 @@
+{% load store_extras %}
+  <aside class="pr-side">
+    <section class="ck-card pr-me">
+      <span class="pr-av" aria-hidden="true">{{ request.user.first_name.0|default:request.user.username.0|upper }}</span>
+      <div><b>{{ request.user.get_full_name|default:"Welcome" }}</b><small>Customer since {{ request.user.date_joined|date:"F Y" }}</small></div>
+    </section>
+    <nav class="ck-card pr-nav" aria-label="Your account">
+      <a href="{% url 'store:profile' %}" {% if here == 'profile' %}class="on" aria-current="page"{% endif %}>{% icon "user" %} Profile</a>
+      <a href="{% url 'store:my_orders' %}">{% icon "box" %} Orders <span>{{ order_count }}</span></a>
+      <a href="{% url 'store:manage_addresses' %}"{% if here == 'addresses' %} class="on" aria-current="page"{% endif %}>{% icon "pin" %} Addresses <span>{{ address_count }}</span></a>
+      <a href="{% url 'store:my_favorites' %}">{% icon "heart" %} Wishlist <span>{{ wishlist_count }}</span></a>
+      <a href="{% url 'store:help' %}">{% icon "chat" %} Help Centre</a>
+      <a href="{% url 'store:logout' %}">{% icon "external" %} Sign out</a>
+    </nav>
+  </aside>

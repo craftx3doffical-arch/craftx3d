@@ -1,0 +1,16 @@
+# ── Dev / Windows / SQLite setup (no PostgreSQL required) ──
+Django==4.2.30
+Pillow==13.0.0
+python-dotenv==1.2.2
+whitenoise==6.6.0
+setuptools==75.6.0
+razorpay==1.4.2
+django-allauth==0.63.6
+PyJWT==2.15.1
+cryptography==51.0.1
+django-cloudinary-storage==0.3.0
+cloudinary==1.40.0
+
+# ── TLS trust store (eMudhra CA compromise, Oct 2026) ───
+# Must be >= 2026.10.19. requests/razorpay/cloudinary use certifi's own bundle.
+certifi>=2026.10.19

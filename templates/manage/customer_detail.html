@@ -1,0 +1,127 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{% if c.get_full_name %}{{ c.get_full_name }}{% else %}{{ c.email }}{% endif %} — Customers — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}{% if c.get_full_name %}{{ c.get_full_name }}{% else %}{{ c.username }}{% endif %}{% endblock %}
+{% block content %}
+<a href="{% url 'manage:customers' %}" class="od-back">‹ Back to Customers</a>
+
+<div class="cd-hero m-card">
+  <span class="tm-av cu-av cd-av">{% if c.first_name %}{{ c.first_name|first|upper }}{% if c.last_name %}{{ c.last_name|first|upper }}{% endif %}{% else %}{{ c.email|first|upper|default:"?" }}{% endif %}</span>
+  <div class="cd-who">
+    <h1 class="page-title">{% if c.get_full_name %}{{ c.get_full_name }}{% else %}{{ c.username }}{% endif %}
+      <span class="cu-status {% if profile.is_blocked %}cu-blocked{% endif %}" id="cdStatus">{% if profile.is_blocked %}Blocked{% else %}Active{% endif %}</span>
+      {% if orders|length > 1 %}<span class="cu-tag">Repeat buyer</span>{% endif %}</h1>
+    <p class="cd-contact">
+      {% if c.email %}<a href="mailto:{{ c.email }}">{{ c.email }}</a>{% endif %}
+      {% if profile.phone %}<a href="tel:{{ profile.phone }}">{{ profile.phone }}</a>{% endif %}
+      {% if profile.city %}<span>{{ profile.city }}</span>{% endif %}
+      <span>Customer since {{ c.date_joined|date:"d M Y" }}</span>
+    </p>
+  </div>
+  {% if can.customers == 'full' %}
+  <button type="button" class="m-btn {% if profile.is_blocked %}m-btn-outline{% else %}op-btn-danger{% endif %}" id="cdBlock" data-uid="{{ c.pk }}">{% if profile.is_blocked %}Unblock customer{% else %}Block customer{% endif %}</button>
+  {% endif %}
+</div>
+
+<div class="tm-kpis cu-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Orders</span><b class="tm-kpi-v">{{ orders|length }}</b><span class="tm-kpi-s">paid orders</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Total spent</span><b class="tm-kpi-v">₹{{ spent|floatformat:"0" }}</b><span class="tm-kpi-s">not counting cancelled</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Average order</span><b class="tm-kpi-v">{% if aov %}₹{{ aov|floatformat:"0" }}{% else %}—{% endif %}</b></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Last visit</span><b class="tm-kpi-v cd-small">{% if last_visit %}{{ last_visit.created_at|ago }}{% else %}—{% endif %}</b><span class="tm-kpi-s">{% if last_visit %}{{ last_visit.created_at|date:"d M Y, g:i A" }}{% else %}no visits recorded while signed in{% endif %}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Visits</span><b class="tm-kpi-v">{{ visit_days }}</b><span class="tm-kpi-s">day{{ visit_days|pluralize }} · {{ page_views }} page{{ page_views|pluralize }}{% if device %} · mostly {% if device.device == 'mobile' %}mobile{% elif device.device == 'tablet' %}tablet{% else %}computer{% endif %}{% endif %}</span></div>
+</div>
+
+<div class="od-grid">
+  <div class="od-col">
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Orders</h2><span>{{ orders|length }}</span></div>
+      {% if orders %}
+      <div class="m-table-wrap">
+        <table class="m-table tm-table">
+          <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Status</th><th>Amount</th></tr></thead>
+          <tbody>
+          {% for o in orders %}
+            <tr>
+              <td><a class="oc-id" href="{% url 'manage:order_detail' o.order_id %}">#{{ o.order_id }}</a></td>
+              <td class="tm-num">{{ o.created_at|date:"d M Y" }}</td>
+              <td>{% for it in o.items.all|slice:":2" %}{{ it.product_name|truncatechars:28 }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if o.items.all|length > 2 %} +{{ o.items.all|length|add:"-2" }}{% endif %}</td>
+              <td><span class="oc-stage st-{{ o.status }}"><b>{% if o.status == 'pending' %}New{% else %}{{ o.get_status_display }}{% endif %}</b></span></td>
+              <td class="tm-num"><b>₹{{ o.total|floatformat:"-2" }}</b></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<p class="cd-empty">No paid orders yet.</p>{% endif %}
+    </section>
+
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Products they looked at</h2><span>while signed in, newest first</span></div>
+      {% if viewed %}
+      <div class="cd-prods">
+        {% for v in viewed %}
+        <a class="cd-prod" href="{% url 'manage:product_edit' v.p.pk %}">
+          {% with img=v.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+          <b>{{ v.p.name|truncatechars:34 }}</b>
+          <span>{{ v.n }} view{{ v.n|pluralize }} · {{ v.last|ago }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}<p class="cd-empty">Nothing recorded yet. Product views are recorded from now on when they browse while signed in.</p>{% endif %}
+    </section>
+
+    <div class="cd-two">
+      <section class="m-card od-card">
+        <div class="od-card-h"><h2>In their cart now</h2><span>{{ cart_items|length }}</span></div>
+        {% if cart_items %}<ul class="cd-list">{% for i in cart_items %}<li><span>{{ i.product.name|default:"Product removed" }}</span><b>× {{ i.quantity }}</b></li>{% endfor %}</ul>
+        {% else %}<p class="cd-empty">Cart is empty.</p>{% endif %}
+      </section>
+      <section class="m-card od-card">
+        <div class="od-card-h"><h2>Wishlist</h2><span>{{ favs|length }}</span></div>
+        {% if favs %}<ul class="cd-list">{% for f in favs %}<li><span>{{ f.product.name }}</span><small>{{ f.created_at|date:"d M" }}</small></li>{% endfor %}</ul>
+        {% else %}<p class="cd-empty">No saved products.</p>{% endif %}
+      </section>
+    </div>
+  </div>
+
+  <aside class="od-col od-side">
+    {% if top_items %}
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Bought most</h2></div>
+      <ul class="cd-list">{% for t in top_items %}<li><span>{{ t.product_name }}</span><b>{{ t.units }} unit{{ t.units|pluralize }}</b></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Saved addresses</h2></div>
+      {% for a in addresses %}
+      <address class="od-box od-addr cd-addr"><b>{{ a.full_name }}{% if a.is_default %} <span class="cu-tag">Default</span>{% endif %}</b>{{ a.address_line1 }}{% if a.address_line2 %}, {{ a.address_line2 }}{% endif %}<br>{{ a.city }}, {{ a.state }} {{ a.pincode }}<br>{{ a.phone }}</address>
+      {% empty %}<p class="cd-empty">No saved addresses.</p>{% endfor %}
+    </section>
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Reviews</h2><span>{{ reviews|length }}</span></div>
+      {% if reviews %}<ul class="cd-list">{% for r in reviews %}<li><span>{{ r.product.name|default:"Store review" }}</span><b class="cd-stars">{{ r.rating }}★</b></li>{% endfor %}</ul>
+      {% else %}<p class="cd-empty">No reviews yet.</p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var b = document.getElementById('cdBlock'); if (!b) return;
+  b.addEventListener('click', function () {
+    var blocking = b.textContent.indexOf('Unblock') === -1;
+    if (!confirm(blocking ? 'Block this customer? They will not be able to sign in or order.' : 'Unblock this customer?')) return;
+    b.disabled = true;
+    fetch('/manage/customers/' + b.dataset.uid + '/block/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        b.disabled = false; if (!d.success) { alert(d.error || d.message || 'Could not change this customer.'); return; }
+        var s = document.getElementById('cdStatus'); s.textContent = d.blocked ? 'Blocked' : 'Active'; s.classList.toggle('cu-blocked', d.blocked);
+        b.textContent = d.blocked ? 'Unblock customer' : 'Block customer';
+        b.className = 'm-btn ' + (d.blocked ? 'm-btn-outline' : 'op-btn-danger');
+      }).catch(function () { b.disabled = false; });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends 'manage/base.html' %}
+{% block title %}{% if member %}Edit {{ member.display_name }}{% else %}Add team member{% endif %} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Team{% endblock %}
+{% block breadcrumb_current %}{% if member %}Edit {{ member.display_name }}{% else %}Add team member{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{% if member %}Edit {{ member.display_name }}{% else %}Add team member{% endif %}</h1>
+    <p class="page-sub">{% if member %}Change their details, role and what they can open. Changes apply the next time they open a page.{% else %}Create a sign-in for someone who works on your store and choose exactly what they can open and change.{% endif %}</p>
+  </div>
+  <a href="{% url 'manage:team' %}" class="m-btn m-btn-outline">Back to team</a>
+</div>
+
+{% if errors %}<div class="tf-alert" role="alert">Please fix the {{ errors|length }} highlighted field{{ errors|length|pluralize }}.</div>{% endif %}
+
+<form method="post" class="tf-form" id="tfForm" novalidate>
+  {% csrf_token %}
+  <div class="tf-grid">
+    <div class="tf-main">
+      <section class="m-card tf-card">
+        <h2 class="tf-h">Profile</h2>
+        <div class="tf-row">
+          <label class="tf-f"><span>Full name</span>
+            <input type="text" name="full_name" class="m-field" maxlength="200" value="{% if form %}{{ form.full_name }}{% else %}{{ member.full_name }}{% endif %}" placeholder="e.g. Priya Raman"></label>
+          <label class="tf-f"><span>Job title</span>
+            <input type="text" name="job_title" class="m-field" maxlength="80" value="{% if form %}{{ form.job_title }}{% else %}{{ member.job_title }}{% endif %}" placeholder="e.g. Packing, Customer support"></label>
+        </div>
+        <div class="tf-row">
+          <label class="tf-f"><span>Phone</span>
+            <input type="tel" name="phone" class="m-field" maxlength="20" value="{% if form %}{{ form.phone }}{% else %}{{ member.phone }}{% endif %}" placeholder="Optional"></label>
+          <label class="tf-f"><span>Email</span>
+            <input type="email" name="email" class="m-field" maxlength="254" value="{% if form %}{{ form.email }}{% else %}{{ member.email }}{% endif %}" placeholder="Optional"></label>
+        </div>
+      </section>
+
+      <section class="m-card tf-card">
+        <h2 class="tf-h">Sign-in</h2>
+        <div class="tf-row">
+          <label class="tf-f{% if errors.username %} has-err{% endif %}"><span>Username <i class="req">*</i></span>
+            <input type="text" name="username" class="m-field" maxlength="100" required autocomplete="off" autocapitalize="none" spellcheck="false" value="{% if form %}{{ form.username }}{% else %}{{ member.username }}{% endif %}" placeholder="e.g. priya">
+            {% if errors.username %}<em class="tf-err">{{ errors.username }}</em>{% endif %}</label>
+          <label class="tf-f{% if errors.password %} has-err{% endif %}"><span>{% if member %}New password{% else %}Password <i class="req">*</i>{% endif %}</span>
+            <span class="tf-pw"><input type="password" name="password" class="m-field" autocomplete="new-password" placeholder="{% if member %}Leave blank to keep the current one{% else %}At least 8 characters, hard to guess{% endif %}"><button type="button" class="tf-pw-btn" onclick="var i=this.previousElementSibling;i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide';">Show</button></span>
+            {% if errors.password %}<em class="tf-err">{{ errors.password }}</em>{% elif member %}<em class="tf-hint">Use this to reset a forgotten password. Tell them the new one in person.</em>{% endif %}</label>
+        </div>
+        <label class="tf-switch{% if errors.is_active %} has-err{% endif %}">
+          <input type="checkbox" name="is_active" {% if form %}{% if form.is_active %}checked{% endif %}{% elif not member or member.is_active %}checked{% endif %}>
+          <span class="tf-switch-ui" aria-hidden="true"></span>
+          <span class="tf-switch-t"><b>Account is on</b><span>Switch off to stop them signing in without deleting their history.</span></span>
+        </label>
+        {% if errors.is_active %}<em class="tf-err">{{ errors.is_active }}</em>{% endif %}
+      </section>
+
+      <section class="m-card tf-card" id="tfAccess">
+        <div class="tf-h-row">
+          <div>
+            <h2 class="tf-h">What they can open and change</h2>
+            <p class="tf-sub">Pick a level for each section. Sections set to <b>No access</b> are hidden, and opening their address is blocked and recorded in Security.</p>
+          </div>
+          <div class="tf-presets" id="tfPresets">
+            <span>Quick set:</span>
+            <button type="button" class="tf-chip" data-preset="manager">Manager</button>
+            <button type="button" class="tf-chip" data-preset="staff">Staff</button>
+            <button type="button" class="tf-chip" data-preset="view">View only</button>
+            <button type="button" class="tf-chip" data-preset="none">Clear</button>
+          </div>
+        </div>
+        <div class="tf-owner-note" id="tfOwnerNote" {% if role != 'owner' %}hidden{% endif %}>Owners can open and change everything, including Team. No section settings are needed.</div>
+        <div class="tf-matrix" id="tfMatrix" role="table" aria-label="Access per section">
+          <div class="tf-mx-head" role="row"><span role="columnheader">Section</span><span role="columnheader">No access</span>{% for l, label in levels %}<span role="columnheader">{{ label }}</span>{% endfor %}</div>
+          {% for row in matrix %}
+          <div class="tf-mx-row" role="row">
+            <div class="tf-mx-sec" role="cell" data-sec="{{ row.key }}" data-label="{{ row.label }}" data-pages="{{ row.pages|join:'|' }}"><svg width="18" height="18" aria-hidden="true"><use href="#mi-{{ row.icon }}"/></svg><div><b>{{ row.label }}</b><span>{{ row.desc }}</span></div></div>
+            <label class="tf-mx-cell" role="cell"><input type="radio" name="{{ row.key }}" value="" {% if not row.level %}checked{% endif %} aria-label="{{ row.label }}: No access"><i></i></label>
+            {% for l, label in levels %}
+            <label class="tf-mx-cell" role="cell"><input type="radio" name="{{ row.key }}" value="{{ l }}" {% if row.level == l %}checked{% endif %} aria-label="{{ row.label }}: {{ label }}"><i></i></label>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+        <ul class="tf-legend">
+          <li><span class="lvl-chip lvl-view">View</span> can open the pages but every save is blocked</li>
+          <li><span class="lvl-chip lvl-edit">Edit</span> can add and change things. Product and category changes, and anything they delete, wait for your approval</li>
+          <li><span class="lvl-chip lvl-full">Full</span> can also block customers</li>
+        </ul>
+      </section>
+    </div>
+
+    <aside class="tf-side">
+      <section class="m-card tf-card">
+        <h2 class="tf-h">Role</h2>
+        {% if errors.role %}<em class="tf-err">{{ errors.role }}</em>{% endif %}
+        <div class="tf-roles" role="radiogroup" aria-label="Role">
+          <label class="tf-role"><input type="radio" name="role" value="owner" {% if role == 'owner' %}checked{% endif %}><span><b>Owner</b><em>Everything, including Team, attendance and the activity log</em></span></label>
+          <label class="tf-role"><input type="radio" name="role" value="manager" {% if role == 'manager' %}checked{% endif %}><span><b>Manager</b><em>Day-to-day running with the sections you choose</em></span></label>
+          <label class="tf-role"><input type="radio" name="role" value="staff" {% if role == 'staff' %}checked{% endif %}><span><b>Staff</b><em>Only the sections you choose</em></span></label>
+        </div>
+        <p class="tf-hint">They sign in on the <b id="tfTab">{% if role == 'owner' %}Owner{% elif role == 'manager' %}Manager{% else %}Staff{% endif %}</b> tab of the sign-in page.</p>
+      </section>
+      <section class="m-card tf-card tf-menu" id="tfMenu" aria-live="polite">
+        <h2 class="tf-h">What they will see</h2>
+        <p class="tf-hint" id="tfMenuN"></p>
+        <ul id="tfMenuL"></ul>
+      </section>
+      {% if member %}
+      <section class="m-card tf-card tf-facts">
+        <h2 class="tf-h">Account</h2>
+        <dl>
+          <dt>Added</dt><dd>{{ member.created_at|date:"d M Y" }}{% if member.created_by %} by {{ member.created_by.display_name }}{% endif %}</dd>
+          <dt>Last sign-in</dt><dd>{{ member.last_login|date:"d M Y, g:i A"|default:"Never" }}</dd>
+          <dt>Sign-ins</dt><dd>{{ member.total_logins }}</dd>
+        </dl>
+        <div class="tf-facts-links">
+          <a href="{% url 'manage:team_attendance' %}?member={{ member.pk }}">Attendance</a>
+          <a href="{% url 'manage:team_activity' %}?member={{ member.pk }}">Activity</a>
+        </div>
+      </section>
+      {% endif %}
+      <div class="tf-save">
+        <button type="submit" class="m-btn m-btn-primary">{% if member %}Save changes{% else %}Add team member{% endif %}</button>
+        <a href="{% url 'manage:team' %}" class="m-btn m-btn-outline">Cancel</a>
+      </div>
+    </aside>
+  </div>
+</form>
+{{ presets|json_script:"tfPresetData" }}
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var presets = JSON.parse(document.getElementById('tfPresetData').textContent);
+  var matrix = document.getElementById('tfMatrix');
+  var names = Array.from(new Set(Array.from(matrix.querySelectorAll('input[type=radio]')).map(function (r) { return r.name; })));
+  function apply(map) {
+    names.forEach(function (n) {
+      var v = map[n] || '';
+      var r = matrix.querySelector('input[name="' + n + '"][value="' + v + '"]');
+      if (r) r.checked = true;
+    });
+  }
+  document.querySelectorAll('#tfPresets [data-preset]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var p = b.dataset.preset, map = {};
+      if (presets[p]) map = presets[p];
+      else if (p === 'view') names.forEach(function (n) { map[n] = 'view'; });
+      apply(map); menu();
+    });
+  });
+  var tabName = { owner: 'Owner', manager: 'Manager', staff: 'Staff' };
+  var LV = { view: 'View', edit: 'Edit', full: 'Full' };
+  function menu() {
+    var r = document.querySelector('input[name=role]:checked'), owner = r && r.value === 'owner', n = 0, ul = document.getElementById('tfMenuL');
+    ul.textContent = '';
+    matrix.querySelectorAll('[data-sec]').forEach(function (s) {
+      var c = matrix.querySelector('input[name="' + s.dataset.sec + '"]:checked'), v = owner ? 'full' : (c ? c.value : '');
+      s.parentNode.classList.toggle('is-off', !v);
+      if (!v) return;
+      n++;
+      var li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'), d = document.createElement('div');
+      b.textContent = s.dataset.label; d.appendChild(b);
+      var pages = s.dataset.pages.split('|');
+      if (pages.length > 1) { var sm = document.createElement('small'); sm.textContent = pages.join(', '); d.appendChild(sm); }
+      t.className = 'lvl-chip lvl-' + v; t.textContent = LV[v];
+      li.appendChild(d); li.appendChild(t); ul.appendChild(li);
+    });
+    document.getElementById('tfMenuN').textContent = owner ? 'Everything, including Team and Security.' : n ? n + ' of ' + names.length + ' sections, plus their own dashboard and requests.' : 'Only their dashboard. Give them at least one section.';
+  }
+  matrix.addEventListener('change', menu);
+  function syncRole() {
+    var r = document.querySelector('input[name=role]:checked');
+    var owner = r && r.value === 'owner';
+    document.getElementById('tfAccess').classList.toggle('is-owner', owner);
+    document.getElementById('tfOwnerNote').hidden = !owner;
+    matrix.querySelectorAll('input').forEach(function (i) { i.disabled = owner; });
+    if (r) document.getElementById('tfTab').textContent = tabName[r.value];
+    menu();
+  }
+  document.querySelectorAll('input[name=role]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      // Switching a new person to Manager/Staff fills a sensible starting point
+      if (!document.querySelector('#tfMatrix input:checked:not([value=""])') && presets[r.value]) apply(presets[r.value]);
+      syncRole();
+    });
+  });
+  syncRole();
+})();
+</script>
+{% endblock %}

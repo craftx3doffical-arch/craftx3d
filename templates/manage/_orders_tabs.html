@@ -1,0 +1,10 @@
+{# Order pipeline tabs: active stages on the Orders page, then Delivered and Cancelled pages #}
+<nav class="op-tabs" aria-label="Order stages">
+  <a href="{% url 'manage:orders' %}" class="op-tab{% if here == 'active' and not status_filter %} on{% endif %}"><span>All active</span><b data-op-count="active">{{ counts.active }}</b></a>
+  <a href="{% url 'manage:orders' %}?status=pending" class="op-tab{% if status_filter == 'pending' %} on{% endif %}"><span>New</span><b data-op-count="pending" class="{% if counts.pending %}op-hot{% endif %}">{{ counts.pending }}</b></a>
+  <a href="{% url 'manage:orders' %}?status=printing" class="op-tab{% if status_filter == 'printing' %} on{% endif %}"><span>Printing</span><b data-op-count="printing">{{ counts.printing }}</b></a>
+  <a href="{% url 'manage:orders' %}?status=shipped" class="op-tab{% if status_filter == 'shipped' %} on{% endif %}"><span>Shipped</span><b data-op-count="shipped">{{ counts.shipped }}</b></a>
+  <span class="op-tab-sep" aria-hidden="true"></span>
+  <a href="{% url 'manage:delivered_orders' %}" class="op-tab op-tab-done{% if here == 'delivered' %} on{% endif %}"><span>Delivered</span><b data-op-count="delivered">{{ counts.delivered }}</b></a>
+  <a href="{% url 'manage:cancelled_orders' %}" class="op-tab op-tab-cancel{% if here == 'cancelled' %} on{% endif %}"><span>Cancelled</span><b data-op-count="cancelled">{{ counts.cancelled }}</b></a>
+</nav>

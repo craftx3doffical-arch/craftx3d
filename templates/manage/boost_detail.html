@@ -1,0 +1,77 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Boost: {{ boost.product_name }} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Boost products{% endblock %}
+{% block breadcrumb_current %}{{ boost.product_name|truncatechars:30 }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ boost.product_name }}</h1>
+    <p class="page-sub">Started {{ boost.created_at|date:"j M Y, g:i A" }}{% if boost.created_by %} by {{ boost.created_by }}{% endif %}</p>
+  </div>
+  <a href="{% url 'manage:boosts' %}" class="m-btn m-btn-outline">All boosts</a>
+</div>
+{% include 'manage/_mail_off.html' %}
+
+{% if n.waiting and can.boost != 'view' %}
+<section class="m-card ml-send" id="mlSend" data-url="{% url 'manage:boost_send' boost.pk %}">
+  <div class="ml-send-t"><b id="mlTxt">{{ n.waiting }} email{{ n.waiting|pluralize }} ready to send</b><span id="mlSub">Check the customers and the email below, then send.</span></div>
+  <div class="ml-bar"><i id="mlBar" style="width:0"></i></div>
+  <button type="button" class="m-btn m-btn-primary" id="mlGo"{% if not mail_ready %} disabled{% endif %}>Send now</button>
+</section>
+{% endif %}
+{% if n.failed and can.boost != 'view' %}
+<form method="post" action="{% url 'manage:boost_retry' boost.pk %}" class="ml-off">{% csrf_token %}<svg width="20" height="20" aria-hidden="true"><use href="#mi-alert"/></svg><div><b>{{ n.failed }} email{{ n.failed|pluralize }} could not be sent.</b><span>The reason is in the table.</span></div><button type="submit" class="m-btn m-btn-outline">Try them again</button></form>
+{% endif %}
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Emails sent</span><b class="tm-kpi-v">{{ n.sent }}</b><span class="tm-kpi-s">of {{ n.total }} chosen</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Opened the link</span><b class="tm-kpi-v">{{ n.opened }}</b><span class="tm-kpi-s">of {{ n.sent }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Bought after the email</span><b class="tm-kpi-v">{{ n.n_bought }}</b><span class="tm-kpi-s">this product</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Not sent</span><b class="tm-kpi-v">{{ n.failed|add:n.skipped }}</b><span class="tm-kpi-s">failed or skipped</span></div>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">Customers</span><span class="tm-card-sub">{{ n.total }} chosen</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table it-table ml-table">
+      <thead><tr><th>Customer</th><th>Email</th><th>Sent</th><th>Opened link</th><th>Bought it</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td>{% if r.user_id and can.customers %}<a class="tm-link" href="{% url 'manage:customer_detail' r.user_id %}">{{ r.to_name|default:r.to_email }}</a>{% else %}<b>{{ r.to_name|default:r.to_email }}</b>{% endif %}<small>{{ r.to_email }}</small></td>
+          <td><span class="ml-pill {% if r.status == 'sent' %}is-ok{% elif r.status == 'failed' %}is-bad{% elif r.status != 'skipped' %}is-wait{% endif %}">{{ r.get_status_display }}</span>{% if r.error %}<small class="ml-err">{{ r.error|truncatechars:90 }}</small>{% endif %}</td>
+          <td>{% if r.sent_at %}{{ r.sent_at|date:"j M, g:i A" }}{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+          <td>{% if r.clicked_at %}{{ r.clicked_at|date:"j M, g:i A" }}{% elif r.sent_at %}Not yet{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+          <td>{% if r.bought %}<span class="ml-pill is-ok">Yes</span>{% elif r.sent_at %}Not yet{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="m-card ml-said"><span class="m-card-title">The email</span><p><b>{{ boost.subject }}</b></p><p>{{ boost.message|linebreaksbr }}</p></div>
+{% endblock %}
+{% block extra_js %}
+{% if n.waiting %}
+<script>
+(function () {
+  var box = document.getElementById('mlSend'); if (!box) return;
+  var go = document.getElementById('mlGo'), txt = document.getElementById('mlTxt'), sub = document.getElementById('mlSub'), bar = document.getElementById('mlBar'), busy = false;
+  function stop(msg) { busy = false; go.hidden = false; go.textContent = 'Continue'; sub.textContent = msg; }
+  function step() {
+    fetch(box.dataset.url, { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.success) return stop(d.error || d.message || 'Could not send. Please try again.');
+        bar.style.width = Math.round((d.total - d.waiting) * 100 / d.total) + '%'; txt.textContent = d.sent + ' of ' + d.total + ' sent';
+        if (!d.waiting || d.stopped) { busy = false; location.reload(); return; }
+        step();
+      }).catch(function () { stop('The connection was lost. Press Continue to send the rest.'); });
+  }
+  go.addEventListener('click', function () { if (busy) return; busy = true; go.hidden = true; sub.textContent = 'Sending. Keep this page open until it finishes.'; step(); });
+  window.addEventListener('beforeunload', function (e) { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>
+{% endif %}
+{% endblock %}

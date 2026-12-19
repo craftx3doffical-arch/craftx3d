@@ -1,0 +1,93 @@
+{# Shared by checkout and the address book. Values come in as v_*; `form` only exists at checkout. #}
+<div class="ck-sec">
+  <h3>Contact</h3>
+  <div class="ck-f">
+    <label for="full_name">Full name</label>
+    <input type="text" name="full_name" id="full_name" value="{{ v_name|default_if_none:'' }}" maxlength="200" autocomplete="name" required>
+    {% if form.errors.full_name %}<p class="ck-err">{{ form.errors.full_name.0 }}</p>{% endif %}
+  </div>
+  <div class="ck-2">
+    <div class="ck-f">
+      <label for="phone">Mobile number</label>
+      <div class="ck-tel"><span>+91</span><input type="tel" name="phone" id="phone" value="{{ v_phone|default_if_none:'' }}" maxlength="10" pattern="\d{10}" title="10-digit mobile number" inputmode="numeric" autocomplete="tel-national" required></div>
+      <small>The delivery person may call this number.</small>
+      {% if form.errors.phone %}<p class="ck-err">{{ form.errors.phone.0 }}</p>{% endif %}
+    </div>
+    {% if with_alt %}
+    <div class="ck-f">
+      <label for="alternate_phone">Other phone <em>optional</em></label>
+      <div class="ck-tel"><span>+91</span><input type="tel" name="alternate_phone" id="alternate_phone" value="{{ v_alt|default_if_none:'' }}" maxlength="10" inputmode="numeric"></div>
+    </div>
+    {% else %}
+    <div class="ck-f">
+      <label for="email">Email</label>
+      <input type="email" name="email" id="email" value="{{ v_email|default_if_none:'' }}" maxlength="254" autocomplete="email" required>
+      <small>We send your order updates and invoice here.</small>
+      {% if form.errors.email %}<p class="ck-err">{{ form.errors.email.0 }}</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="ck-sec">
+  <h3>Address</h3>
+  <div class="ck-3">
+    <div class="ck-f">
+      <label for="pincode">Pincode</label>
+      <input type="text" name="pincode" id="pincode" value="{{ v_pin|default_if_none:'' }}" maxlength="6" pattern="\d{6}" title="6-digit pincode" inputmode="numeric" autocomplete="postal-code" required>
+      <p id="pincodeStatus" class="ck-pin" role="status" hidden></p>
+      {% if form.errors.pincode %}<p class="ck-err">{{ form.errors.pincode.0 }}</p>{% endif %}
+    </div>
+    <div class="ck-f">
+      <label for="city">City or town</label>
+      <input type="text" name="city" id="city" value="{{ v_city|default_if_none:'' }}" maxlength="100" autocomplete="address-level2" required>
+      {% if form.errors.city %}<p class="ck-err">{{ form.errors.city.0 }}</p>{% endif %}
+    </div>
+    <div class="ck-f">
+      <label for="state">State</label>
+      <select name="state" id="state" autocomplete="address-level1" required>
+        <option value="">Select a state</option>
+        {% for s in indian_states %}<option value="{{ s }}"{% if v_state == s %} selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+      {% if form.errors.state %}<p class="ck-err">{{ form.errors.state.0 }}</p>{% endif %}
+    </div>
+  </div>
+  <div class="ck-f">
+    <label for="address_line1">House or flat number, building</label>
+    <input type="text" name="address_line1" id="address_line1" value="{{ v_line1|default_if_none:'' }}" maxlength="250" autocomplete="address-line1" required>
+    {% if form.errors.address_line1 %}<p class="ck-err">{{ form.errors.address_line1.0 }}</p>{% endif %}
+  </div>
+  <div class="ck-2">
+    <div class="ck-f">
+      <label for="address_line2">Street, area or village <em>optional</em></label>
+      <input type="text" name="address_line2" id="address_line2" value="{{ v_line2|default_if_none:'' }}" maxlength="250" autocomplete="address-line2">
+    </div>
+    <div class="ck-f">
+      <label for="landmark">Landmark <em>optional</em></label>
+      <input type="text" name="landmark" id="landmark" value="{{ v_land|default_if_none:'' }}" maxlength="200">
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var pin = document.getElementById('pincode'), st = document.getElementById('pincodeStatus'), timer;
+  function say(text, bad) { st.hidden = !text; st.textContent = text; st.classList.toggle('is-bad', !!bad); }
+  pin.addEventListener('input', function () {
+    clearTimeout(timer);
+    var v = pin.value;
+    if (!/^\d{6}$/.test(v)) { say(''); return; }
+    say('Looking up…');
+    timer = setTimeout(function () {
+      fetch('/api/pincode/' + v + '/').then(function (r) { return r.json(); }).then(function (d) {
+        if (pin.value !== v) return;
+        if (!d.success) { say('We could not find this pincode. Please check it.', true); return; }
+        var city = document.getElementById('city'), state = document.getElementById('state');
+        if (d.city && !city.value) city.value = d.city;
+        // The state always follows the pincode, so an old choice can't stay behind.
+        [].forEach.call(state.options, function (o) { if (d.state && o.value.toLowerCase() === d.state.toLowerCase()) state.value = o.value; });
+        say(d.city ? d.city + ', ' + d.state : 'Found');
+      }).catch(function () { say(''); });
+    }, 400);
+  });
+})();
+</script>

@@ -1,0 +1,7 @@
+<dl class="mo-sum">
+  <div><dt>Items</dt><dd>₹{{ order.subtotal|floatformat:"-2g" }}</dd></div>
+  {% if order.parcel_charge_total %}<div><dt>Parcel and packaging</dt><dd>₹{{ order.parcel_charge_total|floatformat:"-2g" }}</dd></div>{% endif %}
+  {% if order.gift_wrap %}<div><dt>Gift wrap</dt><dd>₹{{ order.gift_wrap_price|floatformat:"-2g" }}</dd></div>{% endif %}
+  {% if order.discount_amount %}<div class="is-save"><dt>Discount{% if order.coupon_code %} ({{ order.coupon_code }}){% endif %}</dt><dd>−₹{{ order.discount_amount|floatformat:"-2g" }}</dd></div>{% endif %}
+  <div class="is-total"><dt>Total paid</dt><dd>₹{{ order.total|floatformat:"-2g" }}</dd></div>
+</dl>

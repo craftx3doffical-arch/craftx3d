@@ -1,0 +1,46 @@
+{% load store_extras %}
+<article class="oc" data-oid="{{ o.order_id }}" data-status="{{ o.status }}">
+  <a class="oc-thumbs" href="{% url 'manage:order_detail' o.order_id %}" aria-hidden="true" tabindex="-1">
+    {% for it in o.thumbs %}{% with img=it.product.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}{% empty %}<span class="oc-noimg">{% icon "box" %}</span>{% endfor %}
+  </a>
+  <div class="oc-main">
+    <a class="oc-title" href="{% url 'manage:order_detail' o.order_id %}">{{ o.first_item.product_name|default:"Order" }}</a>
+    <div class="oc-sub">
+      {% if o.more_items %}<span>+{{ o.more_items }} more item{{ o.more_items|pluralize }}</span>{% endif %}
+      <span>{{ o.units }} unit{{ o.units|pluralize }}</span>
+      {% if o.has_custom %}<span class="oc-tag">Customised</span>{% endif %}
+      {% if o.gift_wrap %}<span class="oc-tag oc-tag-gift">Gift wrap</span>{% endif %}
+    </div>
+    <div class="oc-meta">
+      <a href="{% url 'manage:order_detail' o.order_id %}" class="oc-id">#{{ o.order_id }}</a>
+      <span title="{{ o.created_at|date:'d M Y, g:i A' }}">Placed {{ o.created_at|date:"d M, g:i A" }}</span>
+    </div>
+  </div>
+  <div class="oc-cust">
+    <b>{{ o.full_name }}</b>
+    <span>{{ o.city }}{% if o.state %}, {{ o.state }}{% endif %} {{ o.pincode }}</span>
+    <span>{{ o.phone }}</span>
+  </div>
+  <div class="oc-amt">
+    <b>₹{{ o.total|floatformat:"-2" }}</b>
+    <span class="oc-paid">{% icon "check-circle" %} Paid online</span>
+  </div>
+  <div class="oc-state">
+    <span class="oc-stage st-{{ o.status }}"><b>{{ o.stage_label }}</b><small title="{{ o.stage_since|date:'d M Y, g:i A' }}">{{ o.stage_ago }}</small></span>
+    {% if o.status == 'shipped' and o.tracking_number %}<span class="oc-track">{{ o.courier|default:"Tracking" }} · {{ o.tracking_number }}</span>{% endif %}
+  </div>
+  <div class="oc-acts">
+    {% if o.next_step %}{% if can.orders == 'edit' or can.orders == 'full' %}
+    <button type="button" class="m-btn m-btn-primary oc-next" data-op-move="{{ o.next_step.0 }}" data-oid="{{ o.order_id }}" data-courier="{{ o.courier }}" data-tracking="{{ o.tracking_number }}"{% if o.next_step.0 == 'delivered' %} data-confirm="Mark order #{{ o.order_id }} as delivered? It will move to the Delivered page."{% endif %}>{{ o.next_step.1 }}</button>
+    {% endif %}{% endif %}
+    <div class="oc-more">
+      <button type="button" class="m-btn-icon oc-more-btn" aria-haspopup="true" aria-expanded="false" aria-label="More actions for #{{ o.order_id }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+      <div class="oc-menu" role="menu">
+        <a href="{% url 'manage:order_detail' o.order_id %}" role="menuitem">View order</a>
+        <a href="{% url 'manage:order_invoice' o.order_id %}" target="_blank" role="menuitem">Invoice</a>
+        <a href="{% url 'manage:printing_invoice' o.order_id %}" target="_blank" role="menuitem">Shipping label</a>
+        {% if can.orders == 'edit' or can.orders == 'full' %}<button type="button" class="oc-menu-danger" data-op-move="cancelled" data-oid="{{ o.order_id }}" role="menuitem">Cancel order</button>{% endif %}
+      </div>
+    </div>
+  </div>
+</article>

@@ -1,0 +1,79 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Favourites & carts — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}Favourites &amp; carts{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Favourites &amp; carts</h1>
+    <p class="page-sub">The products shoppers saved or put in their cart. Open a product to see who.</p>
+  </div>
+  <nav class="in-periods" aria-label="Time range">
+    {% for key, label in periods %}<a href="?d={{ key }}{% if show %}&show={{ show }}{% endif %}&sort={{ sort }}{% if search %}&q={{ search|urlencode }}{% endif %}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+</div>
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Favourites</span><b class="tm-kpi-v">{{ kpi.favs }}</b><span class="tm-kpi-s">saved by {{ kpi.fav_people }} customer{{ kpi.fav_people|pluralize }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Items in carts now</span><b class="tm-kpi-v">{{ kpi.units }}</b><span class="tm-kpi-s">in {{ kpi.carts }} cart{{ kpi.carts|pluralize }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Value of those carts</span><b class="tm-kpi-v">₹{{ kpi.value|floatformat:"0g" }}</b><span class="tm-kpi-s">not ordered yet</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Times added to cart</span><b class="tm-kpi-v">{{ kpi.adds }}</b><span class="tm-kpi-s">{% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Wanted, out of stock</span><b class="tm-kpi-v">{{ kpi.nostock }}</b><span class="tm-kpi-s">{% if kpi.nostock %}<a href="?d={{ period }}&show=nostock">See which ›</a>{% else %}nothing to restock{% endif %}</span></div>
+</div>
+
+<nav class="op-tabs" aria-label="Product groups">
+  {% for key, label, n in shows %}<a href="?d={{ period }}{% if key %}&show={{ key }}{% endif %}{% if search %}&q={{ search|urlencode }}{% endif %}" class="op-tab{% if show == key %} on{% endif %}"><span>{{ label }}</span><b>{{ n }}</b></a>{% endfor %}
+</nav>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    <input type="hidden" name="d" value="{{ period }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}<input type="hidden" name="sort" value="{{ sort }}">
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search product or category…" aria-label="Search products">
+    {% if search %}<a href="?d={{ period }}{% if show %}&show={{ show }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort">
+    <input type="hidden" name="d" value="{{ period }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}{% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    <label><span>Sort</span><select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+      {% for key, label in sorts %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  </form>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} product{{ page.paginator.count|pluralize }}</span><span class="tm-card-sub hide-mobile">Added and bought: {% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table it-table">
+      <thead><tr><th>Product</th><th class="it-n">Favourites</th><th class="it-n">In carts now</th><th class="it-n hide-mobile">Cart value</th><th class="it-n hide-mobile">Added to cart</th><th class="it-n hide-mobile">Bought</th><th class="hide-mobile">Stock</th><th class="hide-mobile"></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td><a class="it-p" href="{% url 'manage:interest_item' r.p.pk %}?d={{ period }}">
+            {% with img=r.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+            <span><b>{{ r.p.name }}</b><small>₹{{ r.p.base_price|floatformat:"0g" }}{% if r.p.category %} · {{ r.p.category.name }}{% endif %}{% if not r.p.is_active %} · Hidden{% endif %}</small></span></a></td>
+          <td class="it-n"><b>{{ r.favs }}</b>{% if r.favs_new %}<small>+{{ r.favs_new }} new</small>{% endif %}</td>
+          <td class="it-n"><b>{{ r.carts }}</b>{% if r.units != r.carts %}<small>{{ r.units }} units</small>{% endif %}</td>
+          <td class="it-n hide-mobile">{% if r.value %}₹{{ r.value|floatformat:"0g" }}{% else %}<span class="tm-muted">—</span>{% endif %}</td>
+          <td class="it-n hide-mobile">{{ r.adds }}</td>
+          <td class="it-n hide-mobile">{{ r.bought }}</td>
+          <td class="hide-mobile">{% if r.out %}<span class="db-stock-n is-out">Out of stock</span>{% elif r.p.track_inventory %}{{ r.p.stock }}{% else %}<span class="tm-muted">Not counted</span>{% endif %}</td>
+          <td class="hide-mobile"><a class="tm-link" href="{% url 'manage:interest_item' r.p.pk %}?d={{ period }}" aria-label="See who wants {{ r.p.name }}">See who</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="tm-empty">{% if search or show %}No products match. <a class="tm-link" href="?d={{ period }}">Show all</a>{% else %}Nothing yet. A product shows here when a shopper taps its heart or adds it to the cart.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+<p class="in-since">Customers sign in before they save or add a product, so you can see who each one is. Admin accounts are left out, and Buy Now is not counted as a cart.</p>
+{% endblock %}

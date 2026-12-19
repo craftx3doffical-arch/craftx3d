@@ -1,0 +1,127 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{% if category.pk %}{{ category.name }}{% else %}Add category{% endif %} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Categories{% endblock %}
+{% block breadcrumb_current %}{% if category.pk %}Edit{% else %}Add{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <a href="{% url 'manage:categories' %}" class="od-back">‹ All categories</a>
+    <h1 class="page-title">{% if category.pk %}{{ category.name }}{% else %}Add category{% endif %}</h1>
+    {% if category.pk %}<p class="page-sub">Added {{ category.created_at|date:"d M Y" }} · {{ category.products.count }} product{{ category.products.count|pluralize }}</p>{% endif %}
+  </div>
+  {% if category.pk %}<div class="page-header-actions">
+    {% if can.products %}<a href="{% url 'manage:products' %}?category={{ category.pk }}" class="m-btn m-btn-outline">{% icon "box" %} See its products</a>{% endif %}
+  </div>{% endif %}
+</div>
+<form method="post" action="{% if category.pk %}{% url 'manage:category_edit' category.pk %}{% else %}{% url 'manage:category_add' %}{% endif %}" enctype="multipart/form-data">
+  {% csrf_token %}
+  <div class="category-form-grid ct-form">
+    <div>
+      <div class="form-section-card">
+        <div class="form-section-header">{% icon "file" %} Details</div>
+        <div class="form-section-body">
+          <div class="m-form-group-light"><label class="m-form-label-light" for="cfName">Name <span class="req">*</span></label><input type="text" name="name" id="cfName" class="m-field" value="{{ category.name|default:'' }}" required maxlength="100" aria-required="true" placeholder="e.g. Lamps, Wall Décor"></div>
+          <div class="m-form-group-light"><label class="m-form-label-light" for="cfDesc">Description</label><textarea name="description" id="cfDesc" class="m-field m-field-textarea" rows="3" placeholder="One or two lines about what's inside">{{ category.description|default:'' }}</textarea></div>
+          <div class="m-form-group-light"><label class="m-form-label-light" for="cfOrder">Position in the shop</label><input type="number" name="display_order" id="cfOrder" class="m-field" value="{{ category.display_order|default:0 }}" min="0" style="max-width:140px"><p class="m-form-hint">Lower numbers come first. You can also use the ▲ ▼ buttons on the Categories page.</p></div>
+        </div>
+      </div>
+      <div class="form-section-card">
+        <div class="form-section-header">{% icon "image" %} Images</div>
+        <div class="form-section-body">
+          {% with saved=category.images.all %}
+          {% if category.pk and saved %}
+          <p class="ct-sub">Saved images <small>{{ saved|length }} of {{ max_images|default:12 }}</small></p>
+          <ul class="ct-imgs-grid">
+            {% for img in saved %}
+            <li class="ct-img-slot{% if forloop.first %} is-cover{% endif %}">
+              <img src="{{ img.image.url }}" alt="Image {{ forloop.counter }}" loading="lazy">
+              <span class="ip-t-badge">{% if forloop.first %}Cover{% else %}{{ forloop.counter }}{% endif %}</span>
+              <button type="button" class="ct-img-x" data-img="{{ img.pk }}" title="Remove image" aria-label="Remove image {{ forloop.counter }}">✕</button>
+              {% if not forloop.first %}<button type="button" class="ct-img-cov" data-cover="{{ img.pk }}">Make cover</button>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          <p class="ct-sub">Add more</p>
+          {% endif %}
+          <div class="ip" data-imgpick data-max="{{ max_images|default:12 }}" data-start="{% if category.pk %}{{ saved|length }}{% else %}0{% endif %}" id="cfPick">
+            <input type="file" name="images" id="cfImgs" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif">
+          </div>
+          {% endwith %}
+          <p class="m-form-hint">Square photos (1:1, at least 800 × 800 px) look best. The first image is the cover customers see.</p>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="form-section-card">
+        <div class="form-section-header">{% icon "eye" %} In the store</div>
+        <div class="form-section-body">
+          <div class="ct-preview">
+            <div class="ct-preview-img">{% with cover=category.images.all.0 %}{% if cover %}<img src="{{ cover.image.url }}" alt="" id="cfPrevImg">{% else %}<span class="ct-noimg" id="cfPrevNo">{% icon "folder" %}</span><img alt="" id="cfPrevImg" hidden>{% endif %}{% endwith %}</div>
+            <b id="cfPrevName">{{ category.name|default:"Category name" }}</b>
+          </div>
+          <div class="toggle-switch" style="margin-top:14px">
+            <input type="checkbox" class="toggle-input" id="catActive" name="is_active" {% if not category.pk or category.is_active %}checked{% endif %}>
+            <label class="toggle-track" for="catActive"></label>
+            <span class="toggle-label">Show in the store</span>
+          </div>
+          <p class="m-form-hint">Hidden categories disappear from the shop menu, but their products stay on sale.</p>
+        </div>
+      </div>
+      {% if can.categories == 'edit' or can.categories == 'full' %}
+      <button type="submit" class="m-btn m-btn-primary ct-save">{% icon "save" %} {% if needs_ok %}Send for approval{% elif category.pk %}Save changes{% else %}Add category{% endif %}</button>
+      {% endif %}
+      {% if category.pk %}
+      <button type="button" class="ct-delete-link" id="cfDelete">{% icon "trash" %} Delete this category</button>
+      {% endif %}
+    </div>
+  </div>
+</form>
+
+{% if category.pk %}
+<div class="m-modal-overlay" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="dcTitle">
+  <div class="m-modal" style="max-width:420px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="dcTitle">Delete category?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p>Delete <strong>{{ category.name }}</strong>?</p><p class="pc-tip">{% with n=category.products.count %}{% if n %}Its {{ n }} product{{ n|pluralize }} will stay in your catalogue with no category.{% else %}It has no products.{% endif %}{% endwith %}</p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><form method="post" action="{% url 'manage:category_delete' category.pk %}">{% csrf_token %}<button type="submit" class="m-btn m-btn-danger">Delete</button></form></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script src="{% static_v 'js/m-imgpick.js' %}"></script>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var name = $('cfName'); name.addEventListener('input', function () { $('cfPrevName').textContent = name.value.trim() || 'Category name'; });
+  var pick = $('cfPick');
+  pick.addEventListener('ip:change', function (e) {
+    var img = $('cfPrevImg'), f = e.detail.files[0];
+    if (!img || !img.hidden && !img._mine) return;   // a saved cover already shows
+    if (img._u) URL.revokeObjectURL(img._u);
+    if (f) { img._u = URL.createObjectURL(f); img.src = img._u; img.hidden = false; img._mine = true; var no = $('cfPrevNo'); if (no) no.hidden = true; }
+    else { img.hidden = true; var no2 = $('cfPrevNo'); if (no2) no2.hidden = false; }
+  });
+  document.querySelectorAll('[data-cover]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      b.disabled = true; b.textContent = 'Saving…';
+      fetch('/manage/categories/image/' + b.dataset.cover + '/cover/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { if (!r.ok) throw r; location.reload(); })
+        .catch(function () { b.disabled = false; b.textContent = 'Make cover'; alert("Couldn't change the cover. Check your access and try again."); });
+    });
+  });
+  document.querySelectorAll('.ct-img-x').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!confirm('Remove this image?')) return;
+      fetch('/manage/categories/image/' + b.dataset.img + '/delete/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+        .then(function (r) { return r.json(); }).then(function (d) { if (d.success) location.reload(); });
+    });
+  });
+  var m = $('deleteModal');
+  if (m) {
+    $('cfDelete').addEventListener('click', function () { m.classList.add('show'); });
+    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-close]')) m.classList.remove('show'); });
+  }
+})();
+</script>
+{% endblock %}

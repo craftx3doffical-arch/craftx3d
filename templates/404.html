@@ -1,0 +1,19 @@
+{% extends 'store/base.html' %}
+{% block title %}Page not found | {{ store_settings.store_name|default:'CraftX3D' }}{% endblock %}
+{% block content %}
+<section class="err-page">
+  <p class="err-code">404</p>
+  <h1>We can't find that page</h1>
+  <p>The link may be old, or the product may no longer be sold. Try searching for it.</p>
+  <form action="{% url 'store:products' %}" method="get" role="search" class="err-search">
+    <input type="search" name="q" aria-label="Search products" placeholder="Search for products" maxlength="100">
+    <button type="submit">Search</button>
+  </form>
+  <nav class="err-links" aria-label="Other pages">
+    <a href="{% url 'store:products' %}">All products</a>
+    <a href="{% url 'store:categories' %}">Categories</a>
+    <a href="{% url 'store:my_orders' %}">My orders</a>
+    <a href="{% url 'store:help' %}">Help</a>
+  </nav>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends 'store/base.html' %}
+{% block title %}{% if action == 'edit' %}Edit address{% else %}Add a new address{% endif %} — CraftX3D{% endblock %}
+
+{% block content %}
+<div class="ck ck-narrow">
+  <form method="post" id="addrForm" class="ck-main">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if messages %}{% for m in messages %}{% if 'error' in m.tags %}<p class="ck-alert" role="alert">{{ m }}</p>{% endif %}{% endfor %}{% endif %}
+    <section class="ck-card">
+      <header><h1>{% if action == 'edit' %}Edit address{% else %}Add a new address{% endif %}</h1></header>
+      {% if address %}
+      {% include 'store/_address_fields.html' with with_alt=1 v_name=address.full_name v_phone=address.phone v_alt=address.alternate_phone v_pin=address.pincode v_city=address.city v_state=address.state v_line1=address.address_line1 v_line2=address.address_line2 v_land=address.landmark %}
+      {% else %}
+      {% include 'store/_address_fields.html' with with_alt=1 v_name=initial_name v_phone=initial_phone %}
+      {% endif %}
+      <label class="ck-save"><input type="checkbox" name="is_default" id="isDefault"{% if not address or address.is_default %} checked{% endif %}> Use this as my default address</label>
+      <div class="ck-acts">
+        <button type="submit" class="ck-pay">{% if action == 'edit' %}Save changes{% else %}Save address{% endif %}</button>
+        <a href="{% if next and next|slice:':1' == '/' %}{{ next }}{% else %}{% url 'store:manage_addresses' %}{% endif %}">Cancel</a>
+      </div>
+    </section>
+  </form>
+</div>
+{% endblock %}

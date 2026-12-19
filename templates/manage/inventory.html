@@ -1,0 +1,206 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Inventory — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Catalogue{% endblock %}
+{% block breadcrumb_current %}Inventory{% endblock %}
+{% block content %}
+{% with edit=can.inventory %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Inventory</h1>
+    <p class="page-sub">Stock for every product. Changes save as soon as you leave a box.</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{% url 'manage:export_inventory' %}" class="m-btn m-btn-outline">{% icon "download" %} Export CSV</a>
+  </div>
+</div>
+
+<div class="in-kpis iv-kpis">
+  <div class="in-kpi"><span>Units in stock</span><b>{{ kpi.units }}</b><small>across tracked products</small></div>
+  <div class="in-kpi"><span>Stock value</span><b>₹{{ kpi.value|floatformat:"0g" }}</b><small>at today's selling price</small></div>
+  <a class="in-kpi iv-kpi-link{% if kpi.out %} iv-kpi-bad{% endif %}" href="?tab=out"><span>Out of stock</span><b>{{ kpi.out }}</b><small>{% if kpi.out %}customers can't buy these ›{% else %}none{% endif %}</small></a>
+  <a class="in-kpi iv-kpi-link{% if kpi.low %} iv-kpi-warn{% endif %}" href="?tab=low"><span>Low stock</span><b>{{ kpi.low }}</b><small>at or below their alert level</small></a>
+  <a class="in-kpi iv-kpi-link" href="?tab=mto"><span>Made to order</span><b>{{ kpi.mto }}</b><small>no stock count, always available</small></a>
+</div>
+
+<nav class="op-tabs" aria-label="Stock status">
+  {% for key, label in tabs %}
+  <a href="?{{ qs_tabless }}{% if key %}{% if qs_tabless %}&{% endif %}tab={{ key }}{% endif %}" class="op-tab{% if tab == key %} on{% endif %}{% if key == 'out' %} op-tab-cancel{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>
+    <span>{{ label }}</span><b class="{% if key == 'attention' and counts.attention %}op-hot{% endif %}">{% if key == '' %}{{ counts.all }}{% elif key == 'attention' %}{{ counts.attention }}{% elif key == 'out' %}{{ counts.out }}{% elif key == 'low' %}{{ counts.low }}{% elif key == 'ok' %}{{ counts.ok }}{% else %}{{ counts.mto }}{% endif %}</b>
+  </a>
+  {% if key == 'attention' %}<span class="op-tab-sep" aria-hidden="true"></span>{% endif %}
+  {% endfor %}
+</nav>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+    {% if selected_cat %}<input type="hidden" name="category" value="{{ selected_cat }}">{% endif %}
+    {% if sort != 'stock' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Search products…" aria-label="Search products">
+    {% if search %}<a href="?{% if tab %}tab={{ tab }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort pc-filters">
+    {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+    {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+    <label><span>Category</span>
+      <select name="category" class="m-field m-field-select" onchange="this.form.submit()">
+        <option value="">All categories</option>
+        {% for c in categories %}<option value="{{ c.pk }}" {% if selected_cat == c.pk|stringformat:"d" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        {% if uncategorized %}<option value="none" {% if selected_cat == 'none' %}selected{% endif %}>No category</option>{% endif %}
+      </select></label>
+    <label><span>Sort</span>
+      <select name="sort" class="m-field m-field-select" onchange="this.form.submit()">
+        {% for key, label in sorts %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+  </form>
+</div>
+
+{% if products %}
+<div class="m-card pc-card">
+  <div class="m-table-wrap">
+    <table class="m-table pc-table iv-table">
+      <thead><tr>
+        <th>Product</th>
+        <th class="pc-num hide-mobile" title="Units sold in paid orders, last {{ days }} days">Sold <small>{{ days }}d</small></th>
+        <th class="hide-mobile" title="How long the stock lasts at the last {{ days }} days' sales rate">Lasts about</th>
+        <th>Track stock</th>
+        <th>In stock</th>
+        <th class="hide-mobile" title="Shown as Low stock at or below this number">Alert at</th>
+        <th class="hide-mobile">Price</th>
+        <th>Status</th>
+      </tr></thead>
+      <tbody>
+        {% for p in products %}
+        <tr id="row-{{ p.pk }}" data-row="{{ p.pk }}" class="iv-{{ p.state }}">
+          <td>
+            <a class="pc-prod" href="{% url 'manage:product_edit' p.pk %}">
+              {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+              <span class="pc-prod-t"><b>{{ p.name }}</b><small>{{ p.category.name|default:"No category" }}{% if not p.is_active %} · <span class="pc-tag pc-tag-off">Hidden</span>{% endif %}</small></span>
+            </a>
+          </td>
+          <td class="pc-num hide-mobile">{% if p.sold30 %}<b>{{ p.sold30 }}</b>{% else %}<span class="pc-zero">0</span>{% endif %}</td>
+          <td class="hide-mobile iv-cover" id="cover-{{ p.pk }}" data-per-day="{{ p.per_day|stringformat:'.6f' }}">
+            {% if not p.track_inventory %}<span class="pc-zero">—</span>
+            {% elif p.cover_days is None %}<span class="pc-zero" title="No sales in the last {{ days }} days">No recent sales</span>
+            {% elif p.cover_days < 7 %}<span class="iv-soon">{% if p.cover_days == 0 %}Sold out{% else %}{{ p.cover_days }} day{{ p.cover_days|pluralize }}{% endif %}</span>
+            {% else %}{{ p.cover_days }} days{% endif %}
+          </td>
+          <td class="iv-trackc">
+            <label class="pc-switch" title="Off for made-to-order items with no fixed stock">
+              <input type="checkbox" id="track-{{ p.pk }}" class="iv-track" data-pk="{{ p.pk }}" {% if p.track_inventory %}checked{% endif %} {% if edit != 'edit' and edit != 'full' %}disabled{% endif %} aria-label="Track stock for {{ p.name }}"><span></span>
+            </label>
+          </td>
+          <td class="iv-stepc">
+            <div class="iv-step{% if not p.track_inventory %} iv-dis{% endif %}">
+              <button type="button" data-step="-1" data-pk="{{ p.pk }}" aria-label="One less" {% if not p.track_inventory or edit != 'edit' and edit != 'full' %}disabled{% endif %}>−</button>
+              <input type="number" min="0" step="1" value="{{ p.stock }}" id="stock-{{ p.pk }}" data-pk="{{ p.pk }}" data-field="stock" data-was="{{ p.stock }}" class="iv-in" inputmode="numeric" aria-label="Stock for {{ p.name }}" {% if not p.track_inventory or edit != 'edit' and edit != 'full' %}readonly{% endif %}>
+              <button type="button" data-step="1" data-pk="{{ p.pk }}" aria-label="One more" {% if not p.track_inventory or edit != 'edit' and edit != 'full' %}disabled{% endif %}>+</button>
+            </div>
+          </td>
+          <td class="hide-mobile"><input type="number" min="0" step="1" value="{{ p.low_stock_threshold }}" id="alert-{{ p.pk }}" data-pk="{{ p.pk }}" data-field="low_stock_threshold" data-was="{{ p.low_stock_threshold }}" class="iv-in iv-small" inputmode="numeric" aria-label="Low-stock alert level for {{ p.name }}" {% if not p.track_inventory or edit != 'edit' and edit != 'full' %}readonly{% endif %}></td>
+          <td class="hide-mobile"><span class="iv-money">₹<input type="number" min="1" step="0.01" value="{{ p.base_price|floatformat:'-2' }}" id="price-{{ p.pk }}" data-pk="{{ p.pk }}" data-field="price" data-was="{{ p.base_price|floatformat:'-2' }}" class="iv-in iv-price" inputmode="decimal" aria-label="Price for {{ p.name }}" {% if edit != 'edit' and edit != 'full' %}readonly{% endif %}></span></td>
+          <td class="iv-statc"><span class="pc-stock is-{{ p.state }}" id="badge-{{ p.pk }}">{{ p.state_label }}</span><span class="iv-saved" id="save-{{ p.pk }}" hidden>✓ Saved</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="op-empty">
+  <div class="op-empty-ico">{% icon "layers" %}</div>
+  {% if search %}<b>No products match “{{ search }}”.</b><span>Try part of the name.</span>
+  {% elif tab == 'attention' or tab == 'out' or tab == 'low' %}<b>Nothing needs restocking.</b><span>Every tracked product is above its alert level.</span>
+  {% else %}<b>No products here.</b><span>Try another tab or category.</span>{% endif %}
+</div>
+{% endif %}
+
+{% if page.paginator.num_pages > 1 %}
+<nav class="al-pager op-pager" aria-label="Pages">
+  {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+</nav>
+{% endif %}
+<p class="db-note">“Lasts about” divides today's stock by the average daily units sold over the last {{ days }} days.</p>
+<div class="op-toasts" id="pcToasts" aria-live="polite"></div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var CSRF = '{{ csrf_token }}';
+  function $(id) { return document.getElementById(id); }
+  function toast(msg, bad) {
+    var t = document.createElement('div'); t.className = 'op-toast' + (bad ? ' op-toast-err' : '');
+    t.textContent = msg; $('pcToasts').appendChild(t);
+    setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, 3200);
+  }
+  function post(url, data) {
+    return fetch(url, { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data).toString() })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { d._bad = true; } return d; }, function () { return { _bad: true }; }); });
+  }
+  function setState(pk, state, label) {
+    var b = $('badge-' + pk); b.className = 'pc-stock is-' + state; b.textContent = label;
+    $('row-' + pk).className = 'iv-' + state;
+  }
+  function saved(pk) { var s = $('save-' + pk); s.hidden = false; clearTimeout(s._t); s._t = setTimeout(function () { s.hidden = true; }, 1800); }
+  function cover(pk) {
+    var c = $('cover-' + pk); if (!c) return;
+    var per = parseFloat(c.dataset.perDay), stock = parseInt($('stock-' + pk).value, 10) || 0;
+    if (!$('track-' + pk).checked) { c.innerHTML = '<span class="pc-zero">—</span>'; return; }
+    if (!per) { c.innerHTML = '<span class="pc-zero">No recent sales</span>'; return; }
+    var d = Math.floor(stock / per);
+    c.textContent = ''; var s = document.createElement('span');
+    if (d < 7) { s.className = 'iv-soon'; s.textContent = d === 0 ? 'Sold out' : d + ' day' + (d === 1 ? '' : 's'); } else { s.textContent = d + ' days'; }
+    c.appendChild(s);
+  }
+
+  function save(input) {
+    var pk = input.dataset.pk, field = input.dataset.field, v = input.value.trim();
+    if (v === input.dataset.was) return;
+    var data = {}; data[field] = v;
+    input.classList.add('iv-busy');
+    post('/manage/inventory/' + pk + '/update/', data).then(function (d) {
+      input.classList.remove('iv-busy');
+      if (d._bad || !d.success) {
+        input.value = input.dataset.was; input.classList.add('iv-err'); setTimeout(function () { input.classList.remove('iv-err'); }, 1500);
+        toast(d.error || "Couldn't save — check your access and try again.", true); return;
+      }
+      var back = field === 'price' ? d.price.replace(/\.00$/, '') : String(field === 'stock' ? d.stock : d.low_stock_threshold);
+      input.value = back; input.dataset.was = back;
+      setState(pk, d.state, d.label); cover(pk); saved(pk);
+    });
+  }
+  document.querySelectorAll('.iv-in').forEach(function (inp) {
+    inp.addEventListener('change', function () { save(inp); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); save(inp); } });
+  });
+  document.querySelectorAll('[data-step]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var inp = $('stock-' + b.dataset.pk); if (inp.readOnly) return;
+      inp.value = Math.max(0, (parseInt(inp.value, 10) || 0) + parseInt(b.dataset.step, 10));
+      clearTimeout(inp._t); inp._t = setTimeout(function () { save(inp); }, 500);   // wait for quick repeat clicks
+    });
+  });
+  document.querySelectorAll('.iv-track').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var pk = box.dataset.pk, on = box.checked;
+      post('/manage/inventory/' + pk + '/toggle-tracking/', { track_inventory: on }).then(function (d) {
+        if (d._bad || !d.success) { box.checked = !on; toast("Couldn't save — check your access and try again.", true); return; }
+        var row = $('row-' + pk);
+        row.querySelectorAll('.iv-step button').forEach(function (x) { x.disabled = !on; });
+        $('stock-' + pk).readOnly = !on; $('alert-' + pk).readOnly = !on;
+        row.querySelector('.iv-step').classList.toggle('iv-dis', !on);
+        setState(pk, d.state, d.label); cover(pk); saved(pk);
+        toast(on ? 'Stock is tracked again' : 'Now made to order — always shown as available');
+      });
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}Checkout — CraftX3D{% endblock %}
+
+{% block content %}
+<div class="ck">
+  <ol class="ck-steps" aria-label="Checkout steps">
+    <li class="is-done"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><a href="{% url 'store:cart' %}">Cart</a></li>
+    <li class="is-now" aria-current="step"><i>2</i>Address</li>
+    <li><i>3</i>Payment</li>
+    <li><i>4</i>Done</li>
+  </ol>
+
+  <div class="ck-cols">
+    <form method="post" action="{% url 'store:checkout' %}{% if buy_now_id %}?buy_now={{ buy_now_id }}{% endif %}" id="checkoutForm" class="ck-main">
+      {% csrf_token %}
+      {% if messages %}{% for m in messages %}{% if 'error' in m.tags %}<p class="ck-alert" role="alert">{{ m }}</p>{% endif %}{% endfor %}{% endif %}
+
+      {% if saved_addresses %}
+      <section class="ck-card">
+        <header><h1>Choose a delivery address</h1><a href="{% url 'store:manage_addresses' %}">Manage addresses</a></header>
+        {% for addr in saved_addresses %}
+        <label class="ck-addr">
+          <input type="radio" name="selected_address_id" value="{{ addr.id }}" required{% if picked %}{% if picked == addr.id|stringformat:"d" %} checked{% endif %}{% elif addr.is_default or forloop.first %} checked{% endif %}>
+          <span><b>{{ addr.full_name }}{% if addr.is_default %}<em>Default</em>{% endif %}</b>
+            {{ addr.address_line1 }}{% if addr.address_line2 %}, {{ addr.address_line2 }}{% endif %}{% if addr.landmark %}, near {{ addr.landmark }}{% endif %}<br>
+            {{ addr.city }}, {{ addr.state }} {{ addr.pincode }}<br>Phone: {{ addr.phone }}</span>
+          <a href="{% url 'store:edit_address' addr.id %}?next={{ checkout_next|urlencode:'' }}">Edit</a>
+        </label>
+        {% endfor %}
+        <a class="ck-new" href="{% url 'store:add_address' %}?next={{ checkout_next|urlencode:'' }}"><span aria-hidden="true">+</span> Add a new address</a>
+        <div class="ck-mail"><div class="ck-f">
+          <label for="email">Email for this order</label>
+          <input type="email" name="email" id="email" value="{{ order_email }}" maxlength="254" autocomplete="email" required>
+          <small>We send your order updates and invoice here.</small>
+          {% if email_error %}<p class="ck-err">{{ email_error }}</p>{% endif %}
+        </div></div>
+      </section>
+      {% else %}
+      <section class="ck-card">
+        <header><h1>Delivery address</h1><a href="{% url 'store:add_address' %}?next={{ checkout_next|urlencode:'' }}">Open in address book</a></header>
+        {% if form.errors %}<p class="ck-alert" role="alert">Please check the details marked in red.</p>{% endif %}
+        {% include 'store/_address_fields.html' with v_name=form.full_name.value v_phone=form.phone.value v_email=form.email.value v_pin=form.pincode.value v_city=form.city.value v_state=form.state.value v_line1=form.address_line1.value v_line2=form.address_line2.value v_land=form.landmark.value %}
+        <label class="ck-save"><input type="checkbox" name="save_address" checked> Save this address for my next order</label>
+      </section>
+      {% endif %}
+    </form>
+
+    <aside class="ck-side">
+      <section class="ck-card">
+        <header><h2>Your order</h2>{% if not buy_now_id %}<a href="{% url 'store:cart' %}">Edit cart</a>{% endif %}</header>
+        {% for item in cart.items.select_related %}
+        <div class="ck-item">
+          {% with img=item.product.main_image %}<span>{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}{% icon "box" %}{% endif %}</span>{% endwith %}
+          <div><b>{{ item.product.name }}</b><small>Quantity {{ item.quantity }}{% if item.deal_percent %} · Extra {{ item.deal_percent }}% off{% endif %}</small></div>
+          <strong>₹{{ item.total_price|floatformat:"-2g" }}</strong>
+        </div>
+        {% endfor %}
+        <dl>
+          <div><dt>Items</dt><dd>₹{{ cart.subtotal|floatformat:"-2g" }}</dd></div>
+          {% if cart.parcel_charge_total %}<div><dt>Parcel and packaging</dt><dd>₹{{ cart.parcel_charge_total|floatformat:"-2g" }}</dd></div>{% endif %}
+          {% if cart.gift_wrap %}<div><dt>Gift wrap</dt><dd>₹{{ cart.gift_wrap_price|floatformat:"-2g" }}</dd></div>{% endif %}
+          {% if cart.discount_amount %}<div class="is-save"><dt>Discount{% if cart.coupon %} ({{ cart.coupon.code }}){% endif %}</dt><dd>−₹{{ cart.discount_amount|floatformat:"-2g" }}</dd></div>{% endif %}
+          <div class="is-total"><dt>Total to pay</dt><dd>₹{{ cart.total|floatformat:"-2g" }}</dd></div>
+        </dl>
+        <button type="submit" form="checkoutForm" id="mainCheckoutBtn" class="ck-pay">Continue to payment</button>
+        <p class="ck-safe">{% icon "lock" %} Secure payment by Razorpay</p>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var b = document.getElementById('mainCheckoutBtn');
+  document.getElementById('checkoutForm').addEventListener('submit', function () { b.disabled = true; b.textContent = 'Please wait…'; });
+  window.addEventListener('pageshow', function () { b.disabled = false; b.textContent = 'Continue to payment'; });
+  var bad = document.querySelector('.ck-err'); if (bad) { var i = bad.parentNode.querySelector('input, select'); if (i) i.focus(); }
+})();
+</script>
+{% endblock %}

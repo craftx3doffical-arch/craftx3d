@@ -1,0 +1,476 @@
+{% load static %}{% load store_extras %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0">
+  <meta name="color-scheme" content="only light">
+  <meta name="theme-color" content="#ffffff">
+  <!-- Critical inline: blocks Android forced-dark-mode BEFORE external CSS loads -->
+  <style>
+    :root { color-scheme: only light; }
+    html, body {
+      background-color: #ffffff !important;
+      color-scheme: only light !important;
+    }
+    /* Ensure no element can be force-darkened */
+    * { color-scheme: inherit; }
+  </style>
+  <title>{% block title %}CraftX3D — Premium 3D Printed Products{% endblock %}</title>
+  <meta name="description" content="Unique, functional, and beautifully designed objects crafted with precision 3D printing technology by CraftX3D.">
+  <!-- Favicon / app icons -->
+  <link rel="icon" type="image/x-icon" href="{% static 'img/favicon.ico' %}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'img/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="48x48" href="{% static 'img/favicon-48.png' %}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{% static 'img/icon-192.png' %}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'img/favicon-16.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static_v 'css/store.css' %}">
+  <link rel="stylesheet" href="{% static_v 'css/theme-pro.css' %}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body data-page="{% block body_page %}{% endblock %}" class="{% if store_settings.show_bottom_nav %}has-bottom-nav{% endif %}">
+
+{% if store_settings.announcement_bar_enabled and store_settings.announcement_bar_text %}
+<div class="announcement-bar" role="region" aria-label="Announcement">
+  <div class="announcement-track">
+    {% for g in "12" %}<div class="announcement-group"{% if g == "2" %} aria-hidden="true"{% endif %}>{% for i in "12345678" %}<span class="announcement-item">{{ store_settings.announcement_bar_text|cut:'*' }}</span>{% endfor %}</div>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ═══ HEADER (marketplace style) ═══════════════════════════ -->
+<header class="site-header">
+<nav class="navbar" role="navigation" aria-label="Main navigation">
+  <div class="hdr-main">
+    <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-controls="mainNav">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+
+    <a href="{% url 'store:home' %}" class="navbar-brand" aria-label="{{ store_settings.store_name|default:'CraftX3D' }} home">
+      <img src="{% static 'img/logo-navbar.png' %}" alt="{{ store_settings.store_name|default:'CraftX3D' }}" class="navbar-brand-logo" width="174" height="45" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline';"><span class="navbar-brand-text" style="display:none;">Craft<span class="accent">X3D</span></span>
+    </a>
+
+    <form class="hdr-search" action="{% url 'store:products' %}" method="get" role="search">
+      <svg class="hdr-search-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search for lamps, planters, gifts and more" aria-label="Search products" autocomplete="off">
+      <button type="submit" class="hdr-search-btn" aria-label="Search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Search</span>
+      </button>
+    </form>
+
+    <div class="navbar-right">
+      {% if request.user.is_authenticated %}
+        <div class="profile-menu-wrap">
+          <button class="profile-trigger hdr-action" id="profileTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
+            <span class="profile-avatar">{{ request.user.first_name.0|default:request.user.username.0|upper }}</span>
+            <span class="hdr-action-text">
+              <small>Hello, {{ request.user.first_name|default:request.user.username|truncatechars:12 }}</small>
+              <span class="greeting-text">Account</span>
+            </span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="profile-chevron"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="profile-dropdown acct-menu" id="profileDropdown" role="menu" aria-label="Account menu">
+            <a href="{% url 'store:account' %}" class="acm-head" role="menuitem">
+              <span class="profile-avatar profile-avatar-lg">{{ request.user.first_name.0|default:request.user.username.0|upper }}</span>
+              <span class="acm-head-text">
+                <span class="acm-hello">Hello, {{ request.user.first_name|default:request.user.username }}</span>
+                <span class="acm-email">{{ request.user.email|default:"Your account" }}</span>
+              </span>
+              <span class="acm-head-cta">Your Account <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </a>
+            <div class="acm-group">
+            <a href="{% url 'store:my_orders' %}" class="acm-item" role="menuitem">
+              <span class="acm-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+              <span class="acm-text"><span class="acm-title">Your Orders</span><span class="acm-sub">Track orders &amp; get invoices</span></span>
+            </a>
+            <a href="{% url 'store:my_favorites' %}" class="acm-item" role="menuitem">
+              <span class="acm-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+              <span class="acm-text"><span class="acm-title">Wishlist{% if favorite_count %}<span class="pd-count">{{ favorite_count }}</span>{% endif %}</span><span class="acm-sub">Items you saved for later</span></span>
+            </a>
+            <a href="{% url 'store:manage_addresses' %}" class="acm-item" role="menuitem">
+              <span class="acm-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+              <span class="acm-text"><span class="acm-title">Saved Addresses</span><span class="acm-sub">{% if deliver_address %}{{ deliver_address.city }} {{ deliver_address.pincode }}{% else %}Add a delivery address{% endif %}</span></span>
+            </a>
+            <a href="{% url 'store:profile' %}" class="acm-item" role="menuitem">
+              <span class="acm-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+              <span class="acm-text"><span class="acm-title">Profile</span><span class="acm-sub">Name, phone and city</span></span>
+            </a>
+            </div>
+            <div class="acm-group acm-group-plain">
+            <a href="{% url 'store:custom_enquiry' %}" class="acm-link" role="menuitem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> Custom Orders</a>
+            <a href="{% url 'store:help' %}" class="acm-link" role="menuitem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Help Centre</a>
+            </div>
+            <a href="{% url 'store:logout' %}" class="acm-signout" role="menuitem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Sign out</a>
+          </div>
+        </div>
+        <a href="{% url 'store:my_favorites' %}" class="hdr-action hdr-wishlist" aria-label="Wishlist">
+          <span class="hdr-ico-wrap">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            {% if favorite_count %}<span class="hdr-count">{{ favorite_count }}</span>{% endif %}
+          </span>
+          <span class="hdr-action-label">Wishlist</span>
+        </a>
+      {% else %}
+        <a href="{% url 'store:login' %}" class="hdr-action hdr-login">
+          <span class="hdr-ico-wrap">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </span>
+          <span class="hdr-action-label">Login</span>
+        </a>
+      {% endif %}
+
+      <button class="btn-cart hdr-action" id="cartToggleBtn" aria-label="Cart ({{ cart_count }} items)" onclick="openCartDrawer()">
+        <span class="hdr-ico-wrap">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          {% if cart_count %}
+            <span class="cart-badge" id="cartBadgeNav" aria-live="polite">{{ cart_count }}</span>
+          {% else %}
+            <span class="cart-badge" id="cartBadgeNav" aria-live="polite" style="display:none;">0</span>
+          {% endif %}
+        </span>
+        <span class="cart-text hdr-action-label">Cart</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Category / page bar (desktop) — slide-in drawer (mobile) -->
+  <div class="hdr-nav">
+    <ul class="navbar-nav" id="mainNav">
+      <li class="drawer-head">
+        {% if request.user.is_authenticated %}
+          <span class="profile-avatar">{{ request.user.first_name.0|default:request.user.username.0|upper }}</span>
+          <span class="drawer-hello">Hello, {{ request.user.first_name|default:request.user.username }}</span>
+        {% else %}
+          <a href="{% url 'store:login' %}" class="drawer-login">Login &amp; Sign up</a>
+        {% endif %}
+        <button type="button" class="drawer-close" aria-label="Close menu" onclick="document.getElementById('mainNav').classList.remove('open')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </li>
+      <li class="nav-item-home"><a href="{% url 'store:home' %}" class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">Home</a></li>
+      <li class="nav-dropdown-item">
+        <a href="{% url 'store:products' %}" class="{% if 'product' in request.resolver_match.url_name %}active{% endif %}">
+          <svg class="nav-all-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          All Categories
+          {% if nav_categories %}<svg class="nav-dd-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>{% endif %}
+        </a>
+        {% if nav_categories %}
+        <div class="nav-dropdown-panel">
+          <a href="{% url 'store:products' %}" class="nav-dd-link">All Products</a>
+          {% for cat in nav_categories %}
+          <a href="{% url 'store:products' %}?category={{ cat.slug }}" class="nav-dd-link{% if request.GET.category == cat.slug or product.category.slug == cat.slug %} active{% endif %}">{{ cat.name }}</a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </li>
+      <li class="nav-item-best"><a href="{% url 'store:products' %}?bestseller=1" class="{% if request.GET.bestseller %}active{% endif %}">Bestsellers</a></li>
+      {% if nav_categories %}
+      {% for cat in nav_categories|slice:":5" %}
+      <li class="nav-item-cat"><a href="{% url 'store:products' %}?category={{ cat.slug }}" class="{% if request.GET.category == cat.slug %}active{% endif %}">{{ cat.name }}</a></li>
+      {% endfor %}
+      <li class="nav-category-mobile-only nav-cat-toggle-item">
+        <button type="button" class="nav-cat-toggle" onclick="this.closest('li').classList.toggle('open')" aria-expanded="false">
+          Shop by Category <svg class="nav-cat-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <ul class="nav-cat-submenu">
+          <li><a href="{% url 'store:products' %}">All Products</a></li>
+          {% for cat in nav_categories %}
+          <li><a href="{% url 'store:products' %}?category={{ cat.slug }}">{{ cat.name }}</a></li>
+          {% endfor %}
+        </ul>
+      </li>
+      {% endif %}
+      <li class="nav-item-custom"><a href="{% url 'store:custom_enquiry' %}" class="{% if request.resolver_match.url_name == 'custom_enquiry' %}active{% endif %}">Custom Orders</a></li>
+      <li class="nav-item-reviews"><a href="{% url 'store:reviews' %}" class="{% if 'review' in request.resolver_match.url_name %}active{% endif %}">
+        Reviews{% if review_count %}<span class="review-badge">{{ review_count }}</span>{% endif %}
+      </a></li>
+      {% if request.user.is_authenticated %}
+      <li class="nav-item-orders"><a href="{% url 'store:my_orders' %}" class="{% if 'order' in request.resolver_match.url_name %}active{% endif %}">My Orders</a></li>
+      <li class="nav-item-wish nav-drawer-only"><a href="{% url 'store:my_favorites' %}">Wishlist</a></li>
+      <li class="nav-item-profile nav-drawer-only"><a href="{% url 'store:profile' %}">My Profile</a></li>
+      {% endif %}
+      <li class="nav-item-about"><a href="{% url 'store:about' %}" class="{% if request.resolver_match.url_name == 'about' %}active{% endif %}">About Us</a></li>
+      <li class="nav-item-help"><a href="{% url 'store:help' %}" class="{% if request.resolver_match.url_name == 'help' %}active{% endif %}">Help Centre</a></li>
+      {% if request.user.is_authenticated %}
+      <li class="nav-item-logout nav-drawer-only"><a href="{% url 'store:logout' %}">Logout</a></li>
+      {% endif %}
+    </ul>
+  </div>
+</nav>
+{% if store_settings.show_deliver_to %}
+<div class="deliver-bar">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+  {% if deliver_address %}
+    <a href="{% url 'store:manage_addresses' %}">Deliver to <strong>{{ deliver_address.full_name|truncatechars:18 }}</strong> &ndash; {{ deliver_address.city }} {{ deliver_address.pincode }}</a>
+  {% elif request.user.is_authenticated %}
+    <a href="{% url 'store:add_address' %}">Add a delivery address</a>
+  {% else %}
+    <a href="{% url 'store:login' %}">Sign in to see your delivery address</a>
+  {% endif %}
+  <svg class="deliver-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+</div>
+{% endif %}
+</header>
+
+<!-- ═══ CART DRAWER ═══════════════════════════════════════ -->
+<div id="cartOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:999;" onclick="closeCartDrawer()"></div>
+<div id="cartDrawer" class="cart-drawer" aria-label="Shopping cart" role="dialog">
+  {% include 'store/_cart_drawer_content.html' %}
+</div>
+
+<!-- MESSAGES -->
+{% if messages %}
+<div class="flash-wrap">
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags }}" role="alert">
+    <span class="alert-ico" aria-hidden="true">{% if message.tags == 'success' %}✓{% elif message.tags == 'error' %}!{% else %}i{% endif %}</span>
+    <span>{{ message }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- MAIN CONTENT -->
+<main id="main-content">
+  {% block content %}{% endblock %}
+</main>
+
+
+<!-- ═══ SERVICE STRIP ═══════════════════════════════════════ -->
+<section class="svc-strip" aria-label="Why shop with us">
+  <div class="svc-strip-inner">
+    <div class="svc-item">
+      <span class="svc-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+      <div><b>Secure Payments</b><small>UPI, cards, net banking &amp; wallets</small></div>
+    </div>
+    <div class="svc-item">
+      <span class="svc-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span>
+      <div><b>Made to Order</b><small>Personalise your piece</small></div>
+    </div>
+    <div class="svc-item">
+      <span class="svc-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg></span>
+      <div><b>Made in India</b><small>Precision 3D printed</small></div>
+    </div>
+    <div class="svc-item">
+      <span class="svc-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+      <div><b>Customer Support</b><small>{{ site_contact.hours }}</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ FOOTER ══════════════════════════════════════════════ -->
+<footer class="footer" role="contentinfo">
+  <div class="footer-grid">
+    <div class="footer-brand-col">
+      <div class="footer-brand">
+        {% if store_settings.footer_logo %}
+          <img src="{{ store_settings.footer_logo.url }}" alt="{{ store_settings.store_name|default:'CraftX3D' }}" class="footer-logo" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline';">
+        {% else %}
+          <img src="{% static 'img/logo-light.png' %}" alt="{{ store_settings.store_name|default:'CraftX3D' }}" class="footer-logo" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline';">
+        {% endif %}
+        <span style="display:none;">{% if store_settings.store_name %}{{ store_settings.store_name }}{% else %}Craft<span class="accent">X3D</span>{% endif %}</span>
+      </div>
+      <p class="footer-desc">Premium 3D printed products crafted with precision. Every piece is unique, functional and designed by CraftX3D.</p>
+      {% if store_settings.instagram_url %}
+      <div class="footer-social">
+        <a href="{{ store_settings.instagram_url }}" target="_blank" rel="noopener" aria-label="Follow us on Instagram">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+        </a>
+        <a href="https://wa.me/{{ site_contact.whatsapp }}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.124.554 4.123 1.526 5.859L.057 23.928a.5.5 0 0 0 .614.614l6.083-1.471A11.942 11.942 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.907 0-3.697-.526-5.228-1.44l-.374-.218-3.876.938.952-3.816-.233-.382A9.939 9.939 0 0 1 2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/></svg>
+        </a>
+      </div>
+      {% endif %}
+    </div>
+    <div>
+      <div class="footer-heading">Shop</div>
+      <ul class="footer-links">
+        <li><a href="{% url 'store:products' %}">All Products</a></li>
+        <li><a href="{% url 'store:products' %}?bestseller=1">Bestsellers</a></li>
+        {% for cat in nav_categories|slice:":4" %}
+        <li><a href="{% url 'store:products' %}?category={{ cat.slug }}">{{ cat.name }}</a></li>
+        {% endfor %}
+        <li><a href="{% url 'store:custom_enquiry' %}">Custom Orders</a></li>
+      </ul>
+    </div>
+    <div>
+      <div class="footer-heading">Help</div>
+      <ul class="footer-links">
+        <li><a href="{% url 'store:help' %}">Help Centre &amp; FAQs</a></li>
+        <li><a href="{% url 'store:shipping' %}">Shipping Policy</a></li>
+        <li><a href="{% url 'store:refund' %}">Cancellation &amp; Refunds</a></li>
+        <li><a href="{% url 'store:custom_order_policy' %}">Custom Order Policy</a></li>
+        <li><a href="{% url 'store:reviews' %}">Customer Reviews</a></li>
+        <li><a href="{% url 'store:about' %}">About Us</a></li>
+      </ul>
+    </div>
+    <div>
+      <div class="footer-heading">Account &amp; Policy</div>
+      <ul class="footer-links">
+        {% if request.user.is_authenticated %}
+        <li><a href="{% url 'store:profile' %}">My Profile</a></li>
+        <li><a href="{% url 'store:my_orders' %}">My Orders</a></li>
+        <li><a href="{% url 'store:cart' %}">My Cart</a></li>
+        {% else %}
+        <li><a href="{% url 'store:login' %}">Login</a></li>
+        <li><a href="{% url 'store:register' %}">Create Account</a></li>
+        {% endif %}
+        <li><a href="{% url 'store:terms' %}">Terms of Use</a></li>
+        <li><a href="{% url 'store:privacy' %}">Privacy Policy</a></li>
+        <li><a href="{% url 'store:product_disclaimer' %}">Product Disclaimer</a></li>
+      </ul>
+    </div>
+    <div class="footer-contact-col">
+      <div class="footer-heading">Contact Us</div>
+      <a class="footer-contact-row" href="https://wa.me/{{ site_contact.whatsapp }}" target="_blank" rel="noopener">
+        <span class="footer-contact-icon fci-wa"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/></svg></span>
+        <span><small>WhatsApp</small>{{ site_contact.whatsapp_pretty }}</span>
+      </a>
+      <a class="footer-contact-row" href="mailto:{{ site_contact.email }}">
+        <span class="footer-contact-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span>
+        <span><small>Email</small><span class="fc-mail">{{ site_contact.email }}</span></span>
+      </a>
+      <div class="footer-contact-row">
+        <span class="footer-contact-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+        <span><small>Support hours</small>{{ site_contact.hours }}</span>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="footer-bottom-inner">
+      <span>&copy; {% now "Y" %} CraftX3D. All rights reserved.</span>
+      <span class="footer-pay">
+        <span class="footer-pay-label">Secure payments</span>
+        <span class="pay-chip">UPI</span><span class="pay-chip">Debit Card</span><span class="pay-chip">Credit Card</span><span class="pay-chip">Net Banking</span><span class="pay-chip">Wallets</span>
+      </span>
+    </div>
+  </div>
+</footer>
+
+{% if store_settings.show_bottom_nav %}
+<!-- ═══ PHONE BOTTOM NAV ══════════════════════════════════ -->
+{% with un=request.resolver_match.url_name %}
+<nav class="bottom-nav" aria-label="Quick navigation">
+  <a href="{% url 'store:home' %}" class="bn-item{% if un == 'home' %} active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+  <a href="{% url 'store:categories' %}" class="bn-item{% if un == 'categories' or un == 'products' %} active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Categories</span></a>
+  <a href="{% if request.user.is_authenticated %}{% url 'store:account' %}{% else %}{% url 'store:login' %}{% endif %}" class="bn-item{% if un == 'account' or un == 'profile' or un == 'my_orders' or un == 'my_favorites' %} active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span>You</span></a>
+  <a href="{% url 'store:cart' %}" class="bn-item{% if un == 'cart' %} active{% endif %}">
+    <span class="bn-ico-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span class="bn-count" id="bnCartCount"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></span><span>Cart</span></a>
+  <button type="button" class="bn-item" id="bnMenuBtn" aria-label="Open menu">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg><span>Menu</span></button>
+</nav>
+{% endwith %}
+<script>
+(function () {
+  var menu = document.getElementById('bnMenuBtn');
+  if (menu) menu.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var nav = document.getElementById('mainNav');
+    if (nav) nav.classList.add('open');
+  });
+  // Keep the bottom-bar cart count in step with the header badge (updated by AJAX add-to-cart)
+  var src = document.getElementById('cartBadgeNav'), dst = document.getElementById('bnCartCount');
+  if (src && dst && window.MutationObserver) {
+    var sync = function () {
+      var n = parseInt(src.textContent, 10) || 0;
+      dst.textContent = n; dst.hidden = n <= 0;
+    };
+    new MutationObserver(sync).observe(src, { childList: true, characterData: true, subtree: true, attributes: true });
+  }
+})();
+</script>
+{% endif %}
+
+<!-- TOAST CONTAINER -->
+<div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+{{ cart_lines|json_script:"cartLinesData" }}
+<script src="{% static_v 'js/store.js' %}"></script>
+
+<!-- Profile dropdown: inline CSS + JS, deliberately NOT in store.css/store.js.
+     This block is rendered fresh by Django on every page load, so it can
+     never go stale from browser/static-file caching the way the hashed
+     store.css / store.js bundle can. -->
+<style>
+  .profile-menu-wrap { position: relative; }
+  .profile-dropdown {
+    position: absolute; top: calc(100% + 10px); right: 0; width: 250px;
+    background: #fff; border-radius: 14px; border: 1px solid #eee;
+    box-shadow: 0 16px 44px rgba(0,0,0,0.16); padding: 8px;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translateY(-8px);
+    transition: opacity .18s ease, transform .18s ease, visibility .18s;
+    z-index: 500;
+  }
+  .profile-dropdown.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
+  .profile-trigger[aria-expanded="true"] .profile-chevron { transform: rotate(180deg); }
+</style>
+<script>
+(function () {
+  var trigger  = document.getElementById('profileTrigger');
+  var dropdown = document.getElementById('profileDropdown');
+  if (!trigger || !dropdown) return;
+
+  function close() {
+    dropdown.classList.remove('open');
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+  function toggle(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    var willOpen = !dropdown.classList.contains('open');
+    dropdown.classList.toggle('open', willOpen);
+    trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+
+  trigger.addEventListener('click', toggle);
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.profile-menu-wrap')) close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') close();
+  });
+})();
+</script>
+
+{% block extra_js %}{% endblock %}
+
+<script>
+// Auto-dismiss messages
+setTimeout(() => {
+  document.querySelectorAll('.alert').forEach(el => {
+    el.style.transition = 'opacity 0.5s';
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 500);
+  });
+}, 4000);
+
+// ── Home-link interception ────────────────────────────────────────────
+// Any link that points to the home page uses location.replace() instead
+// of a normal navigation push. This ensures the home page always sits at
+// the BOTTOM of the history stack — pressing back from home exits the site
+// rather than looping back to the previous page.
+(function () {
+  var HOME = '/';
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href]');
+    if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    var href = a.getAttribute('href');
+    // Match exact home URL or the full origin URL
+    if (href === HOME || href === window.location.origin + HOME || href === window.location.origin) {
+      e.preventDefault();
+      window.location.replace(HOME);
+    }
+  });
+})();
+</script>
+</body>
+</html>

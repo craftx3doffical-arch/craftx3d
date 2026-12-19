@@ -1,0 +1,31 @@
+  // shared by the About / Contact editors: counters + unsaved-changes guard
+  var fields = Array.prototype.slice.call(form.querySelectorAll('.m-field'));
+  var start = {}; fields.forEach(function (f) { start[f.name] = f.value; });
+  var dirty = {% if errors %}true{% else %}false{% endif %};
+  function count(f) {
+    var c = form.querySelector('[data-cnt="' + f.name + '"]'); if (!c) return;
+    var mx = +c.dataset.max, n = f.value.length;
+    if (c.dataset.words) { var w = f.value.trim() ? f.value.trim().split(/\s+/).length : 0; c.textContent = w + ' word' + (w === 1 ? '' : 's'); }
+    else c.textContent = n + '/' + mx;
+    c.classList.toggle('ac-cnt-near', n > mx * 0.9);
+  }
+  function mark() {
+    var changed = fields.some(function (f) { return f.value !== start[f.name]; }) || {% if errors %}true{% else %}false{% endif %};
+    dirty = changed;
+    var st = document.getElementById('pgState'), dis = document.getElementById('pgDiscard'), bar = document.getElementById('pgSave');
+    if (!st) return;
+    st.innerHTML = changed ? '<b>Unsaved changes</b>' : 'All changes saved';
+    dis.hidden = !changed; bar.classList.toggle('is-dirty', changed);
+  }
+  fields.forEach(function (f) {
+    count(f);
+    f.addEventListener('input', function () {
+      count(f); mark();
+      if (f.classList.contains('ac-bad')) { f.classList.remove('ac-bad'); var h = document.getElementById(f.id + '-h'); if (h) h.textContent = ''; }
+    });
+  });
+  mark();
+  var sending = false;
+  form.addEventListener('submit', function () { sending = true; var b = document.getElementById('pgSubmit'); if (b) { b.disabled = true; b.lastChild.textContent = ' Saving…'; } });
+  window.addEventListener('beforeunload', function (e) { if (dirty && !sending) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 's' && document.getElementById('pgSubmit')) { e.preventDefault(); if (form.reportValidity()) form.requestSubmit ? form.requestSubmit() : form.submit(); } });

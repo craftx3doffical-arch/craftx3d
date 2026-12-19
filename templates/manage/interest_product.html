@@ -1,0 +1,51 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Who wants {{ p.name }} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Favourites &amp; carts{% endblock %}
+{% block breadcrumb_current %}{{ p.name|truncatechars:30 }}{% endblock %}
+{% block content %}
+<a class="tm-link ap-back" href="{% url 'manage:interest' %}?d={{ period }}">‹ All products</a>
+<div class="m-card it-head">
+  {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+  <div>
+    <h1>{{ p.name }}</h1>
+    <p>₹{{ p.base_price|floatformat:"0g" }}{% if p.category %} · {{ p.category.name }}{% endif %} · {% if not p.track_inventory %}Stock not counted{% elif p.stock <= 0 %}<b class="it-out">Out of stock</b>{% else %}{{ p.stock }} in stock{% endif %}{% if not p.is_active %} · Hidden{% endif %}</p>
+  </div>
+  <nav class="in-periods" aria-label="Time range">{% for key, label in periods %}<a href="?d={{ key }}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+</div>
+
+<div class="tm-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Favourites</span><b class="tm-kpi-v">{{ d.favs }}</b><span class="tm-kpi-s">{{ d.favs_new }} new {% if period == '1' %}today{% else %}in {{ period }} days{% endif %}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">In carts now</span><b class="tm-kpi-v">{{ d.carts }}</b><span class="tm-kpi-s">{{ d.units }} unit{{ d.units|pluralize }} · ₹{{ d.value|floatformat:"0g" }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Times added to cart</span><b class="tm-kpi-v">{{ d.adds }}</b><span class="tm-kpi-s">{% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Units bought</span><b class="tm-kpi-v">{{ d.bought }}</b><span class="tm-kpi-s">{% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</span></div>
+</div>
+
+<div class="db-grid2 it-who">
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Saved as favourite</h2><p>Newest first</p></div></div>
+    <ul class="db-team">
+      {% for f in favs %}{% firstof f.user.get_full_name f.user.username as name %}
+      <li><span class="tm-av cu-av">{{ name|first|upper }}</span><span class="db-top-t"><a href="{% url 'manage:customer_detail' f.user_id %}">{{ name }}</a><small>{{ f.user.email }}</small></span><small class="it-when" title="{{ f.created_at|date:'d M Y, g:i A' }}">{{ f.created_at|ago }}</small></li>
+      {% empty %}<li class="tm-empty">Nobody has saved this yet.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>In carts now</h2><p>Added but not ordered yet</p></div></div>
+    <ul class="db-team">
+      {% for i in items %}{% with u=i.cart.user %}{% firstof u.get_full_name u.username "Guest" as name %}
+      <li><span class="tm-av {% if u %}cu-av{% else %}vi-guest{% endif %}">{% if u %}{{ name|first|upper }}{% else %}?{% endif %}</span><span class="db-top-t">{% if u %}<a href="{% url 'manage:customer_detail' u.pk %}">{{ name }}</a>{% else %}<b>Guest</b>{% endif %}<small>{% if u %}{{ u.email }}{% else %}Not signed in{% endif %}</small></span><span class="db-top-n"><b>₹{{ i.total_price|floatformat:"0g" }}</b><small>Qty {{ i.quantity }}</small></span></li>
+      {% endwith %}{% empty %}<li class="tm-empty">Not in any cart right now.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="m-card in-card">
+  <div class="in-card-h"><div><h2>Add-to-cart history</h2><p>{% if period == '1' %}Today{% else %}Last {{ period }} days{% endif %}, newest first. Includes items since removed or ordered.</p></div></div>
+  <ul class="db-team">
+    {% for a in adds %}
+    <li><span class="tm-av {% if a.who %}cu-av{% else %}vi-guest{% endif %}">{% if a.who %}{{ a.label|first|upper }}{% else %}?{% endif %}</span><span class="db-top-t"><a href="{% url 'manage:visitor_detail' a.visitor_id %}">{{ a.label }}</a><small>{% if a.who %}Customer{% else %}Guest{% endif %}</small></span><small class="it-when">{{ a.created_at|date:"j M, g:i A" }}</small></li>
+    {% empty %}<li class="tm-empty">No one added this in the period.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

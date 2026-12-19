@@ -1,0 +1,22 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}Offer emails — CraftX3D{% endblock %}
+{% block content %}
+<div class="mo mo-narrow">
+  <section class="mo-panel mo-res {% if stopped %}is-ok{% else %}is-wait{% endif %}">
+    <span class="mo-res-i">{% if stopped %}{% icon "check-circle" %}{% else %}{% icon "mail" %}{% endif %}</span>
+    {% if not known %}
+    <h1>This account no longer exists</h1>
+    <p>We will not send offer emails to {{ mail_to }}.</p>
+    {% elif stopped %}
+    <h1>Offer emails are stopped</h1>
+    <p>We will not send product offers to {{ mail_to }}. You will still get emails about your own orders.</p>
+    <form method="post" class="mo-res-b"><input type="hidden" name="do" value="start"><button type="submit" class="mo-btn">Start them again</button></form>
+    {% else %}
+    <h1>Stop offer emails?</h1>
+    <p>You will still get emails about your own orders at {{ mail_to }}.</p>
+    <form method="post" class="mo-res-b"><input type="hidden" name="do" value="stop"><button type="submit" class="mo-btn is-main">Stop offer emails</button><a href="{% url 'store:home' %}" class="mo-btn">Keep them</a></form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

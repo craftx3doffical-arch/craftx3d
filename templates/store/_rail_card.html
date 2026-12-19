@@ -1,0 +1,20 @@
+{# Compact card for horizontal rails: deals, buy again, recommendations. #}
+<div class="rail-card{% if not product.is_in_stock %} rail-card-oos{% endif %}">
+  <div class="qa-media">
+    <a href="{% url 'store:product_detail' product.slug %}" class="rail-img" aria-label="{{ product.name }}">
+      {% if product.main_image %}<img src="{{ product.main_image.image.url }}" alt="{{ product.name }}" loading="lazy">
+      {% else %}<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>{% endif %}
+    </a>
+    {% include 'store/_quick_add.html' %}
+  </div>
+  <a href="{% url 'store:product_detail' product.slug %}" class="rail-body">
+    {% if product.discount_percent %}
+    <span class="pc-deal"><span class="deal-badge">{{ product.discount_percent }}% off</span>{% if product.show_mega_deal and product.mega_deal_label %}<span class="deal-label">{{ product.mega_deal_label }}</span>{% endif %}</span>
+    {% endif %}
+    <span class="rail-name">{{ product.name }}</span>
+    {% if product.rating_count %}<span class="pc-rating"><span class="pc-rating-chip">{{ product.avg_rating|floatformat:1 }}<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg></span><span class="pc-rating-count">({{ product.rating_count }})</span></span>{% endif %}
+    <span class="rail-price">₹{{ product.base_price|floatformat:"-2" }}{% if product.discount_percent %} <span class="rail-mrp">M.R.P.: <s>₹{{ product.compare_price|floatformat:"-2" }}</s></span>{% endif %}</span>
+    {% with xo=product.extra_off %}{% if xo %}<span class="px-extra"><span class="px-extra-tag">Extra {{ xo.percent }}% off</span> <b>₹{{ product.deal_price|floatformat:"-2" }}</b></span>{% endif %}{% endwith %}
+    {% if not product.is_in_stock %}<span class="rail-oos">Currently unavailable</span>{% endif %}
+  </a>
+</div>

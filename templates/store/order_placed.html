@@ -1,0 +1,56 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}Order Placed — CraftX3D{% endblock %}
+{% block content %}
+{# Back / swipe-back from Order Placed → Home (skips payment page) #}
+<script>
+(function(){
+  history.replaceState({ orderPlaced: true }, '', window.location.href);
+  history.pushState({ orderGuard: 1 }, '', window.location.href);
+  history.pushState({ orderGuard: 2 }, '', window.location.href);
+  window.addEventListener('popstate', function() { window.location.replace('/'); });
+})();
+</script>
+<div class="mo mo-narrow">
+  <section class="mo-panel mo-res is-ok">
+    <span class="mo-res-i">{% icon "check-circle" %}</span>
+    <h1>Payment confirmed. Your order is placed.</h1>
+    <p>Thank you, {{ order.full_name.split|first }}. {% if order.email %}We will send updates to {{ order.email }}.{% else %}You can follow it in Your Orders.{% endif %}</p>
+    <div class="mo-res-b">
+      <a href="{% url 'store:my_orders' %}" class="mo-btn is-main" id="trackOrdersBtn" onclick="window.location.replace(this.href);return false;">Go to Your Orders</a>
+      <a href="{% url 'store:products' %}" class="mo-btn">Continue shopping</a>
+    </div>
+    <p class="mo-auto" id="redirectBar">Opening Your Orders in <b id="redirectCount">6</b> seconds. <button type="button" onclick="cancelRedirect()">Stay here</button></p>
+  </section>
+
+  <section class="mo-panel">
+    <div class="mo-panel-h"><h2>Order #{{ order.order_id }}</h2><span>{{ order.created_at|date:"j M Y, g:i A" }}</span></div>
+    {% for item in order.items.all %}
+    <div class="mo-item">
+      {% with img=item.product.main_image %}<span class="mo-img">{% if img %}<img src="{{ img.image.url }}" alt="">{% else %}{% icon "box" %}{% endif %}</span>{% endwith %}
+      <div class="mo-item-t"><span class="mo-name">{{ item.product_name }}</span><small>Quantity {{ item.quantity }} · ₹{{ item.total_price|floatformat:"-2g" }}</small></div>
+    </div>
+    {% endfor %}
+    {% include 'store/_order_money.html' %}
+  </section>
+
+  <section class="mo-panel mo-addr">
+    <h2>Delivering to</h2>
+    <p><b>{{ order.full_name }}</b><br>{{ order.address }}<br>{{ order.city }}, {{ order.state }} {{ order.pincode }}<br>Phone: {{ order.phone }}</p>
+    {% with d=order.items.first.product.standard_delivery_days %}{% if d %}<p class="mo-del">{% icon "truck" %} Standard delivery: {{ d }} business days after production.</p>{% endif %}{% endwith %}
+  </section>
+</div>
+
+<script>
+(function(){
+  var count = 6, el = document.getElementById('redirectCount'), bar = document.getElementById('redirectBar');
+  var timer = setInterval(function(){
+    count--;
+    if (el) el.textContent = count;
+    if (count <= 0) { clearInterval(timer); window.location.replace("{% url 'store:my_orders' %}"); }
+  }, 1000);
+  window.cancelRedirect = function() { clearInterval(timer); if (bar) bar.remove(); };
+  document.addEventListener('click', function(e){ if (e.target.closest('a')) clearInterval(timer); });
+})();
+</script>
+{% endblock %}

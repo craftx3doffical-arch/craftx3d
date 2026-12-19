@@ -1,0 +1,41 @@
+{% extends 'manage/base.html' %}
+{% block title %}Home Page Tiles — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Storefront{% endblock %}
+{% block breadcrumb_current %}Home Page Tiles{% endblock %}
+{% block content %}
+{% load store_extras %}
+<div class="sf-hero">
+  <div class="sf-hero-top">
+    <span class="sf-hero-ico">{% icon "store" %}</span>
+    <div class="sf-hero-text">
+      <span class="sf-eyebrow">Storefront <i>›</i> Home page <i>›</i> Tiles</span>
+      <h1 class="page-title">Home Page Tiles</h1>
+      <p class="page-sub">The "All under ₹…" price tiles on the store home page. Each tile opens products up to its price.</p>
+    </div>
+    <div class="sf-hero-actions"><a href="{% url 'manage:home_tile_add' %}?section=price" class="m-btn m-btn-primary">{% icon "rupee" %} Price Tile</a></div>
+  </div>
+  {% include 'manage/_sf_stats.html' %}
+  {% include 'manage/_storefront_tabs.html' with active='tiles' %}
+</div>
+
+{% include 'manage/_home_tiles_table.html' with tiles=price_tiles heading='Price tiles ("All under ₹…")' hint='Square sale tiles that draw "Under ₹499" from the max price (or show your own image) and open products at or below that price. Section title and arrow link: Store Settings → Home Page Sections.' section='price' %}
+{% endblock %}
+{% block extra_js %}
+<script>
+function toggleTile(pk, btn) {
+  fetch('/manage/home-tiles/' + pk + '/toggle/', {method:'POST', headers:{'X-CSRFToken':'{{ csrf_token }}'}})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var badge = document.getElementById('tileStatus' + pk);
+      if (badge) { badge.textContent = d.is_active ? 'Active' : 'Hidden'; badge.className = 'm-badge ' + (d.is_active ? 'badge-success' : 'badge-muted'); }
+      if (btn) btn.textContent = d.is_active ? 'Hide' : 'Show';
+    });
+}
+function deleteTile(pk, title) {
+  if (!confirm('Delete the tile "' + title + '"?')) return;
+  var f = document.createElement('form'); f.method = 'POST'; f.action = '/manage/home-tiles/' + pk + '/delete/';
+  f.innerHTML = '<input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">';
+  document.body.appendChild(f); f.submit();
+}
+</script>
+{% endblock %}

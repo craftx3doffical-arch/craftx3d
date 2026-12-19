@@ -1,0 +1,50 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Boost products — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Customers{% endblock %}
+{% block breadcrumb_current %}Boost products{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Boost products</h1>
+    <p class="page-sub">Email a product to the customers you choose.</p>
+  </div>
+  {% if can.boost != 'view' %}<a href="{% url 'manage:boost_new' %}" class="m-btn m-btn-primary">Boost a product</a>{% endif %}
+</div>
+{% include 'manage/_mail_off.html' %}
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Boosts</span><b class="tm-kpi-v">{{ kpi.boosts }}</b><span class="tm-kpi-s">so far</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Emails sent</span><b class="tm-kpi-v">{{ kpi.sent }}</b><span class="tm-kpi-s">to customers</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Opened the link</span><b class="tm-kpi-v">{{ kpi.opened }}</b><span class="tm-kpi-s">of {{ kpi.sent }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Bought after the email</span><b class="tm-kpi-v">{{ kpi.bought }}</b><span class="tm-kpi-s">the boosted product</span></div>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">Your boosts</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table it-table ml-table">
+      <thead><tr><th>Product</th><th class="it-n">Sent</th><th class="it-n">Opened link</th><th class="it-n">Bought</th><th>Status</th><th>Started</th><th></th></tr></thead>
+      <tbody>
+      {% for b in boosts %}
+        <tr>
+          <td><a class="it-p" href="{% url 'manage:boost_detail' b.pk %}">
+            {% with img=b.product.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+            <span><b>{{ b.product_name }}</b><small>{{ b.subject|truncatechars:60 }}</small></span></a></td>
+          <td class="it-n"><b>{{ b.n.sent }}</b><small>of {{ b.n.total }}</small></td>
+          <td class="it-n">{{ b.n.opened }}</td>
+          <td class="it-n">{{ b.n.n_bought }}</td>
+          <td>{% if b.n.waiting %}<span class="ml-pill is-wait">{{ b.n.waiting }} not sent yet</span>{% elif b.n.failed %}<span class="ml-pill is-bad">{{ b.n.failed }} failed</span>{% else %}<span class="ml-pill is-ok">Finished</span>{% endif %}</td>
+          <td>{{ b.created_at|date:"j M Y" }}<small>{% if b.created_by %}by {{ b.created_by }}{% endif %}</small></td>
+          <td class="tm-act-col"><a class="m-btn m-btn-outline m-btn-sm" href="{% url 'manage:boost_detail' b.pk %}">See customers</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="tm-empty">No boosts yet. Choose a product and the customers who should see it.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'manage/_mail_pager.html' %}
+</div>
+<p class="in-since">"Bought" counts customers who ordered that product after getting the email. They may have bought it anyway.</p>
+{% endblock %}

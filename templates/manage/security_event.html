@@ -1,0 +1,51 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Security record — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Security{% endblock %}
+{% block breadcrumb_current %}Record #{{ e.pk }}{% endblock %}
+{% block content %}
+<a class="tm-link ap-back" href="{% url 'manage:team_security' %}">‹ All attempts</a>
+<div class="ap-grid">
+  <div class="ap-col">
+    <section class="m-card ap-sec">
+      <div class="se-top"><h1>{{ e.get_kind_display }}</h1><span class="se-risk se-r{{ e.severity }}">{{ e.get_severity_display }} risk</span></div>
+      <p class="se-explain">{{ e.explain }}</p>
+      <dl class="se-dl">
+        <div><dt>Who</dt><dd>{% if e.by_staff %}{{ e.staff_name }} (team member){% else %}Unknown person{% endif %}</dd></div>
+        {% if e.staff_name and not e.by_staff %}<div><dt>Account they tried</dt><dd>{{ e.staff_name }}<small>Anyone can type a username, so this may not be {{ e.staff_name }}</small></dd></div>{% endif %}
+        {% if e.username %}<div><dt>Username typed</dt><dd>{{ e.username }}</dd></div>{% endif %}
+        <div><dt>IP address</dt><dd>{{ e.ip_address|default:"Unknown" }}{% if known %}<small>Also used by {{ known|join:", " }} to sign in</small>{% else %}<small>No team member has signed in from here</small>{% endif %}</dd></div>
+        <div><dt>Device</dt><dd>{{ e.device }}</dd></div>
+        <div><dt>Tried</dt><dd>{{ e.count }} time{{ e.count|pluralize }}</dd></div>
+        <div><dt>First tried</dt><dd>{{ e.first_at|date:"d M Y, g:i:s A" }}</dd></div>
+        <div><dt>Last tried</dt><dd>{{ e.last_at|date:"d M Y, g:i:s A" }}</dd></div>
+        <div><dt>Page</dt><dd class="se-code">{{ e.path }}</dd></div>
+        {% if section_label %}<div><dt>Section</dt><dd>{{ section_label }}</dd></div>{% endif %}
+        <div><dt>Action</dt><dd>{% if e.method == 'POST' %}Tried to send or save something{% else %}Tried to open the page{% endif %}</dd></div>
+        {% if e.detail %}<div><dt>Note</dt><dd>{{ e.detail }}</dd></div>{% endif %}
+        <div><dt>Browser details</dt><dd class="se-code">{{ e.user_agent|default:"None sent" }}</dd></div>
+      </dl>
+    </section>
+    <section class="m-card ap-sec">
+      <h2>Other attempts from this address</h2>
+      <ul class="se-list">
+        {% for o in others %}
+        <li><a href="{% url 'manage:security_event' o.pk %}"><span class="se-risk se-r{{ o.severity }}">{{ o.get_severity_display }}</span><span class="se-li"><b>{{ o.get_kind_display }}{% if o.username %}: “{{ o.username|truncatechars:30 }}”{% endif %}</b><small>{{ o.path|truncatechars:70 }}</small></span><span class="se-li-r">{{ o.last_at|date:"j M, g:i A" }}<small>{{ o.count }} time{{ o.count|pluralize }}</small></span></a></li>
+        {% empty %}<li class="tm-empty">Nothing else from this address.</li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+  <aside class="m-card ap-side">
+    <h2>This address in total</h2>
+    <dl class="se-dl se-dl-s">
+      <div><dt>Attempts</dt><dd>{{ totals.n }}</dd></div>
+      <div><dt>First seen</dt><dd>{{ totals.first|date:"d M Y, g:i A" }}</dd></div>
+      <div><dt>Last seen</dt><dd>{{ totals.last|date:"d M Y, g:i A" }}</dd></div>
+    </dl>
+    {% if names %}<h2>Usernames typed</h2><p class="se-names">{% for n in names %}<span>{{ n|truncatechars:30 }}</span>{% endfor %}</p>{% endif %}
+    <h2>What you can do</h2>
+    <p>{{ e.advice }}</p>
+    {% if e.staff %}<a class="m-btn m-btn-outline" href="{% url 'manage:team_member_edit' e.staff_id %}">Open {{ e.staff_name }}’s account</a>{% else %}<a class="m-btn m-btn-outline" href="{% url 'manage:team' %}">Check people &amp; access</a>{% endif %}
+  </aside>
+</div>
+{% endblock %}

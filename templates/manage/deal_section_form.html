@@ -1,0 +1,249 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{% if is_new %}Add{% else %}Edit{% endif %} Deal Section — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Deal Sections{% endblock %}
+{% block breadcrumb_current %}{% if is_new %}Add section{% else %}{{ sec.title }}{% endif %}{% endblock %}
+{% block content %}
+<div class="sf-hero">
+  <div class="sf-hero-top">
+    <span class="sf-hero-ico">{% icon "tag" %}</span>
+    <div class="sf-hero-text">
+      <span class="sf-eyebrow">Storefront <i>›</i> Deal Sections <i>›</i> {% if is_new %}New block{% else %}Edit block{% endif %}</span>
+      <h1 class="page-title">{% if is_new %}Add Deal Section{% else %}{{ sec.title }}{% endif %}</h1>
+      <p class="page-sub">A coloured block of product tiles on the home page. Set one extra offer for the whole block, or a different offer for each product.</p>
+    </div>
+    <div class="sf-hero-actions"><a href="{% url 'manage:deal_sections' %}" class="m-btn m-btn-outline">← All deal sections</a></div>
+  </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="dsForm">
+  {% csrf_token %}
+  <div class="dsf-grid">
+    <!-- ── Block details ── -->
+    <div class="form-section-card">
+      <div class="form-section-header">{% icon "pen" %} Block details</div>
+      <div class="form-section-body">
+        <div class="m-form-group-light"><label class="m-form-label-light">Title *</label>
+          <input type="text" name="title" class="m-field" maxlength="80" required value="{{ sec.title }}" placeholder="Top Deals of the sale" id="dsTitle"></div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Subtitle (optional)</label>
+          <input type="text" name="subtitle" class="m-field" maxlength="120" value="{{ sec.subtitle }}" placeholder="Handpicked offers on décor &amp; gifts"></div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Badge text</label>
+            <input type="text" name="badge_text" class="m-field" maxlength="30" value="{{ sec.badge_text }}" placeholder="Festive Deals"></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Badge / sale logo image</label>
+            {% if sec.badge_image %}<div class="dsf-badge-now"><img src="{{ sec.badge_image.url }}" alt=""><label><input type="checkbox" name="remove_badge_image" value="1"> Remove</label></div>{% endif %}
+            <input type="file" name="badge_image" class="m-field" accept="image/png,image/jpeg,image/webp"></div>
+        </div>
+        <div class="m-form-group-light"><label class="m-form-label-light">"View all" link (optional)</label>
+          <input type="text" name="see_all_link" class="m-field" maxlength="300" value="{{ sec.see_all_link }}" placeholder="/products/?deals=1"></div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Background colour</label>
+            <input type="color" name="bg_color" id="dsBg" class="m-field" value="{{ sec.bg_color|default:'#1A3FD6' }}" style="height:42px;padding:4px;"></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Label strip colour</label>
+            <input type="color" name="label_bg_color" id="dsLabel" class="m-field" value="{{ sec.label_bg_color|default:'#FFE11B' }}" style="height:42px;padding:4px;"></div>
+        </div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Quick colour themes</label>
+          <div class="hs-swatches">
+            <button type="button" data-bg="#1A3FD6" data-l="#FFE11B" style="--a:#1A3FD6;--b:#FFE11B" aria-label="Blue and yellow"></button>
+            <button type="button" data-bg="#C11B24" data-l="#FFE11B" style="--a:#C11B24;--b:#FFE11B" aria-label="Red and yellow"></button>
+            <button type="button" data-bg="#1C1C1E" data-l="#F26B0F" style="--a:#1C1C1E;--b:#F26B0F" aria-label="Charcoal and orange"></button>
+            <button type="button" data-bg="#5A1D5C" data-l="#F6E3BE" style="--a:#5A1D5C;--b:#F6E3BE" aria-label="Plum and cream"></button>
+            <button type="button" data-bg="#1F5F3F" data-l="#C8F169" style="--a:#1F5F3F;--b:#C8F169" aria-label="Green and lime"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Extra offer ── -->
+    <div class="dsf-side">
+      <div class="form-section-card dsf-offer">
+        <div class="form-section-header">{% icon "rupee" %} Extra offer</div>
+        <div class="form-section-body">
+          <label class="m-form-label-light" for="dsOff">Block offer — for every product without its own %</label>
+          <div class="dsf-off-input">
+            <span>Extra</span>
+            <input type="number" name="extra_off_percent" id="dsOff" min="0" max="90" step="1" value="{{ sec.extra_off_percent|default:0 }}" inputmode="numeric" aria-describedby="dsOffHelp">
+            <span>% off</span>
+          </div>
+          <div class="dsf-chips" role="group" aria-label="Quick values">
+            <button type="button" data-off="0">None</button><button type="button" data-off="5">5%</button><button type="button" data-off="10">10%</button><button type="button" data-off="15">15%</button><button type="button" data-off="20">20%</button><button type="button" data-off="25">25%</button>
+          </div>
+          <p class="m-form-hint" id="dsOffHelp">Taken off the selling price in the cart and at checkout while this block is live. To give one product a different offer, type its own % in the product list below. 0 = no block offer.</p>
+          <div class="dsf-off-state" id="dsOffState"></div>
+          <ul class="dsf-examples" id="dsExamples" aria-live="polite"></ul>
+        </div>
+      </div>
+
+      <div class="form-section-card">
+        <div class="form-section-header">{% icon "clock" %} Schedule &amp; visibility</div>
+        <div class="form-section-body">
+          <div class="m-form-group-light"><label class="m-form-label-light">Countdown ends at (optional)</label>
+            <input type="datetime-local" name="ends_at" class="m-field" value="{% if sec.ends_at %}{{ sec.ends_at|date:'Y-m-d\TH:i' }}{% endif %}">
+            <p class="m-form-hint">Shows a live "00d : 02h : 40m : 24s" timer. The block hides itself and the extra offer stops when time is up.</p></div>
+          <div class="toggle-switch"><input type="checkbox" class="toggle-input" id="dsActive" name="is_active" {% if sec.is_active %}checked{% endif %}><label class="toggle-track" for="dsActive"></label><span class="toggle-label">Live on the home page</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Product tiles ── -->
+  <div class="form-section-card dsf-tiles" style="margin-top:16px;">
+    <div class="form-section-header dsf-tiles-head">
+      <span>{% icon "box" %} Products &amp; offers <span class="sf-count" id="dsCount">{{ items|length }}</span></span>
+      <button type="button" class="m-btn m-btn-primary m-btn-sm" id="addRow">+ Add product</button>
+    </div>
+    <div class="dsf-overview" id="dsOverview" aria-live="polite">
+      <div><span>Products</span><b id="ovN">0</b></div>
+      <div><span>Extra offer</span><b id="ovRange">—</b></div>
+      <div><span>Own offer set</span><b id="ovOwn">0</b></div>
+      <div><span>Avg. customer saving</span><b id="ovSave">—</b></div>
+    </div>
+    <div class="dsf-bulk">
+      <span class="dsf-bulk-t">{% icon "zap" %} Set every product to</span>
+      <div class="dsr-off-in"><input type="number" id="dsBulk" class="m-field" min="0" max="90" step="1" inputmode="numeric" placeholder="e.g. 15" aria-label="Extra % off for every product"><span>%</span></div>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm" id="dsBulkGo">Apply to all</button>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm" id="dsBulkReset">Clear — use block % for all</button>
+    </div>
+    <div class="form-section-body">
+      <p class="m-form-hint" style="margin-top:0;">Tiles show on the home page in this order — use the arrows to move them. Leave <b>Extra off</b> empty to use the block offer, or type <b>0</b> for no extra discount on that product. An empty tile label shows the extra offer, else the real discount (“25% Off”) or the price.</p>
+      <div class="ds-rows" id="dsRows">
+        {% for it in items %}{% include "manage/_ds_row.html" with n=forloop.counter it=it %}{% endfor %}
+      </div>
+      <p class="m-form-hint dsf-empty" id="dsEmpty"{% if items %} hidden{% endif %}>No products yet — click “+ Add product”.</p>
+    </div>
+  </div>
+
+  <div class="dsf-savebar">
+    <span class="dsf-savebar-text" id="dsSummary"></span>
+    <a href="{% url 'manage:deal_sections' %}" class="m-btn m-btn-outline">Cancel</a>
+    <button type="submit" class="m-btn m-btn-primary">{% if is_new %}Create Deal Section{% else %}Save Changes{% endif %}</button>
+  </div>
+</form>
+
+<template id="rowTpl">{% include "manage/_ds_row.html" with n="__N__" it=None %}</template>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  var rows = document.getElementById('dsRows'), tpl = document.getElementById('rowTpl').innerHTML;
+  var off = document.getElementById('dsOff'), ex = document.getElementById('dsExamples'),
+      state = document.getElementById('dsOffState'), summary = document.getElementById('dsSummary'),
+      countEl = document.getElementById('dsCount'), empty = document.getElementById('dsEmpty');
+  var n = rows.children.length;
+  function $(id){ return document.getElementById(id); }
+  function clamp(v){ v = parseInt(v, 10); return isNaN(v) ? null : Math.max(0, Math.min(90, v)); }
+  function blockPct(){ return clamp(off.value) || 0; }
+  function after(price, p){ return Math.round(price * (100 - p) / 100); }
+  function rupee(v){ return '₹' + Number(v).toLocaleString('en-IN', {maximumFractionDigits: 2}); }
+  function removed(r){ var c = r.querySelector('.dsf-rm input'); return !!(c && c.checked); }
+  function allRows(){ return Array.prototype.slice.call(rows.querySelectorAll('.dsf-row')); }
+  function liveRows(){ return allRows().filter(function(r){ return !removed(r); }); }
+  function rowPct(r){ var own = clamp(r.querySelector('.dsr-off-f').value); return own === null ? blockPct() : own; }
+
+  function paintRow(r, i, list){
+    r.querySelector('.dsf-pos').textContent = i + 1;
+    r.querySelector('[data-dir="-1"]').disabled = i === 0;
+    r.querySelector('[data-dir="1"]').disabled = i === list.length - 1;
+    var f = r.querySelector('.dsr-off-f'), own = clamp(f.value), b = blockPct(), p = rowPct(r);
+    f.placeholder = b ? String(b) : '0';
+    var src = r.querySelector('.dsr-src'), reset = r.querySelector('.dsr-reset');
+    reset.hidden = own === null;
+    src.className = 'dsr-src' + (own === null ? '' : (own === 0 ? ' is-none' : ' is-own'));
+    src.textContent = own === null ? (b ? 'block offer' : 'no offer') : (own === 0 ? 'no extra off' : 'own offer');
+    var opt = r.querySelector('.dsf-product').selectedOptions[0];
+    var price = opt && opt.dataset.price ? parseFloat(opt.dataset.price) : null;
+    var mrp = opt && opt.dataset.mrp ? parseFloat(opt.dataset.mrp) : null;
+    var pr = r.querySelector('.dsr-prices'), fin = r.querySelector('.dsr-final'), sv = r.querySelector('.dsr-save');
+    if (price === null) { pr.textContent = ''; fin.textContent = '—'; sv.textContent = ''; return null; }
+    pr.innerHTML = '';
+    var add = function(tag, txt, cls){ var e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; pr.appendChild(e); };
+    if (mrp) add('s', 'M.R.P. ' + rupee(mrp));
+    add('span', 'Selling ' + rupee(price));
+    if (mrp) add('em', Math.round((mrp - price) / mrp * 100) + '% off M.R.P.');
+    var now = p ? after(price, p) : price;
+    fin.textContent = rupee(now);
+    fin.classList.toggle('is-deal', !!p);
+    if (p) {
+      var base = mrp || price, tot = Math.round((base - now) / base * 100);
+      sv.textContent = 'saves ' + rupee(price - now) + ' · ' + tot + '% off' + (mrp ? ' in all' : '');
+    } else sv.textContent = 'no extra discount';
+    var lab = r.querySelector('.dsr-label');
+    lab.placeholder = p ? 'Auto: Extra ' + p + '% Off' : (mrp ? 'Auto: ' + Math.round((mrp - price) / mrp * 100) + '% Off' : 'Auto: From ' + rupee(price));
+    return {price: price, now: now, p: p, own: own, name: opt.textContent};
+  }
+
+  function refresh(){
+    var b = blockPct(), list = allRows(), live = liveRows(), info = [];
+    document.querySelectorAll('.dsf-chips button').forEach(function(x){ x.classList.toggle('on', parseInt(x.dataset.off, 10) === b); });
+    list.forEach(function(r, i){ var d = paintRow(r, i, list); r.classList.toggle('is-removed', removed(r)); if (d && !removed(r)) info.push(d); });
+    // side card examples: products that follow the block offer
+    ex.innerHTML = '';
+    info.filter(function(d){ return d.own === null && d.p; }).slice(0, 3).forEach(function(d){
+      var li = document.createElement('li'); li.innerHTML = '<span></span><s></s><b></b>';
+      li.querySelector('span').textContent = d.name; li.querySelector('s').textContent = rupee(d.price); li.querySelector('b').textContent = rupee(d.now);
+      ex.appendChild(li);
+    });
+    var own = info.filter(function(d){ return d.own !== null; }).length, follow = info.length - own;
+    if (b) { state.className = 'dsf-off-state on'; state.textContent = follow ? follow + ' product' + (follow === 1 ? '' : 's') + ' get' + (follow === 1 ? 's' : '') + ' the block offer of ' + b + '% off.' + (own ? ' ' + own + ' use' + (own === 1 ? 's' : '') + ' its own %.' : '') : 'Every product has its own %, so the block offer is not used.'; }
+    else { state.className = 'dsf-off-state'; state.textContent = own ? 'No block offer. ' + own + ' product' + (own === 1 ? ' has' : 's have') + ' an own offer.' : 'No extra discount. Prices stay as they are.'; }
+    var pcts = info.map(function(d){ return d.p; }).filter(function(p){ return p > 0; });
+    var lo = pcts.length ? Math.min.apply(null, pcts) : 0, hi = pcts.length ? Math.max.apply(null, pcts) : 0;
+    var range = !pcts.length ? 'None' : (lo === hi ? lo + '%' : lo + '–' + hi + '%');
+    $('ovN').textContent = info.length; $('ovRange').textContent = range; $('ovOwn').textContent = own;
+    var saves = info.filter(function(d){ return d.p; }).map(function(d){ return d.price - d.now; });
+    $('ovSave').textContent = saves.length ? rupee(Math.round(saves.reduce(function(a, c){ return a + c; }, 0) / saves.length)) : '—';
+    summary.textContent = info.length + ' product' + (info.length === 1 ? '' : 's') + ' · ' + (pcts.length ? 'extra ' + range + ' off' : 'no extra discount');
+    countEl.textContent = live.length;
+    empty.hidden = rows.children.length > 0;
+  }
+
+  $('addRow').addEventListener('click', function(){
+    n += 1;
+    rows.insertAdjacentHTML('beforeend', tpl.replace(/__N__/g, 'n' + n));
+    refresh();
+    rows.lastElementChild.querySelector('select').focus();
+  });
+  rows.addEventListener('click', function(e){
+    var del = e.target.closest('.ds-row-del');
+    if (del) { del.closest('.ds-row').remove(); refresh(); return; }
+    var rs = e.target.closest('.dsr-reset');
+    if (rs) { var f = rs.closest('.dsf-row').querySelector('.dsr-off-f'); f.value = ''; refresh(); f.focus(); return; }
+    var mv = e.target.closest('[data-dir]');
+    if (mv) {
+      var r = mv.closest('.dsf-row'), d = parseInt(mv.dataset.dir, 10);
+      if (d < 0 && r.previousElementSibling) rows.insertBefore(r, r.previousElementSibling);
+      else if (d > 0 && r.nextElementSibling) rows.insertBefore(r.nextElementSibling, r);
+      r.classList.add('just-moved'); setTimeout(function(){ r.classList.remove('just-moved'); }, 500);
+      refresh();
+      var again = r.querySelector('[data-dir="' + d + '"]'); (again && !again.disabled ? again : mv).focus();
+    }
+  });
+  rows.addEventListener('input', function(e){ if (e.target.classList.contains('dsr-off-f')) { var v = clamp(e.target.value); if (v !== null && String(v) !== e.target.value) e.target.value = v; refresh(); } });
+  rows.addEventListener('change', function(e){
+    var r = e.target.closest('.dsf-row');
+    if (e.target.type === 'file' && e.target.files[0]) {
+      r.querySelector('.ds-row-thumb').innerHTML = '<img alt="" src="' + URL.createObjectURL(e.target.files[0]) + '">';
+      e.target.parentNode.classList.add('has-file'); e.target.parentNode.querySelector('span').textContent = e.target.files[0].name;
+    }
+    if (e.target.classList.contains('dsf-product')) {
+      var o = e.target.selectedOptions[0], th = r.querySelector('.ds-row-thumb');
+      if (o && o.dataset.img && !r.querySelector('input[type=file]').files.length) { th.innerHTML = ''; var im = document.createElement('img'); im.src = o.dataset.img; im.alt = ''; th.appendChild(im); }
+    }
+    refresh();
+  });
+  off.addEventListener('input', refresh);
+  document.querySelectorAll('.dsf-chips button').forEach(function(x){ x.addEventListener('click', function(){ off.value = x.dataset.off; refresh(); }); });
+  $('dsBulkGo').addEventListener('click', function(){
+    var v = clamp($('dsBulk').value); if (v === null) { $('dsBulk').focus(); return; }
+    $('dsBulk').value = v; liveRows().forEach(function(r){ r.querySelector('.dsr-off-f').value = v; }); refresh();
+  });
+  $('dsBulk').addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); $('dsBulkGo').click(); } });
+  $('dsBulkReset').addEventListener('click', function(){ allRows().forEach(function(r){ r.querySelector('.dsr-off-f').value = ''; }); refresh(); });
+  document.querySelectorAll('.hs-swatches button').forEach(function(x){
+    x.addEventListener('click', function(){ $('dsBg').value = x.dataset.bg; $('dsLabel').value = x.dataset.l; });
+  });
+  if (!n) $('addRow').click();
+  refresh();
+})();
+</script>
+{% endblock %}

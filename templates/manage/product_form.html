@@ -1,0 +1,734 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{% if product %}Edit{% else %}Add{% endif %} Product — CraftX3D Staff{% endblock %}
+{% block breadcrumb_parent %}Products{% endblock %}
+{% block breadcrumb_current %}{% if product %}Edit{% else %}Add{% endif %} Product{% endblock %}
+{% block content %}
+
+<form method="post" id="pfForm" action="{% if product %}{% url 'manage:product_edit' product.pk %}{% else %}{% url 'manage:product_add' %}{% endif %}" enctype="multipart/form-data" novalidate>
+{% csrf_token %}
+<input type="hidden" name="info_blocks" value="1">
+
+<!-- ── Header ───────────────────────────────────────────────────────── -->
+<div class="pf-top">
+  <a href="{% url 'manage:products' %}" class="pf-back" aria-label="Back to products">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+  </a>
+  <div class="pf-top-thumb">{% if product.main_image %}<img src="{{ product.main_image.image.url }}" alt="">{% else %}{% icon "box" %}{% endif %}</div>
+  <div class="pf-top-text">
+    <span class="sf-eyebrow">Catalogue <i>›</i> Products <i>›</i> {% if product %}Edit{% else %}New listing{% endif %}</span>
+    <h1 class="page-title">{% if product %}{{ product.name }}{% else %}Add a new product{% endif %}</h1>
+    <p class="page-sub">{% if product %}{% if needs_ok %}Your changes go to the owner. Once approved, click OK to make them live.{% else %}Changes go live on the store as soon as you save.{% endif %}{% else %}Fill in the steps on the left. Only the name and price are required — everything else can be added later.{% endif %}</p>
+  </div>
+  <div class="pf-top-actions">
+    {% if product %}<span class="pf-status {% if product.is_active %}on{% endif %}" id="pfStatus"><i></i>{{ product.is_active|yesno:"Live on store,Hidden from store" }}</span>
+    <a href="{% url 'store:product_detail' product.slug %}" target="_blank" rel="noopener" class="m-btn m-btn-outline">{% icon "eye" %} View on store</a>{% endif %}
+    <button type="submit" name="action" value="save" class="m-btn m-btn-primary">{% icon "save" %} {% if needs_ok %}Send for approval{% else %}Save product{% endif %}</button>
+  </div>
+</div>
+
+<div class="pf-layout">
+<!-- ── Step nav ─────────────────────────────────────────────────────── -->
+<nav class="pf-nav" aria-label="Product form sections">
+  <a href="#pf-basic" class="on"><span class="pf-n">1</span>Basic information</a>
+  <a href="#pf-photos"><span class="pf-n">2</span>Photos &amp; video</a>
+  <a href="#pf-price"><span class="pf-n">3</span>Price</a>
+  <a href="#pf-stock"><span class="pf-n">4</span>Stock &amp; limits</a>
+  <span class="pf-nav-h">Product page</span>
+  <a href="#pf-highlights"><span class="pf-n">5</span>Product highlights<em data-nav-live="show_highlights"></em></a>
+  <a href="#pf-details"><span class="pf-n">6</span>All details<em data-nav-live="details"></em></a>
+  <a href="#pf-know"><span class="pf-n">7</span>Know before you buy<em data-nav-live="show_know"></em></a>
+  <a href="#pf-extras"><span class="pf-n">8</span>Page extras</a>
+  <span class="pf-nav-h">Selling</span>
+  <a href="#pf-delivery"><span class="pf-n">9</span>Parcel fee</a>
+  <a href="#pf-deal"><span class="pf-n">10</span>Deal badge &amp; timer</a>
+  <a href="#pf-visibility"><span class="pf-n">11</span>Visibility</a>
+</nav>
+
+<div class="pf-main">
+
+<!-- 1 ─ Basic information -->
+<section class="pf-card" id="pf-basic">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "file" %}</span><div><h2>Basic information</h2><p>The name shoppers see and where the product is listed.</p></div></header>
+  <div class="pf-body">
+    <div class="m-form-group-light">
+      <label class="m-form-label-light" for="name">Product name <span class="req">*</span></label>
+      <input type="text" id="name" name="name" class="m-field" value="{{ product.name|default:'' }}" required maxlength="200" placeholder="e.g. Moon Lamp 3D Printed" aria-required="true">
+      <p class="m-form-hint"><span id="nameCount">{{ product.name|length }}</span>/200 · Keep it clear: what it is, then its key detail (size, colour, pack).</p>
+    </div>
+    <div class="m-form-row">
+      <div class="m-form-group-light">
+        <label class="m-form-label-light" for="pfCategory">Category</label>
+        <select name="category" id="pfCategory" class="m-field m-field-select">
+          <option value="">Uncategorized</option>
+          {% for cat in categories %}<option value="{{ cat.pk }}" {% if product.category_id == cat.pk %}selected{% endif %}>{{ cat.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="m-form-group-light">
+        <label class="m-form-label-light" for="customizationType">Customization type</label>
+        <select name="customization_type" id="customizationType" class="m-field m-field-select">
+          {% for val, label in customization_types %}<option value="{{ val }}" {% if product.customization_type == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="m-form-hint">"None" lets shoppers add it to the cart with one tap from the home page.</p>
+      </div>
+    </div>
+    <div id="customBuilderSection" style="display:none;">
+      <div class="pf-sub pf-sub-accent">
+        <div class="pf-sub-h"><b>{% icon "box" %} Field customization builder</b></div>
+        <div id="customBuilderMount"></div>
+        <input type="hidden" name="customization_data" id="id_customization_data" value="">
+        {% if product.customization_data %}{{ product.customization_data|json_script:"existingCustomizationJSON" }}{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 ─ Photos & video -->
+<section class="pf-card" id="pf-photos">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "image" %}</span><div><h2>Photos &amp; video</h2><p>Up to 10 photos. The first one is the main photo on cards and the product page.</p></div></header>
+  <div class="pf-body">
+    <div class="img-upload-grid" id="imgGrid">
+      {% if product %}{% for img in product.images.all %}
+      <div class="img-slot has-image" style="position:relative;" id="imgSlot{{ img.pk }}">
+        <span class="img-slot-label">{% if img.is_main %}Main{% else %}{{ forloop.counter }}{% endif %}</span>
+        <img src="{{ img.image.url }}" alt="" loading="lazy">
+        <button type="button" class="img-slot-remove" onclick="removeImage({{ img.pk }})" title="Remove">✕</button>
+      </div>
+      {% endfor %}{% endif %}
+      <label class="img-slot" for="newImages" title="Add images">
+        <input type="file" id="newImages" name="images" multiple accept="image/*" style="display:none;" onchange="previewNewImages(this)">
+        <span class="img-slot-icon">+</span><span class="img-slot-main">Add photos</span>
+      </label>
+    </div>
+    <p class="m-form-hint">Square photos look best (800×800px or larger). JPG, PNG or WebP. Use a plain, light background for the main photo.</p>
+    <div class="pf-sub">
+      <div class="pf-sub-h"><b>{% icon "video" %} Product video</b><span class="pf-opt">Optional</span></div>
+      <div class="pf-vid" id="pfVid" data-max="{{ video_max_mb|default:40 }}">
+        <video id="pfVidPlay" controls playsinline preload="metadata" class="pf-video"{% if product.video %} src="{{ product.video_src }}"{% else %} hidden{% endif %}></video>
+        <label class="pf-vid-drop" for="pfVidFile" id="pfVidDrop"{% if product.video %} hidden{% endif %}>{% icon "video" %}<b>Add a video</b><span>Choose a file or drop it here</span></label>
+        <input type="file" id="pfVidFile" name="video" accept=".mp4,.mov,.m4v,.webm,video/mp4,video/quicktime,video/webm" class="pf-vid-file">
+        <input type="hidden" name="remove_video" id="pfVidRm" value="">
+        <div class="pf-vid-bar" id="pfVidBar"{% if not product.video %} hidden{% endif %}><span id="pfVidName">{% if product.video %}Current video{% endif %}</span><label class="m-btn m-btn-outline m-btn-sm" for="pfVidFile">Replace</label><button type="button" class="m-btn m-btn-outline m-btn-sm" id="pfVidX">Remove</button></div>
+        <p class="pf-vid-err" id="pfVidErr" role="alert" hidden></p>
+      </div>
+      <p class="m-form-hint">Customers tap <b>Watch video</b> on the product page to play it. MP4, MOV or WebM, up to {{ video_max_mb|default:40 }} MB. 15 to 30 seconds works best.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 ─ Price -->
+<section class="pf-card" id="pf-price">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "rupee" %}</span><div><h2>Price</h2><p>Set an M.R.P. above the selling price to show a discount.</p></div></header>
+  <div class="pf-body">
+    <div class="m-form-row">
+      <div class="m-form-group-light">
+        <label class="m-form-label-light" for="pfPrice">Selling price (₹) <span class="req">*</span></label>
+        <input type="number" id="pfPrice" name="base_price" class="m-field" value="{{ product.base_price|default:'' }}" required step="0.01" min="0.01" placeholder="0.00" aria-required="true">
+      </div>
+      <div class="m-form-group-light">
+        <label class="m-form-label-light" for="pfMrp">M.R.P. (₹)</label>
+        <input type="number" id="pfMrp" name="compare_price" class="m-field" value="{{ product.compare_price|default:'' }}" step="0.01" min="0" placeholder="Leave empty for no discount">
+      </div>
+    </div>
+    <div class="pf-price-pv" id="pfPricePv" aria-live="polite">
+      <span class="pf-pv-label">Shoppers see</span>
+      <span class="pf-pv-off" id="pvOff"></span><s id="pvMrp"></s><b id="pvPrice">₹0</b>
+      <span class="pf-pv-warn" id="pvWarn" hidden>M.R.P. must be higher than the selling price to show a discount.</span>
+    </div>
+  </div>
+</section>
+
+<!-- 4 ─ Stock -->
+<section class="pf-card" id="pf-stock">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "clipboard" %}</span><div><h2>Stock &amp; limits</h2><p>How many you have, and the most one shopper can order.</p></div></header>
+  <div class="pf-body">
+    <div class="toggle-switch">
+      <input type="checkbox" class="toggle-input" id="trackInventory" name="track_inventory" {% if product.track_inventory|default:True %}checked{% endif %} onchange="toggleStockField(this.checked)">
+      <label class="toggle-track" for="trackInventory"></label><span class="toggle-label">Track stock</span>
+    </div>
+    <p class="m-form-hint">Turn off for made-to-order items — always shown as available.</p>
+    <div class="m-form-row" style="margin-top:12px;">
+      <div class="m-form-group-light" id="stockQtyGroup" style="{% if not product.track_inventory|default:True %}opacity:0.5;{% endif %}">
+        <label class="m-form-label-light" for="stockQtyInput">Stock quantity</label>
+        <input type="number" name="stock" id="stockQtyInput" class="m-field" value="{{ product.stock|default:0 }}" min="0" placeholder="0" {% if not product.track_inventory|default:True %}readonly{% endif %}>
+      </div>
+      <div class="m-form-group-light">
+        <label class="m-form-label-light" for="pfMaxQty">Max quantity per order</label>
+        <input type="number" name="max_order_quantity" id="pfMaxQty" class="m-field" value="{% if product.pk %}{{ product.max_order_quantity }}{% else %}10{% endif %}" min="0" placeholder="10">
+        <p class="m-form-hint">0 = no limit.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 ─ Product highlights -->
+<section class="pf-card" id="pf-highlights">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "star" %}</span><div><h2>Product highlights</h2><p>Short key facts with an icon, shown near the top of the product details.</p></div>
+    <label class="sc-switch pf-live"><input type="checkbox" name="show_highlights" data-live {% if product.show_highlights %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_highlights|yesno:"Live,Hidden" }}</span></label>
+  </header>
+  <div class="pf-body">
+    <div class="m-form-row">
+      <div class="m-form-group-light"><label class="m-form-label-light">Section title</label><input type="text" name="highlights_title" class="m-field" maxlength="100" value="{{ product.highlights_title|default:'Product highlights' }}"></div>
+      <div class="m-form-group-light"><label class="m-form-label-light">Line under the title</label><input type="text" name="highlights_subtitle" class="m-field" maxlength="150" value="{% if product %}{{ product.highlights_subtitle }}{% else %}Key product attributes and feature details{% endif %}" placeholder="Optional"></div>
+    </div>
+    <ol class="pf-rows" id="hlRows" data-rows>
+      {% for h in product.highlights %}
+      <li class="pf-row pf-row-hl">
+        <span class="pf-hl-pv" data-icon-pv></span>
+        <select name="hl_icon[]" class="m-field m-field-select pf-hl-icon" data-icon-sel aria-label="Icon">{% for k, lbl in highlight_icons %}<option value="{{ k }}"{% if h.icon == k %} selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+        <input type="text" name="hl_text[]" class="m-field" maxlength="160" value="{{ h.text }}" placeholder="e.g. 3D printed in plant-based PLA" aria-label="Highlight text">
+        {% include 'manage/_pf_row_tools.html' %}
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="pf-empty" data-empty>No highlights yet.</p>
+    <button type="button" class="m-btn m-btn-outline m-btn-sm pf-add" data-add="tplHl" data-to="hlRows">+ Add highlight</button>
+  </div>
+</section>
+
+<!-- 6 ─ All details -->
+<section class="pf-card" id="pf-details">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "layers" %}</span><div><h2>All details</h2><p>A tabbed block: Showcase photos, Specifications and Manufacturer info. Each tab has its own Live switch.</p></div></header>
+  <div class="pf-body">
+    <div class="m-form-group-light" style="max-width:360px;"><label class="m-form-label-light">Block title</label><input type="text" name="all_details_title" class="m-field" maxlength="100" value="{{ product.all_details_title|default:'All details' }}"></div>
+
+    <!-- Showcase -->
+    <div class="pf-sub" id="pf-showcase">
+      <div class="pf-sub-h">
+        <b>{% icon "image" %} Showcase</b>
+        <input type="text" name="showcase_title" class="m-field pf-tabname" maxlength="60" value="{{ product.showcase_title|default:'Showcase' }}" aria-label="Showcase tab name" title="Tab name">
+        <label class="sc-switch pf-live"><input type="checkbox" name="show_showcase" data-live data-detail {% if product.show_showcase %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_showcase|yesno:"Live,Hidden" }}</span></label>
+      </div>
+      <p class="m-form-hint">Big feature photos with a heading — e.g. "Glows warm at night". Wide photos work best. The first one shows, the rest open with "Show More".</p>
+      <ol class="pf-show-grid" id="scRows" data-rows>
+        {% for s in product.showcase.all %}
+        <li class="pf-show">
+          <input type="hidden" name="sc_key[]" value="e{{ s.pk }}">
+          <label class="pf-show-img"><img src="{{ s.image.url }}" alt="" data-sc-pv><input type="file" name="sc_img_e{{ s.pk }}" accept="image/*" data-sc-file><span>Replace photo</span></label>
+          <input type="text" name="sc_title_e{{ s.pk }}" class="m-field" maxlength="120" value="{{ s.title }}" placeholder="Heading" aria-label="Heading">
+          <input type="text" name="sc_sub_e{{ s.pk }}" class="m-field" maxlength="200" value="{{ s.subtitle }}" placeholder="Line under the heading (optional)" aria-label="Line under the heading">
+          {% include 'manage/_pf_row_tools.html' %}
+        </li>
+        {% endfor %}
+      </ol>
+      <p class="pf-empty" data-empty>No showcase photos yet.</p>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm pf-add" data-add="tplSc" data-to="scRows">+ Add showcase photo</button>
+    </div>
+
+    <!-- Specifications -->
+    <div class="pf-sub" id="pf-specs">
+      <div class="pf-sub-h">
+        <b>{% icon "clipboard" %} Specifications</b>
+        <input type="text" name="specs_title" class="m-field pf-tabname" maxlength="60" value="{{ product.specs_title|default:'Specifications' }}" aria-label="Specifications tab name" title="Tab name">
+        <label class="sc-switch pf-live"><input type="checkbox" name="show_specs" data-live data-detail {% if product.show_specs %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_specs|yesno:"Live,Hidden" }}</span></label>
+      </div>
+      <p class="m-form-hint">Groups with a title (General, Dimensions, In the Box…) and label → value rows. Rows without a value are skipped when you save.</p>
+      <div class="pf-groups" id="specGroups" data-rows>
+        {% for g in product.spec_groups %}
+        <div class="pf-group" data-group>
+          <input type="hidden" name="spec_group[]" value="g{{ forloop.counter }}">
+          <div class="pf-group-h">
+            <input type="text" name="spec_gtitle_g{{ forloop.counter }}" class="m-field pf-gtitle" maxlength="80" value="{{ g.title }}" placeholder="Group title, e.g. General" aria-label="Group title">
+            {% include 'manage/_pf_row_tools.html' %}
+          </div>
+          <ol class="pf-rows" data-rows data-spec-rows>
+            {% with gk=forloop.counter %}{% for r in g.rows %}
+            <li class="pf-row pf-row-kv"><input type="text" name="spec_label_g{{ gk }}[]" class="m-field" maxlength="80" value="{{ r.label }}" placeholder="Label" aria-label="Label"><input type="text" name="spec_value_g{{ gk }}[]" class="m-field" maxlength="300" value="{{ r.value }}" placeholder="Value" aria-label="Value"><button type="button" class="pf-x" data-del title="Remove row" aria-label="Remove row">{% icon "trash" %}</button></li>
+            {% endfor %}{% endwith %}
+          </ol>
+          <button type="button" class="pf-link" data-add-spec>+ Add row</button>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="pf-quick"><span>Add a group:</span>
+        <button type="button" class="pf-chip" data-group-preset="General">General</button>
+        <button type="button" class="pf-chip" data-group-preset="Dimensions">Dimensions</button>
+        <button type="button" class="pf-chip" data-group-preset="In the Box">In the Box</button>
+        <button type="button" class="pf-chip" data-group-preset="Product Details">Product Details</button>
+        <button type="button" class="pf-chip" data-group-preset="Other Details">Other Details</button>
+        <button type="button" class="pf-chip pf-chip-blank" data-group-preset="">+ Blank group</button>
+      </div>
+    </div>
+
+    <!-- Manufacturer info -->
+    <div class="pf-sub" id="pf-maker">
+      <div class="pf-sub-h">
+        <b>{% icon "store" %} Manufacturer info</b>
+        <input type="text" name="manufacturer_title" class="m-field pf-tabname" maxlength="60" value="{{ product.manufacturer_title|default:'Manufacturer info' }}" aria-label="Manufacturer tab name" title="Tab name">
+        <label class="sc-switch pf-live"><input type="checkbox" name="show_manufacturer" data-live data-detail {% if product.show_manufacturer %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_manufacturer|yesno:"Live,Hidden" }}</span></label>
+      </div>
+      <p class="m-form-hint">Who makes and packs it, and the country of origin. Rows without a value are skipped.</p>
+      <ol class="pf-rows" id="mfRows" data-rows>
+        {% for r in product.manufacturer_rows %}
+        <li class="pf-row pf-row-kv"><input type="text" name="mf_label[]" class="m-field" maxlength="100" value="{{ r.label }}" placeholder="Label" aria-label="Label"><textarea name="mf_value[]" class="m-field" rows="1" maxlength="400" placeholder="Value" aria-label="Value">{{ r.value }}</textarea>{% include 'manage/_pf_row_tools.html' %}</li>
+        {% endfor %}
+      </ol>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm pf-add" data-add="tplMf" data-to="mfRows">+ Add row</button>
+    </div>
+  </div>
+</section>
+
+<!-- 7 ─ Know before you buy -->
+<section class="pf-card" id="pf-know">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "sparkle" %}</span><div><h2>Know before you buy</h2><p>A few honest points that help shoppers decide — fit, care, what to expect.</p></div>
+    <label class="sc-switch pf-live"><input type="checkbox" name="show_know" data-live {% if product.show_know %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_know|yesno:"Live,Hidden" }}</span></label>
+  </header>
+  <div class="pf-body">
+    <div class="m-form-row">
+      <div class="m-form-group-light"><label class="m-form-label-light">Section title</label><input type="text" name="know_title" class="m-field" maxlength="100" value="{{ product.know_title|default:'Know before you buy' }}"></div>
+      <div class="m-form-group-light"><label class="m-form-label-light">Small note under the points</label><input type="text" name="know_note" class="m-field" maxlength="150" value="{{ product.know_note }}" placeholder="Optional, e.g. Based on product details"></div>
+    </div>
+    <ol class="pf-rows" id="kbRows" data-rows>
+      {% for k in product.know_points %}
+      <li class="pf-row pf-row-kv"><input type="text" name="kb_title[]" class="m-field" maxlength="80" value="{{ k.title }}" placeholder="Bold start, e.g. Size" aria-label="Point title"><input type="text" name="kb_text[]" class="m-field" maxlength="300" value="{{ k.text }}" placeholder="e.g. About the size of a coffee mug" aria-label="Point text">{% include 'manage/_pf_row_tools.html' %}</li>
+      {% endfor %}
+    </ol>
+    <p class="pf-empty" data-empty>No points yet.</p>
+    <button type="button" class="m-btn m-btn-outline m-btn-sm pf-add" data-add="tplKb" data-to="kbRows">+ Add point</button>
+  </div>
+</section>
+
+<!-- 8 ─ Page extras -->
+<section class="pf-card" id="pf-extras">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "palette" %}</span><div><h2>Page extras</h2><p>A short intro next to the price, and sections that open and close.</p></div></header>
+  <div class="pf-body">
+    <div class="pf-sub">
+      <div class="pf-sub-h"><b>{% icon "file" %} Short intro paragraph</b>
+        <label class="sc-switch pf-live"><input type="checkbox" id="showShortDesc" name="show_short_description" data-live {% if product.show_short_description %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_short_description|yesno:"Live,Hidden" }}</span></label></div>
+      <textarea name="short_description" class="m-field m-field-textarea" rows="3" placeholder="e.g. Moonlight, brought closer. A softly glowing lamp that turns any corner into a calmer space...">{{ product.short_description|default:'' }}</textarea>
+    </div>
+
+    <div class="pf-sub">
+      <div class="pf-sub-h"><b>{% icon "book" %} Fold-out info sections</b><span class="pf-opt" id="foldCount">Up to 5</span></div>
+      <p class="m-form-hint">Shown on the product page as sections that open and close, like "Care instructions" or "Size guide". A section shows only when it has a title and details.</p>
+      <div class="pf-folds">
+      {% for i in "12345" %}
+      {% with t="extra_title_"|add:i c="extra_content_"|add:i m="extra_image_"|add:i %}
+      <details class="pf-fold" data-fold{% if forloop.first %} open{% endif %}>
+        <summary>
+          <span class="pf-fold-n">{{ i }}</span>
+          <span class="pf-fold-head"><b data-fold-name>Section {{ i }}</b><small data-fold-peek></small></span>
+          <span class="pf-fold-state" data-fold-state></span>
+          <span class="pf-fold-chev" aria-hidden="true">{% icon "chev-down" %}</span>
+        </summary>
+        <div class="pf-fold-body">
+          <label class="pf-fold-lbl" for="fold_t{{ i }}">Title</label>
+          <input type="text" id="fold_t{{ i }}" name="{{ t }}" class="m-field" maxlength="100" data-fold-title value="{% if i == '1' %}{{ product.extra_title_1|default:'' }}{% elif i == '2' %}{{ product.extra_title_2|default:'' }}{% elif i == '3' %}{{ product.extra_title_3|default:'' }}{% elif i == '4' %}{{ product.extra_title_4|default:'' }}{% else %}{{ product.extra_title_5|default:'' }}{% endif %}" placeholder="e.g. Care instructions">
+          <label class="pf-fold-lbl" for="fold_c{{ i }}">Details</label>
+          <textarea id="fold_c{{ i }}" name="{{ c }}" class="m-field m-field-textarea" rows="4" data-fold-body placeholder="e.g. Wipe with a dry, soft cloth. Keep away from direct sunlight and heat.">{% if i == '1' %}{{ product.extra_content_1|default:'' }}{% elif i == '2' %}{{ product.extra_content_2|default:'' }}{% elif i == '3' %}{{ product.extra_content_3|default:'' }}{% elif i == '4' %}{{ product.extra_content_4|default:'' }}{% else %}{{ product.extra_content_5|default:'' }}{% endif %}</textarea>
+          <span class="pf-fold-tip">Press Enter for a new line. Each line shows as its own line on the page.</span>
+          <label class="pf-fold-lbl">Image <span class="pf-opt">optional</span></label>
+          <div class="pf-fold-img">
+            <span class="pf-fold-thumb" data-fold-thumb>{% if i == '1' and product.extra_image_1 %}<img src="{{ product.extra_image_1.url }}" alt="">{% elif i == '2' and product.extra_image_2 %}<img src="{{ product.extra_image_2.url }}" alt="">{% elif i == '3' and product.extra_image_3 %}<img src="{{ product.extra_image_3.url }}" alt="">{% elif i == '4' and product.extra_image_4 %}<img src="{{ product.extra_image_4.url }}" alt="">{% elif i == '5' and product.extra_image_5 %}<img src="{{ product.extra_image_5.url }}" alt="">{% else %}{% icon "image" %}{% endif %}</span>
+            <label class="m-btn m-btn-outline pf-fold-pick">{% icon "upload" %} <span data-fold-pick>Choose image</span><input type="file" name="{{ m }}" accept="image/*" data-fold-file hidden></label>
+            <button type="button" class="pf-link pf-fold-rm" data-fold-rmimg>Remove image</button>
+            <input type="hidden" name="extra_image_{{ i }}_clear" value="" data-fold-clear>
+          </div>
+          <div class="pf-fold-foot"><button type="button" class="pf-link pf-fold-reset" data-fold-reset>{% icon "trash" %} Clear this section</button></div>
+        </div>
+      </details>
+      {% endwith %}
+      {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 ─ Parcel fee -->
+<section class="pf-card" id="pf-delivery">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "box" %}</span><div><h2>Parcel fee</h2><p>An optional packaging fee per item, added at checkout.</p></div></header>
+  <div class="pf-body">
+    <div class="pf-sub pf-sub-first">
+      <div class="pf-sub-h"><b>{% icon "box" %} Parcel &amp; packaging fee</b>
+        <label class="sc-switch pf-live"><input type="checkbox" id="showParcelCharge" name="show_parcel_charge" data-live {% if product.show_parcel_charge %}checked{% endif %} onchange="toggleParcelChargeField(this.checked)"><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_parcel_charge|yesno:"Live,Hidden" }}</span></label></div>
+      <div class="m-form-row">
+        <div class="m-form-group-light"><label class="m-form-label-light">Fee name</label><input type="text" name="parcel_charge_title" class="m-field" value="{{ product.parcel_charge_title|default:'Parcel & Packaging Fee' }}" placeholder="Parcel & Packaging Fee"></div>
+        <div class="m-form-group-light" id="parcelChargeGroup" style="{% if not product.show_parcel_charge %}opacity:0.5;{% endif %}"><label class="m-form-label-light">Fee per unit (₹)</label><input type="number" name="parcel_charge_price" id="parcelChargeInput" class="m-field" value="{{ product.parcel_charge_price|default:'' }}" min="0" step="0.01" placeholder="100.00" {% if not product.show_parcel_charge %}readonly{% endif %}></div>
+      </div>
+      <div class="m-form-group-light" style="margin-top:10px;"><label class="m-form-label-light">Text when there's no fee</label><input type="text" name="parcel_charge_free_label" class="m-field" value="{% if product.pk %}{{ product.parcel_charge_free_label }}{% else %}Free Parcel & Packaging{% endif %}" placeholder="Free Parcel & Packaging"><p class="m-form-hint">Not shown on the product page at the moment. When a fee is charged, shoppers see it under the price.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 ─ Deal badge & timer -->
+<section class="pf-card" id="pf-deal">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "clock" %}</span><div><h2>Deal badge &amp; sale timer</h2><p>The discount % comes from the price and M.R.P. in step 3.</p></div></header>
+  <div class="pf-body">
+    <div class="pf-sub" style="margin-top:0;">
+      <div class="pf-sub-h"><b>{% icon "tag" %} Deal badge</b>
+        <label class="sc-switch pf-live"><input type="checkbox" id="showMegaDeal" name="show_mega_deal" data-live {% if product.show_mega_deal %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_mega_deal|yesno:"Live,Hidden" }}</span></label></div>
+      <input type="text" name="mega_deal_label" class="m-field" maxlength="60" value="{{ product.mega_deal_label|default:'Mega Festival Deal' }}" placeholder="Mega Festival Deal" aria-label="Badge text">
+    </div>
+    <div class="pf-sub">
+      <div class="pf-sub-h"><b>{% icon "clock" %} Sale countdown</b>
+        <label class="sc-switch pf-live"><input type="checkbox" id="showSaleTimer" name="show_sale_timer" data-live {% if product.show_sale_timer %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_sale_timer|yesno:"Live,Hidden" }}</span></label></div>
+      <div class="m-form-row">
+        <div class="m-form-group-light"><label class="m-form-label-light">Sale ends (IST)</label><input type="datetime-local" name="sale_timer_ends_at" class="m-field" value="{% if product.sale_timer_ends_at %}{{ product.sale_timer_ends_at|date:'Y-m-d\TH:i' }}{% endif %}"><p class="m-form-hint">The countdown hides itself after this time.</p></div>
+        <div class="m-form-group-light"><label class="m-form-label-light">Label</label><input type="text" name="sale_timer_label" class="m-field" maxlength="60" value="{{ product.sale_timer_label|default:'Sale ends in:' }}" placeholder="Sale ends in:"></div>
+      </div>
+    </div>
+    <div class="pf-sub">
+      <div class="pf-sub-h"><b>{% icon "box" %} "Only N left" message</b>
+        <label class="sc-switch pf-live"><input type="checkbox" id="showSaleStock" name="show_sale_stock" data-live {% if product.show_sale_stock %}checked{% endif %}><span class="sc-switch-track"></span><span class="sc-switch-label">{{ product.show_sale_stock|yesno:"Live,Hidden" }}</span></label></div>
+      <input type="text" name="sale_stock_text" class="m-field" maxlength="120" value="{{ product.sale_stock_text|default:'Only {n} left at this price!' }}" placeholder="Only {n} left at this price!" aria-label="Stock message">
+      <p class="m-form-hint">Write <code>{n}</code> where the number goes — it uses your real stock count, so "Track stock" must be on.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 11 ─ Visibility -->
+<section class="pf-card" id="pf-visibility">
+  <header class="pf-card-h"><span class="pf-ico">{% icon "eye" %}</span><div><h2>Visibility</h2><p>Where this product appears.</p></div></header>
+  <div class="pf-body pf-vis">
+    <label class="pf-vis-row"><span><b>Live on the store</b><small>Turn off to hide it everywhere without deleting it.</small></span><span class="sc-switch"><input type="checkbox" id="isActive" name="is_active" {% if product.is_active or not product %}checked{% endif %}><span class="sc-switch-track"></span></span></label>
+    <label class="pf-vis-row"><span><b>Featured on the home page</b><small>Shows in "Featured Products".</small></span><span class="sc-switch"><input type="checkbox" id="isFeatured" name="is_featured" {% if product.is_featured %}checked{% endif %}><span class="sc-switch-track"></span></span></label>
+    <label class="pf-vis-row"><span><b>Bestseller</b><small>Adds a Bestseller tag and lists it on the Bestsellers page.</small></span><span class="sc-switch"><input type="checkbox" id="isBestseller" name="is_bestseller" {% if product.is_bestseller %}checked{% endif %}><span class="sc-switch-track"></span></span></label>
+    <label class="pf-vis-row"><span><b>Photo upload</b><small>Lets shoppers attach a photo with their order.</small></span><span class="sc-switch"><input type="checkbox" id="photoUpload" name="photo_upload_enabled" {% if product.photo_upload_enabled %}checked{% endif %}><span class="sc-switch-track"></span></span></label>
+  </div>
+</section>
+
+<!-- Sticky save bar -->
+<div class="pf-savebar">
+  <span class="pf-savebar-note" id="pfDirty">{% if product %}No unsaved changes{% else %}New product — not saved yet{% endif %}</span>
+  {% if product %}<button type="button" class="m-btn m-btn-danger-outline" onclick="confirmDelete('{% url 'manage:product_delete' product.pk %}', '{{ product.name|escapejs }}')">{% icon "trash" %} Delete</button>{% endif %}
+  <a href="{% url 'manage:products' %}" class="m-btn m-btn-outline">Cancel</a>
+  <button type="submit" name="action" value="save" class="m-btn m-btn-primary">{% icon "save" %} {% if needs_ok %}Send for approval{% else %}Save product{% endif %}</button>
+</div>
+
+</div><!-- /pf-main -->
+</div><!-- /pf-layout -->
+</form>
+
+<!-- Row templates -->
+<template id="tplHl"><li class="pf-row pf-row-hl"><span class="pf-hl-pv" data-icon-pv></span><select name="hl_icon[]" class="m-field m-field-select pf-hl-icon" data-icon-sel aria-label="Icon">{% for k, lbl in highlight_icons %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select><input type="text" name="hl_text[]" class="m-field" maxlength="160" placeholder="e.g. 3D printed in plant-based PLA" aria-label="Highlight text">{% include 'manage/_pf_row_tools.html' %}</li></template>
+<template id="tplMf"><li class="pf-row pf-row-kv"><input type="text" name="mf_label[]" class="m-field" maxlength="100" placeholder="Label" aria-label="Label"><textarea name="mf_value[]" class="m-field" rows="1" maxlength="400" placeholder="Value" aria-label="Value"></textarea>{% include 'manage/_pf_row_tools.html' %}</li></template>
+<template id="tplKb"><li class="pf-row pf-row-kv"><input type="text" name="kb_title[]" class="m-field" maxlength="80" placeholder="Bold start, e.g. Size" aria-label="Point title"><input type="text" name="kb_text[]" class="m-field" maxlength="300" placeholder="e.g. About the size of a coffee mug" aria-label="Point text">{% include 'manage/_pf_row_tools.html' %}</li></template>
+<template id="tplSc"><li class="pf-show is-new"><input type="hidden" name="sc_key[]" value="n__K__"><label class="pf-show-img"><img alt="" data-sc-pv hidden><input type="file" name="sc_img_n__K__" accept="image/*" data-sc-file><span>{% icon "image" %} Choose photo</span></label><input type="text" name="sc_title_n__K__" class="m-field" maxlength="120" placeholder="Heading" aria-label="Heading"><input type="text" name="sc_sub_n__K__" class="m-field" maxlength="200" placeholder="Line under the heading (optional)" aria-label="Line under the heading">{% include 'manage/_pf_row_tools.html' %}</li></template>
+<template id="tplGroup"><div class="pf-group" data-group><input type="hidden" name="spec_group[]" value="gn__K__"><div class="pf-group-h"><input type="text" name="spec_gtitle_gn__K__" class="m-field pf-gtitle" maxlength="80" placeholder="Group title, e.g. General" aria-label="Group title">{% include 'manage/_pf_row_tools.html' %}</div><ol class="pf-rows" data-rows data-spec-rows></ol><button type="button" class="pf-link" data-add-spec>+ Add row</button></div></template>
+<template id="tplSpecRow"><li class="pf-row pf-row-kv"><input type="text" name="spec_label___G__[]" class="m-field" maxlength="80" placeholder="Label" aria-label="Label"><input type="text" name="spec_value___G__[]" class="m-field" maxlength="300" placeholder="Value" aria-label="Value"><button type="button" class="pf-x" data-del title="Remove row" aria-label="Remove row">{% icon "trash" %}</button></li></template>
+<div hidden id="pfIcons">{% for k, lbl in highlight_icons %}<template data-icon="{{ k }}">{% icon k %}</template>{% endfor %}</div>
+
+<!-- Delete Modal -->
+<div class="m-modal-overlay" id="deleteModal" role="dialog" aria-modal="true">
+  <div class="m-modal" style="max-width:380px;">
+    <div class="m-modal-header"><span class="m-modal-title">{% icon "alert" %} Delete Product</span><button class="m-modal-close" onclick="document.getElementById('deleteModal').classList.remove('show')">✕</button></div>
+    <div class="m-modal-body"><p>Delete <strong>{{ product.name }}</strong>? This cannot be undone.</p></div>
+    <div class="m-modal-footer">
+      <button class="m-btn m-btn-outline" onclick="document.getElementById('deleteModal').classList.remove('show')">Cancel</button>
+      <form id="deleteForm" method="post"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}"><button type="submit" class="m-btn m-btn-danger">{% if needs_ok %}Ask owner to delete{% else %}Delete{% endif %}</button></form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Photos already saved on this product — lets staff link a colour to a photo in the builder
+  window.CB_PRODUCT_IMAGES = [{% if product %}{% for img in product.images.all %}{id: {{ img.pk }}, url: "{{ img.image.url }}"}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}];
+</script>
+<script src="{% static_v 'js/customization-builder.js' %}"></script>
+<script>
+function toggleParcelChargeField(enabled) {
+  var group = document.getElementById('parcelChargeGroup'), input = document.getElementById('parcelChargeInput');
+  group.style.opacity = enabled ? '1' : '0.5'; input.readOnly = !enabled;
+  if (enabled && !input.value) input.value = '100';
+}
+function toggleStockField(tracking) {
+  var group = document.getElementById('stockQtyGroup'), input = document.getElementById('stockQtyInput');
+  group.style.opacity = tracking ? '1' : '0.5'; input.readOnly = !tracking;
+}
+document.addEventListener('DOMContentLoaded', function () {
+  // ── Customization builder (unchanged) ──
+  var typeSelect = document.getElementById('customizationType');
+  var builderSection = document.getElementById('customBuilderSection');
+  function toggleBuilder() {
+    if (!builderSection || !typeSelect) return;
+    var show = typeSelect.value === 'field';
+    builderSection.style.display = show ? 'block' : 'none';
+    if (!show) { var h = document.getElementById('id_customization_data'); if (h) h.value = '{}'; }
+  }
+  if (typeSelect) { typeSelect.addEventListener('change', toggleBuilder); toggleBuilder(); }
+  var existingData = null, ej = document.getElementById('existingCustomizationJSON');
+  if (ej) { try { existingData = JSON.parse(ej.textContent); } catch (e) { existingData = null; } }
+  if (!existingData) {
+    var hi = document.getElementById('id_customization_data');
+    if (hi && hi.value && hi.value !== '{}') { try { existingData = JSON.parse(hi.value); } catch (e) {} }
+  }
+  if (document.getElementById('customBuilderMount')) {
+    window._builder = new CustomizationBuilder('customBuilderMount', 'id_customization_data', existingData);
+  }
+
+  var form = document.getElementById('pfForm');
+  var seq = 0;
+  var icons = {};
+  document.querySelectorAll('#pfIcons template').forEach(function (t) { icons[t.dataset.icon] = t.innerHTML; });
+
+  {% if not product %}// New product: every detail section starts Live (an empty one still shows nothing on the store)
+  ['show_highlights', 'show_showcase', 'show_specs', 'show_manufacturer', 'show_know'].forEach(function (n) { var c = form.querySelector('[name="' + n + '"]'); if (c) c.checked = true; });
+  {% endif %}
+  // ── Live / Hidden switches ──
+  function liveLabel(cb) {
+    var l = cb.closest('.sc-switch').querySelector('.sc-switch-label');
+    if (l) l.textContent = cb.checked ? 'Live' : 'Hidden';
+    var navKey = cb.hasAttribute('data-detail') ? 'details' : cb.name;
+    var em = document.querySelector('[data-nav-live="' + navKey + '"]');
+    if (em) {
+      var on = navKey === 'details' ? !!form.querySelector('[data-detail]:checked') : cb.checked;
+      em.textContent = on ? 'Live' : 'Hidden'; em.className = on ? 'on' : '';
+    }
+  }
+  form.querySelectorAll('[data-live]').forEach(function (cb) { liveLabel(cb); cb.addEventListener('change', function () { liveLabel(cb); }); });
+  var act = document.getElementById('isActive'), st = document.getElementById('pfStatus');
+  if (act && st) act.addEventListener('change', function () { st.classList.toggle('on', act.checked); st.lastChild.textContent = act.checked ? 'Live on store' : 'Hidden from store'; });
+
+  // ── Icon previews for highlights ──
+  function iconPv(row) {
+    var sel = row.querySelector('[data-icon-sel]'), pv = row.querySelector('[data-icon-pv]');
+    if (sel && pv) pv.innerHTML = icons[sel.value] || '';
+  }
+  document.querySelectorAll('.pf-row-hl').forEach(iconPv);
+  form.addEventListener('change', function (e) {
+    if (e.target.matches('[data-icon-sel]')) iconPv(e.target.closest('.pf-row'));
+    if (e.target.matches('[data-sc-file]') && e.target.files[0]) {
+      var img = e.target.closest('.pf-show-img').querySelector('[data-sc-pv]');
+      img.src = URL.createObjectURL(e.target.files[0]); img.hidden = false;
+      e.target.closest('.pf-show-img').classList.add('has-img');
+    }
+  });
+
+  // ── Empty states ──
+  function empties() {
+    document.querySelectorAll('[data-empty]').forEach(function (p) {
+      var list = p.previousElementSibling; p.hidden = !!(list && list.children.length);
+    });
+  }
+
+  // ── Add rows / groups ──
+  function fromTpl(id, key, g) {
+    var html = document.getElementById(id).innerHTML.replace(/__K__/g, key);
+    if (g) html = html.replace(/__G__/g, g);
+    var t = document.createElement('template'); t.innerHTML = html.trim();
+    return t.content.firstElementChild;
+  }
+  function addSpecRow(group, label) {
+    var g = group.querySelector('input[name="spec_group[]"]').value;
+    var li = fromTpl('tplSpecRow', '', g);
+    if (label) li.querySelector('input').value = label;
+    group.querySelector('[data-spec-rows]').appendChild(li);
+    return li;
+  }
+  var PRESETS = {
+    'General': ['Brand', 'Model Name', 'Material', 'Colour', 'Finish'],
+    'Dimensions': ['Width', 'Height', 'Depth', 'Weight'],
+    'In the Box': ['Sales Package'],
+    'Product Details': ['Care Instructions', 'Suitable For'],
+    'Other Details': ['Warranty'],
+    '': ['']
+  };
+  function addGroup(title) {
+    var el = fromTpl('tplGroup', ++seq);
+    el.querySelector('.pf-gtitle').value = title || '';
+    document.getElementById('specGroups').appendChild(el);
+    (PRESETS[title] || ['']).forEach(function (l) { addSpecRow(el, l); });
+    return el;
+  }
+  form.addEventListener('click', function (e) {
+    var b;
+    if ((b = e.target.closest('[data-add]'))) {
+      var row = fromTpl(b.dataset.add, ++seq);
+      document.getElementById(b.dataset.to).appendChild(row);
+      iconPv(row); empties();
+      var f = row.querySelector('input[type=text], textarea'); if (f && b.dataset.add !== 'tplSc') f.focus();
+      if (b.dataset.add === 'tplSc') row.querySelector('[data-sc-file]').click();
+    } else if ((b = e.target.closest('[data-add-spec]'))) {
+      addSpecRow(b.closest('[data-group]')).querySelector('input').focus();
+    } else if ((b = e.target.closest('[data-group-preset]'))) {
+      var g = addGroup(b.dataset.groupPreset);
+      g.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      var first = g.querySelector('.pf-gtitle').value ? g.querySelector('[data-spec-rows] input[name^="spec_value"]') : g.querySelector('.pf-gtitle');
+      if (first) first.focus();
+    } else if ((b = e.target.closest('[data-del]'))) {
+      var item = b.closest('[data-group]') && b.closest('.pf-group-h') ? b.closest('[data-group]') : b.closest('li, [data-group]');
+      if (item.matches('[data-group]') && item.querySelector('[data-spec-rows] input[value]:not([value=""])') && !confirm('Remove this whole group and its rows?')) return;
+      item.remove(); empties(); dirty();
+    } else if ((b = e.target.closest('[data-up], [data-down]'))) {
+      var it = b.closest('.pf-group-h') ? b.closest('[data-group]') : b.closest('li');
+      if (b.hasAttribute('data-up') && it.previousElementSibling) it.parentNode.insertBefore(it, it.previousElementSibling);
+      if (b.hasAttribute('data-down') && it.nextElementSibling) it.parentNode.insertBefore(it.nextElementSibling, it);
+      dirty();
+    }
+  });
+
+  // Starting points for a product with nothing filled in yet (labels only — empty rows are never saved)
+  var STORE = '{{ store_brand|escapejs }}';
+  function preset(group, label, value) {
+    var row = [].find.call(group.querySelectorAll('[data-spec-rows] li'), function (li) { return li.querySelector('input').value === label; });
+    if (row && !row.querySelectorAll('input')[1].value) row.querySelectorAll('input')[1].value = value;
+  }
+  if (!document.querySelector('#specGroups [data-group]')) {
+    var gen = addGroup('General'); addGroup('Dimensions'); addGroup('In the Box');
+    preset(gen, 'Brand', STORE); preset(gen, 'Material', 'PLA');
+    var nm0 = document.getElementById('name');
+    var model = gen.querySelectorAll('[data-spec-rows] li')[1].querySelectorAll('input')[1];
+    nm0.addEventListener('input', function () { if (!model.dataset.touched) model.value = nm0.value; });
+    model.addEventListener('input', function () { model.dataset.touched = '1'; });
+    if (nm0.value) model.value = nm0.value;
+  }
+  if (!document.querySelector('#mfRows li')) {
+    [['Generic Name', ''], ['Country of Origin', 'India'], ['Name and address of the Manufacturer', STORE], ['Name and address of the Packer', STORE]].forEach(function (l) {
+      var r = fromTpl('tplMf', ++seq); r.querySelector('input').value = l[0]; r.querySelector('textarea').value = l[1]; document.getElementById('mfRows').appendChild(r);
+    });
+  }
+  empties();
+
+  // ── Fold-out info sections: live name, status, image pick / remove, clear ──
+  (function () {
+    var folds = document.querySelectorAll('[data-fold]');
+    function count() {
+      var n = 0; folds.forEach(function (d) { if (d.dataset.ready === '1') n++; });
+      var c = document.getElementById('foldCount'); if (c) c.textContent = n + ' of 5 live';
+    }
+    folds.forEach(function (d, k) {
+      var t = d.querySelector('[data-fold-title]'), b = d.querySelector('[data-fold-body]');
+      var name = d.querySelector('[data-fold-name]'), peek = d.querySelector('[data-fold-peek]'), st = d.querySelector('[data-fold-state]');
+      var file = d.querySelector('[data-fold-file]'), thumb = d.querySelector('[data-fold-thumb]'), pick = d.querySelector('[data-fold-pick]');
+      var rm = d.querySelector('[data-fold-rmimg]'), clr = d.querySelector('[data-fold-clear]');
+      var blankThumb = '{% filter escapejs %}{% icon "image" %}{% endfilter %}';
+      function upd() {
+        var tv = t.value.trim(), bv = b.value.trim();
+        name.textContent = tv || ('Section ' + (k + 1));
+        peek.textContent = bv ? bv.split('\n')[0].slice(0, 70) : (tv ? 'Add details to show it' : 'Empty, not shown');
+        var ready = !!(tv && bv); d.dataset.ready = ready ? '1' : '';
+        st.textContent = ready ? 'Live' : (tv || bv ? 'Incomplete' : 'Empty');
+        st.className = 'pf-fold-state ' + (ready ? 'is-live' : (tv || bv ? 'is-warn' : ''));
+        rm.hidden = !thumb.querySelector('img');
+        count();
+      }
+      t.addEventListener('input', upd); b.addEventListener('input', upd);
+      file.addEventListener('change', function () {
+        if (!file.files || !file.files[0]) return;
+        thumb.innerHTML = ''; var im = document.createElement('img'); im.src = URL.createObjectURL(file.files[0]); im.alt = ''; thumb.appendChild(im);
+        pick.textContent = 'Change image'; clr.value = ''; upd();
+      });
+      rm.addEventListener('click', function () {
+        file.value = ''; thumb.innerHTML = blankThumb; pick.textContent = 'Choose image'; clr.value = '1'; upd();
+      });
+      d.querySelector('[data-fold-reset]').addEventListener('click', function () {
+        t.value = ''; b.value = ''; if (thumb.querySelector('img')) rm.click(); upd(); t.focus();
+      });
+      if (thumb.querySelector('img')) pick.textContent = 'Change image';
+      upd();
+    });
+  })();
+
+  // ── Price preview ──
+  var pP = document.getElementById('pfPrice'), pM = document.getElementById('pfMrp');
+  var fmt = function (n) { return '₹' + (Math.abs(n - Math.round(n)) < 0.005 ? Math.round(n).toLocaleString('en-IN') : n.toFixed(2)); };
+  function pricePv() {
+    var p = parseFloat(pP.value) || 0, m = parseFloat(pM.value) || 0, off = m > p && p > 0;
+    document.getElementById('pvPrice').textContent = fmt(p);
+    document.getElementById('pvMrp').textContent = off ? fmt(m) : '';
+    document.getElementById('pvOff').textContent = off ? '↓' + Math.round((m - p) / m * 100) + '%' : '';
+    document.getElementById('pvWarn').hidden = !(m > 0 && !off && p > 0);
+  }
+  pP.addEventListener('input', pricePv); pM.addEventListener('input', pricePv); pricePv();
+
+  // ── Name counter ──
+  var nm = document.getElementById('name'), nc = document.getElementById('nameCount');
+  nm.addEventListener('input', function () { nc.textContent = nm.value.length; });
+
+  // ── Step nav: highlight the section in view ──
+  var links = [].slice.call(document.querySelectorAll('.pf-nav a'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (ents) {
+      ents.forEach(function (en) {
+        if (en.isIntersecting) links.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id); });
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('.pf-card').forEach(function (s) { io.observe(s); });
+  }
+
+  // ── Unsaved changes ──
+  var isDirty = false, note = document.getElementById('pfDirty');
+  function dirty() { if (!isDirty) { isDirty = true; note.textContent = 'Unsaved changes'; note.classList.add('on'); } }
+  window.dirty = dirty;
+  form.addEventListener('input', dirty); form.addEventListener('change', dirty);
+  form.addEventListener('submit', function () { isDirty = false; });
+  window.addEventListener('beforeunload', function (e) { if (isDirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // Required fields: show a clear message instead of a silent block
+  form.addEventListener('submit', function (e) {
+    var bad = [nm, pP].filter(function (f) { return !f.value.trim(); });
+    if (bad.length) {
+      e.preventDefault(); isDirty = true;
+      bad[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); bad[0].focus();
+      bad.forEach(function (f) { f.classList.add('pf-bad'); f.addEventListener('input', function () { f.classList.remove('pf-bad'); }, { once: true }); });
+      if (typeof showMToast === 'function') showMToast('Please fill in the product name and selling price.', 'error');
+    }
+  });
+});
+
+(function () {
+  var w = document.getElementById('pfVid'); if (!w) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var file = $('pfVidFile'), play = $('pfVidPlay'), drop = $('pfVidDrop'), bar = $('pfVidBar'), name = $('pfVidName'), rm = $('pfVidRm'), err = $('pfVidErr');
+  var saved = play.getAttribute('src') || '', url = '', max = +w.dataset.max;
+  function show(src, text) {
+    play.pause();
+    if (src) play.src = src; else { play.removeAttribute('src'); play.load(); }
+    play.hidden = bar.hidden = !src; drop.hidden = !!src; name.textContent = text || '';
+  }
+  function fail(t) { err.textContent = t; err.hidden = !t; }
+  function changed() { rm.dispatchEvent(new Event('input', { bubbles: true })); }
+  file.addEventListener('change', function () {
+    var f = file.files[0]; if (!f) return;
+    var bad = !/\.(mp4|mov|m4v|webm)$/i.test(f.name) ? 'Choose an MP4, MOV or WebM video.' : f.size > max * 1048576 ? 'This video is ' + Math.ceil(f.size / 1048576) + ' MB. Choose one under ' + max + ' MB.' : '';
+    fail(bad);
+    if (bad) { file.value = ''; if (!rm.value) show(saved, saved ? 'Current video' : ''); return; }
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(f); rm.value = '';
+    show(url, f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
+  });
+  $('pfVidX').addEventListener('click', function () {
+    var picked = !!file.files.length;
+    file.value = ''; fail('');
+    if (picked && saved) show(saved, 'Current video');            // back to the saved one first
+    else { if (saved) rm.value = '1'; show('', ''); }
+    changed();
+  });
+  ['dragover', 'dragleave', 'drop'].forEach(function (t) {
+    drop.addEventListener(t, function (e) {
+      e.preventDefault(); drop.classList.toggle('is-over', t === 'dragover');
+      if (t === 'drop' && e.dataTransfer.files.length) { var d = new DataTransfer(); d.items.add(e.dataTransfer.files[0]); file.files = d.files; file.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+  });
+})();
+function previewNewImages(input) {
+  const grid = document.getElementById('imgGrid');
+  const addSlot = grid.lastElementChild;
+  Array.from(input.files).forEach(file => {
+    const newInput = document.createElement('input');
+    newInput.type = 'file'; newInput.name = 'images'; newInput.style.display = 'none';
+    try { const dt = new DataTransfer(); dt.items.add(file); newInput.files = dt.files; } catch (e) {}
+    document.getElementById('pfForm').appendChild(newInput);
+    const url = URL.createObjectURL(file);
+    const div = document.createElement('div');
+    div.className = 'img-slot has-image'; div.style.position = 'relative';
+    div.innerHTML = `<img src="${url}" style="width:100%;height:100%;object-fit:cover;" alt=""><span class="img-slot-label" style="font-size:0.55rem;">New</span><button type="button" class="img-slot-remove" title="Remove">✕</button>`;
+    div.querySelector('.img-slot-remove').addEventListener('click', () => { newInput.remove(); div.remove(); });
+    grid.insertBefore(div, addSlot);
+  });
+  input.value = '';
+  if (window.dirty) window.dirty();
+}
+function removeImage(pk) {
+  if (!confirm({% if needs_ok %}'Ask the owner to remove this photo?'{% else %}'Remove this photo? This happens straight away.'{% endif %})) return;
+  fetch(`/manage/products/image/${pk}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+    .then(r => r.json()).then(d => { if (d.success) document.getElementById(`imgSlot${pk}`)?.remove(); });
+}
+function confirmDelete(url, name) {
+  document.getElementById('deleteForm').action = url;
+  document.getElementById('deleteModal').classList.add('show');
+}
+</script>
+{% endblock %}

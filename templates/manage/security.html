@@ -1,0 +1,91 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Security — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Team{% endblock %}
+{% block breadcrumb_current %}Security{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Security</h1>
+    <p class="page-sub">People and programs that tried to open Seller Hub or your data without permission. Every attempt here was refused, unless it says they signed in.</p>
+  </div>
+  <div class="in-head-r">
+    <a href="?{{ qs }}{% if qs %}&{% endif %}export=csv" class="m-btn m-btn-outline">Download CSV</a>
+    <nav class="in-periods" aria-label="Time range">
+      {% for key, label in periods %}<a href="?d={{ key }}{% if tab %}&tab={{ tab }}{% endif %}{% if risk %}&risk={{ risk }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+</div>
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Attempts</span><b class="tm-kpi-v">{{ kpi.all }}</b><span class="tm-kpi-s">{% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Different addresses</span><b class="tm-kpi-v">{{ kpi.addresses }}</b><span class="tm-kpi-s">internet connections (IP)</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Wrong sign-ins</span><b class="tm-kpi-v">{{ kpi.passwords }}</b><span class="tm-kpi-s">wrong username or password</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Tries while locked out</span><b class="tm-kpi-v">{{ kpi.locked }}</b><span class="tm-kpi-s">after 5 wrong passwords</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Attacks and scans</span><b class="tm-kpi-v">{{ kpi.attacks }}</b><span class="tm-kpi-s">database attacks, file searches</span></div>
+</div>
+
+<nav class="op-tabs" aria-label="Kind of attempt">
+  {% for key, label, n in tabs %}<a href="?d={{ period }}{% if key %}&tab={{ key }}{% endif %}{% if risk %}&risk={{ risk }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}" class="op-tab{% if tab == key %} on{% endif %}"><span>{{ label }}</span><b>{{ n }}</b></a>{% endfor %}
+</nav>
+
+<div class="op-toolbar">
+  <form method="get" class="op-search" role="search">
+    <input type="hidden" name="d" value="{{ period }}">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}{% if risk %}<input type="hidden" name="risk" value="{{ risk }}">{% endif %}
+    <span class="op-search-ico">{% icon "search" %}</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search username, IP address, page…" aria-label="Search attempts">
+    {% if q %}<a href="?d={{ period }}{% if tab %}&tab={{ tab }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
+    <button type="submit" class="m-btn m-btn-primary">Search</button>
+  </form>
+  <form method="get" class="op-sort">
+    <input type="hidden" name="d" value="{{ period }}">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+    <label><span>Risk</span><select name="risk" class="m-field m-field-select" onchange="this.form.submit()">
+      <option value="">Any risk</option>
+      {% for key, label in risks %}<option value="{{ key }}" {% if risk == key|stringformat:"d" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  </form>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}</span><span class="tm-card-sub hide-mobile">Repeats within an hour are one record</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table se-table">
+      <thead><tr><th>Who</th><th>What happened</th><th>Risk</th><th class="it-n hide-mobile">Times</th><th class="hide-mobile">IP address</th><th class="hide-mobile">Device</th><th class="hide-mobile">Last tried</th><th class="hide-mobile"></th></tr></thead>
+      <tbody>
+      {% for e in rows %}
+        <tr class="vi-row{% if e.is_new %} se-new{% endif %}" data-href="{% url 'manage:security_event' e.pk %}">
+          <td><a class="tm-person" href="{% url 'manage:security_event' e.pk %}">
+            <span class="tm-av {% if e.by_staff %}cu-av{% else %}vi-guest{% endif %}">{% if e.by_staff %}{{ e.staff_name|first|upper }}{% else %}?{% endif %}</span>
+            <span class="tm-person-t"><b>{% if e.by_staff %}{{ e.staff_name }}{% elif e.username %}“{{ e.username|truncatechars:26 }}”{% else %}Unknown{% endif %}</b><span>{% if e.by_staff %}Team member{% elif e.username %}{% if e.staff_name %}tried {{ e.staff_name }}’s account{% else %}username typed{% endif %}{% else %}Not signed in{% endif %}</span><span class="se-when-m">{{ e.last_at|ago }}</span></span></a></td>
+          <td class="se-what"><b>{{ e.get_kind_display }}</b><small>{{ e.path|truncatechars:60 }}</small></td>
+          <td><span class="se-risk se-r{{ e.severity }}">{{ e.get_severity_display }}</span>{% if e.count > 1 %}<small class="se-when-m">{{ e.count }} times</small>{% endif %}</td>
+          <td class="it-n hide-mobile">{{ e.count }}</td>
+          <td class="hide-mobile tm-num">{{ e.ip_address|default:"Unknown" }}{% if e.known %}<small>also used by {{ e.known.0 }}{% if e.known|length > 1 %} +{{ e.known|length|add:"-1" }}{% endif %}</small>{% endif %}</td>
+          <td class="hide-mobile">{{ e.device }}</td>
+          <td class="hide-mobile tm-num" title="{{ e.last_at|date:'d M Y, g:i:s A' }}">{{ e.last_at|ago }}</td>
+          <td class="hide-mobile"><a class="tm-link" href="{% url 'manage:security_event' e.pk %}">Details</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="tm-empty">{% if q or risk or tab %}Nothing matches. <a class="tm-link" href="?d={{ period }}">Show all</a>{% else %}No attempts in this period. Wrong passwords, blocked pages and attacks show here.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+<p class="in-since">An IP address shows the internet connection used, not a person's name, and it can be hidden or shared. Passwords are never saved here. Records are kept for about 6 months.</p>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.addEventListener('click', function (e) {
+  var r = e.target.closest('.vi-row'); if (!r || e.target.closest('a')) return;
+  location.href = r.dataset.href;
+});
+</script>
+{% endblock %}

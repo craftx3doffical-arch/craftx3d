@@ -1,0 +1,7 @@
+{# One labelled field for the About / Contact editors. #}
+<div class="ac-field pg-field{% if err %} has-err{% endif %}">
+  <div class="ac-lbl"><label for="pg-{{ name }}">{{ label }}{% if req %} <span class="req">*</span>{% else %} <small>optional</small>{% endif %}</label>{% if mx %}<span class="ac-cnt" data-cnt="{{ name }}" data-max="{{ mx }}"{% if words %} data-words="1"{% endif %}></span>{% endif %}</div>
+  {% if rows %}<textarea name="{{ name }}" id="pg-{{ name }}" class="m-field m-field-textarea{% if err %} ac-bad{% endif %}" rows="{{ rows }}"{% if mx %} maxlength="{{ mx }}"{% endif %} placeholder="{{ ph }}"{% if req %} aria-required="true"{% endif %} aria-describedby="pg-{{ name }}-h">{{ val|default:'' }}</textarea>
+  {% else %}<input type="{{ type|default:'text' }}" name="{{ name }}" id="pg-{{ name }}" class="m-field{% if err %} ac-bad{% endif %}" value="{{ val|default:'' }}"{% if mx %} maxlength="{{ mx }}"{% endif %} placeholder="{{ ph }}"{% if req %} aria-required="true"{% endif %}{% if mode %} inputmode="{{ mode }}"{% endif %}{% if ac %} autocomplete="{{ ac }}"{% endif %} aria-describedby="pg-{{ name }}-h">{% endif %}
+  <p class="pg-help" id="pg-{{ name }}-h">{% if err %}<span class="pg-err">{{ err }}</span>{% elif hint %}{{ hint }}{% endif %}</p>
+</div>

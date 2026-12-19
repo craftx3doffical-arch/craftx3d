@@ -1,0 +1,11 @@
+{# Small visual preview of a hero slide. Needs: sl #}
+<div class="hsp hsp-{{ sl.text_color|default:'light' }}" style="--hs-bg:{{ sl.bg_color|default:'#5A1D5C' }};--hs-art:{{ sl.art_bg_color|default:'#FBEFE2' }}">
+  <div class="hsp-panel">
+    {% if sl.badge_text %}<span class="hsp-badge">{{ sl.badge_text }}</span>{% endif %}
+    <span class="hsp-title">{{ sl.display_title|default:"Slide title" }}</span>
+    {% if sl.show_price and sl.price %}<span class="hsp-price">{{ sl.price_label }} ₹{{ sl.price|floatformat:"-2" }}{% if sl.mrp %} <s>₹{{ sl.mrp|floatformat:"-2" }}</s>{% endif %}</span>{% endif %}
+    {% if sl.subtitle %}<span class="hsp-sub">{{ sl.subtitle }}</span>{% endif %}
+    {% if sl.cta_text %}<span class="hsp-cta">{{ sl.cta_text }}</span>{% endif %}
+  </div>
+  <div class="hsp-art">{% if sl.image_url %}<img src="{{ sl.image_url }}" alt="" loading="lazy">{% endif %}</div>
+</div>

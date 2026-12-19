@@ -1,0 +1,67 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Delivered orders — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Orders{% endblock %}
+{% block breadcrumb_current %}Delivered{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Delivered</h1>
+    <p class="page-sub">Orders that reached the customer. When you mark an order delivered it moves here from Orders.</p>
+  </div>
+  <a href="{% url 'manage:export_delivered' %}" class="m-btn m-btn-outline">Download CSV</a>
+</div>
+
+{% include 'manage/_orders_tabs.html' with here='delivered' %}
+
+<div class="tm-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Delivered orders</span><b class="tm-kpi-v">{{ kpi.count }}</b><span class="tm-kpi-s">all time</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Delivered value</span><b class="tm-kpi-v">₹{{ kpi.value|floatformat:"0" }}</b><span class="tm-kpi-s">all time</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">This month</span><b class="tm-kpi-v">{{ kpi.month }}</b><span class="tm-kpi-s">₹{{ kpi.month_value|floatformat:"0" }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Order to doorstep</span><b class="tm-kpi-v">{% if kpi.avg_days is not None %}{{ kpi.avg_days }} days{% else %}—{% endif %}</b><span class="tm-kpi-s">average</span></div>
+</div>
+
+<form method="get" class="m-card tm-filters">
+  <label class="tm-fl tm-fl-q"><span>Search</span><input type="search" name="q" class="m-field" value="{{ search }}" placeholder="Order ID, customer, phone, product, tracking…"></label>
+  <label class="tm-fl"><span>Delivered from</span><input type="date" name="from" class="m-field" value="{{ d_from|date:'Y-m-d' }}"></label>
+  <label class="tm-fl"><span>To</span><input type="date" name="to" class="m-field" value="{{ d_to|date:'Y-m-d' }}"></label>
+  <div class="tm-fl tm-fl-btns"><button type="submit" class="m-btn m-btn-primary">Apply</button><a href="{% url 'manage:delivered_orders' %}" class="m-btn m-btn-outline">Reset</a></div>
+</form>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} order{{ page.paginator.count|pluralize }}</span>{% if page.paginator.num_pages > 1 %}<span class="tm-card-sub">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% endif %}</div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table op-table">
+      <thead><tr><th>Order</th><th>Customer</th><th class="hide-mobile">Placed</th><th>Delivered</th><th class="hide-mobile">Took</th><th class="hide-mobile">Courier</th><th>Amount</th><th></th></tr></thead>
+      <tbody>
+      {% for o in orders %}
+        <tr>
+          <td>
+            <div class="op-prod">
+              {% with it=o.thumbs.0 %}{% if it and it.product.main_image %}<img src="{{ it.product.main_image.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+              <div><a href="{% url 'manage:order_detail' o.order_id %}" class="oc-id">#{{ o.order_id }}</a><span>{{ o.first_item.product_name|truncatechars:38 }}{% if o.more_items %} +{{ o.more_items }}{% endif %}</span></div>
+            </div>
+          </td>
+          <td><b>{{ o.full_name }}</b><br><span class="tm-muted">{{ o.city }}</span></td>
+          <td class="hide-mobile tm-num">{{ o.created_at|date:"d M Y" }}</td>
+          <td class="tm-num"><span class="op-done">{% icon "check-circle" %} {{ o.delivered_at|date:"d M Y"|default:"—" }}</span></td>
+          <td class="hide-mobile tm-num">{% if o.days_taken is not None %}{% if o.days_taken == 0 %}Same day{% else %}{{ o.days_taken }} day{{ o.days_taken|pluralize }}{% endif %}{% else %}—{% endif %}</td>
+          <td class="hide-mobile tm-muted">{% if o.tracking_number %}{{ o.courier|default:"—" }}<br>{{ o.tracking_number }}{% else %}—{% endif %}</td>
+          <td class="tm-num"><b>₹{{ o.total|floatformat:"-2" }}</b></td>
+          <td class="tm-act-col"><a href="{% url 'manage:order_detail' o.order_id %}" class="m-btn m-btn-outline m-btn-sm">View</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="tm-empty">{% if search or d_from or d_to %}No delivered orders match these filters.{% else %}No delivered orders yet. Orders show here when you mark them delivered.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Newer</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Older ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

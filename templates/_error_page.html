@@ -1,0 +1,11 @@
+{# Stands alone on purpose: shown when the normal pages may not be working. #}
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>{% block title %}{% endblock %} | CraftX3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#f1f3f6;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1c1c1e}
+header{background:#1c1c1e;padding:16px 20px}header a{color:#fff;font-weight:700;font-size:20px;text-decoration:none}
+main{margin:auto;width:100%;max-width:480px;padding:24px 16px}section{background:#fff;border:1px solid #e4e4e4;border-radius:8px;padding:32px 28px}
+h1{font-size:22px;line-height:1.3;margin:0 0 8px}p{margin:0 0 20px;color:#4b4b4f}nav{display:flex;flex-wrap:wrap;gap:10px}
+nav a{padding:11px 20px;border-radius:8px;border:1px solid #c9c9ce;color:#1c1c1e;font-weight:600;text-decoration:none}nav a.main{background:#f66a0c;border-color:#f66a0c}nav a:focus-visible,header a:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+</style></head>
+<body><header><a href="/">CraftX3D</a></header><main><section><h1>{% block heading %}{% endblock %}</h1><p>{% block text %}{% endblock %}</p><nav>{% block links %}<a class="main" href="/">Go to the home page</a><a href="/help/">Get help</a>{% endblock %}</nav></section></main></body></html>

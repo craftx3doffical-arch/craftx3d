@@ -1,0 +1,85 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{{ r.title }} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}{% if is_owner %}Approvals{% else %}My requests{% endif %}{% endblock %}
+{% block breadcrumb_current %}Request #{{ r.pk }}{% endblock %}
+{% block content %}
+<a class="tm-link ap-back" href="{% url 'manage:approvals' %}">‹ All requests</a>
+<div class="ap-grid">
+  <div class="ap-col">
+    <section class="m-card ap-top">
+      <span class="ap-pic ap-pic-lg">{% if r.thumb_kind == 'url' %}<img src="{{ r.thumb }}" alt="">{% elif r.thumb_kind == 'file' %}<img src="{% url 'manage:approval_file' r.pk r.thumb %}" alt="">{% else %}<svg width="26" height="26"><use href="#mi-file"/></svg>{% endif %}</span>
+      <div>
+        <h1>{{ r.title }}</h1>
+        <p>{{ section_label }} · Sent by <b>{{ r.staff_name }}</b> ({{ r.staff_role }}) on {{ r.created_at|date:"j M Y, g:i A" }}</p>
+        <span class="ap-chip is-{{ r.action }}">{{ r.get_action_display }}</span>
+        <span class="ap-chip st-{{ r.status }}">{{ r.get_status_display }}</span>
+      </div>
+    </section>
+
+    {% if problem %}<div class="ap-alert is-bad" role="alert">{{ problem }} {% if is_owner and r.is_pending %}You can decline it and ask {{ r.staff_name }} to send it again.{% endif %}</div>{% endif %}
+    {% if moved %}<div class="ap-alert">This item has changed since {{ r.staff_name }} sent the request. The list below shows what approving it would change now.</div>{% endif %}
+    {% if others %}<div class="ap-alert">Also waiting for this item: {% for o in others %}<a href="{% url 'manage:approval_detail' o.pk %}">{{ o.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+
+    {% if files %}
+    <section class="m-card ap-sec">
+      <h2>{{ files|length }} new file{{ files|length|pluralize }}</h2>
+      <div class="ap-files">
+        {% for f in files %}
+        <a href="{% url 'manage:approval_file' r.pk f.pk %}" target="_blank" rel="noopener" title="{{ f.name }}">
+          {% if f.is_image %}<img src="{% url 'manage:approval_file' r.pk f.pk %}" alt="{{ f.name }}" loading="lazy">{% elif f.is_video %}<video src="{% url 'manage:approval_file' r.pk f.pk %}" muted preload="metadata"></video>{% else %}<span><svg width="22" height="22"><use href="#mi-file"/></svg></span>{% endif %}
+          <small>{{ f.name }}</small>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="m-card ap-sec">
+      <h2>{% if r.status == 'approved' %}What changed{% elif r.is_pending or r.is_ready %}What will change{% else %}What was asked for{% endif %}</h2>
+      {% for c in changes %}
+      <div class="ap-obj">
+        <div class="ap-obj-h"><span class="al-op al-op-{{ c.op }}">{% if c.op == 'created' %}Add{% elif c.op == 'deleted' %}Delete{% else %}Change{% endif %}</span> {% if c.pic and r.is_pending %}<img class="ap-mini" src="{{ c.pic }}" alt=""> {% endif %}{{ c.model }}{% if c.object %}: <b>{{ c.object }}</b>{% endif %}</div>
+        {% if c.fields %}
+        <table class="al-tbl">
+          <thead><tr><th scope="col">Field</th>{% if c.op == 'created' %}<th scope="col">Value</th>{% else %}<th scope="col">Now</th><th scope="col">New</th>{% endif %}</tr></thead>
+          <tbody>{% for f in c.fields %}<tr><td>{{ f.label }}</td>{% if c.op != 'created' %}<td class="{% if f.old %}al-old{% else %}ap-empty{% endif %}">{{ f.old|default:"Empty" }}</td>{% endif %}<td class="{% if f.new %}al-new{% else %}ap-empty{% endif %}">{{ f.new|default:"Empty" }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% if c.more %}<p class="ap-more">and {{ c.more }} more field{{ c.more|pluralize }}</p>{% endif %}
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+  </div>
+
+  <aside class="m-card ap-side">
+    {% if r.is_pending and is_owner %}
+    <h2>Your decision</h2>
+    <form method="post" action="{% url 'manage:approval_decide' r.pk %}" id="apForm">
+      {% csrf_token %}<input type="hidden" name="sig" value="{{ sig }}">
+      <label for="apNote">Note to {{ r.staff_name }} <small>(optional)</small></label>
+      <textarea id="apNote" name="note" class="m-field" rows="3" maxlength="500" placeholder="If you decline, say what to fix"></textarea>
+      {% if r.action == 'delete' and not problem %}<p class="ap-warn">Deleting can’t be undone.</p>{% endif %}
+      <button name="decision" value="approve" class="m-btn {% if r.action == 'delete' %}m-btn-danger{% else %}ap-yes{% endif %}"{% if problem %} disabled{% endif %}>{% if r.action == 'delete' %}Approve delete{% else %}Approve{% endif %}</button>
+      <button name="decision" value="reject" class="m-btn m-btn-outline">Decline</button>
+    </form>
+    <p class="ap-queue">It goes live when {{ r.staff_name }} clicks OK.</p>
+    {% if queue %}<p class="ap-queue">{{ queue }} more waiting after this</p>{% endif %}
+    {% elif r.is_pending %}
+    <h2>Waiting for the owner</h2>
+    <p>Nothing is live yet. Once the owner approves it, click OK here to make it live.</p>
+    {% elif r.is_ready %}
+    <h2>{% if is_owner %}Waiting for {{ r.staff_name }}’s OK{% else %}The owner approved this{% endif %}</h2>
+    <p>Approved by {{ r.decided_by }} on {{ r.decided_at|date:"j M Y, g:i A" }}. {% if is_owner %}If {{ r.staff_name }} is away, you can finish it yourself.{% else %}Click OK to {% if r.action == 'delete' %}delete it now{% else %}make it live{% endif %}.{% endif %}</p>
+    {% if r.owner_note %}<blockquote>{{ r.owner_note|linebreaksbr }}</blockquote>{% endif %}
+    {% if r.action == 'delete' %}<p class="ap-warn">Deleting can’t be undone.</p>{% endif %}
+    <form method="post" action="{% url 'manage:approval_live' r.pk %}" onsubmit="this.querySelector('button').disabled=true">{% csrf_token %}<button class="m-btn {% if r.action == 'delete' %}m-btn-danger{% else %}ap-yes{% endif %}">{% if r.action == 'delete' %}{% if is_owner %}Delete now{% else %}OK, delete it{% endif %}{% else %}{% if is_owner %}Make it live now{% else %}OK, make it live{% endif %}{% endif %}</button></form>
+    {% if is_owner %}<form method="post" action="{% url 'manage:approval_decide' r.pk %}">{% csrf_token %}<button name="decision" value="reject" class="m-btn m-btn-outline">Decline instead</button></form>{% endif %}
+    {% else %}
+    <h2>{{ r.get_status_display }}</h2>
+    <p>{% if r.status == 'withdrawn' %}Taken back by {{ r.staff_name }} on{% elif r.status == 'approved' %}Approved by {{ r.decided_by }}. Live since{% else %}By {{ r.decided_by }} on{% endif %} {{ r.decided_at|date:"j M Y, g:i A" }}</p>
+    {% if r.owner_note %}<blockquote>{{ r.owner_note|linebreaksbr }}</blockquote>{% endif %}
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

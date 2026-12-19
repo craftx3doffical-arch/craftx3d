@@ -1,0 +1,114 @@
+{% extends 'store/base.html' %}
+{% load store_extras %}
+{% block title %}Your Orders — CraftX3D{% endblock %}
+{% block content %}
+
+{# Every back / swipe-back → Home page #}
+<script>
+(function () {
+  history.pushState({ ordersGuard: 1 }, '', window.location.href);
+  history.pushState({ ordersGuard: 2 }, '', window.location.href);
+  window.addEventListener('popstate', function () { window.location.replace('/'); });
+})();
+</script>
+
+<div class="mo">
+  <nav class="mo-crumb" aria-label="Breadcrumb"><a href="{% url 'store:account' %}">Your Account</a> <span>›</span> <b>Your Orders</b></nav>
+
+  <header class="mo-head">
+    <h1>Your Orders</h1>
+    {% if total %}
+    <form class="mo-search" method="get" role="search">
+      {% if tab != 'all' %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+      {% if when %}<input type="hidden" name="when" value="{{ when }}">{% endif %}
+      <label>{% icon "search" %}<input type="search" name="q" value="{{ q }}" placeholder="Search by product or order number" aria-label="Search your orders"></label>
+      <button type="submit">Search</button>
+    </form>
+    {% endif %}
+  </header>
+
+  {% if checking %}
+  <section class="mo-check" role="status">
+    <span>{% icon "clock" %}</span>
+    <div><b>We are checking your payment of ₹{{ checking.total|floatformat:"-2g" }}</b>
+      <p>Your order will show here once the payment is confirmed. Please don't pay again yet.</p></div>
+    <a href="{% url 'store:my_orders' %}" class="mo-btn">Check again</a>
+  </section>
+  {% endif %}
+
+  {% if total %}
+  <div class="mo-bar">
+    <nav class="mo-tabs" aria-label="Filter orders">
+      {% for key, label, n in tabs %}
+      <a href="?tab={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if when %}&amp;when={{ when }}{% endif %}"{% if key == tab %} class="on" aria-current="page"{% endif %}>{{ label }} <span>{{ n }}</span></a>
+      {% endfor %}
+    </nav>
+    <form method="get" class="mo-when">
+      {% if tab != 'all' %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+      {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+      <select name="when" aria-label="Order date" onchange="this.form.submit()">
+        {% for key, label in periods %}<option value="{{ key }}"{% if key == when %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+
+  {% for order in orders %}
+  <article class="mo-card">
+    <header class="mo-card-h">
+      <div><small>Order placed</small><span>{{ order.created_at|date:"j M Y" }}</span></div>
+      <div><small>Total paid</small><span>₹{{ order.total|floatformat:"-2g" }}</span></div>
+      <div class="mo-to"><small>Deliver to</small><span>{{ order.full_name }}</span></div>
+      <div class="mo-no"><small>Order #{{ order.order_id }}</small>
+        <span><a href="{% url 'store:order_detail' order.order_id %}">View details</a><a href="{% url 'store:customer_invoice' order.order_id %}" target="_blank">Invoice</a></span></div>
+    </header>
+    <div class="mo-card-b">
+      <div class="mo-main">
+        <h2 class="mo-st is-{{ order.tone }}">{{ order.head }}</h2>
+        <p class="mo-sub">{{ order.sub }}{% if order.tracking_number and order.status == 'shipped' %} {{ order.courier }} tracking number: <b>{{ order.tracking_number }}</b>{% endif %}</p>
+        {% for item in order.rows %}
+        <div class="mo-item">
+          {% with img=item.product.main_image %}
+          <a class="mo-img" href="{% url 'store:order_detail' order.order_id %}" tabindex="-1" aria-hidden="true">{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}{% icon "box" %}{% endif %}</a>
+          {% endwith %}
+          <div class="mo-item-t">
+            <a class="mo-name" href="{% url 'store:order_detail' order.order_id %}">{{ item.product_name }}</a>
+            <small>Quantity {{ item.quantity }} · ₹{{ item.total_price|floatformat:"-2g" }}</small>
+            {% if item.product.is_active or item.can_rate %}
+            <div class="mo-item-a">
+              {% if item.product.is_active %}<a href="{% url 'store:product_detail' item.product.slug %}">{% icon "refresh" %} Buy it again</a>{% endif %}
+              {% if item.can_rate %}<a href="{% url 'store:write_review' %}?product={{ item.product.pk }}">{% icon "star" %} Write a review</a>{% endif %}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mo-side">
+        <a href="{% url 'store:order_detail' order.order_id %}" class="mo-btn{% if order.tone == 'go' %} is-main{% endif %}">{% if order.tone == 'go' %}Track order{% else %}View order{% endif %}</a>
+        <a href="https://wa.me/{{ site_contact.whatsapp }}?text={{ 'Hi, I need help with order '|add:order.order_id|urlencode }}" target="_blank" rel="noopener" class="mo-btn">Get help</a>
+      </div>
+    </div>
+  </article>
+  {% empty %}
+  <div class="mo-none"><span>{% icon "search" %}</span><h2>No matching orders</h2><p>Try another word, date or tab.</p><a href="{% url 'store:my_orders' %}" class="mo-btn">Show all orders</a></div>
+  {% endfor %}
+
+  {% if orders.has_other_pages %}
+  <nav class="mo-pages" aria-label="Pages">
+    {% if orders.has_previous %}<a class="mo-btn" href="?page={{ orders.previous_page_number }}&amp;tab={{ tab }}&amp;q={{ q|urlencode }}&amp;when={{ when }}">Previous</a>{% endif %}
+    <span>Page {{ orders.number }} of {{ orders.paginator.num_pages }}</span>
+    {% if orders.has_next %}<a class="mo-btn" href="?page={{ orders.next_page_number }}&amp;tab={{ tab }}&amp;q={{ q|urlencode }}&amp;when={{ when }}">Next</a>{% endif %}
+  </nav>
+  {% endif %}
+
+  {% else %}
+  <div class="mo-none">
+    <span>{% icon "box" %}</span>
+    <h2>You have no orders yet</h2>
+    <p>Your orders show here once the payment is confirmed.</p>
+    <a href="{% url 'store:products' %}" class="mo-btn is-main">Start shopping</a>
+    <a href="{% url 'store:cart' %}" class="mo-btn">Go to cart</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

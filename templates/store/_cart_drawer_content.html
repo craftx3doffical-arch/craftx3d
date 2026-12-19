@@ -1,0 +1,138 @@
+{% load store_extras %}
+  <!-- Header -->
+  <div class="cart-drawer-header cd-head">
+    <div class="cd-head-t">
+      <h2 class="cart-drawer-title">Shopping cart</h2>
+      <span class="cd-head-n"><span id="cartCountLabel">{{ cart_count }}</span> <span data-cd-word>item{{ cart_count|pluralize }}</span></span>
+    </div>
+    <button type="button" class="cart-drawer-close cd-close" onclick="closeCartDrawer()" aria-label="Close cart">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+
+  <!-- Cart items -->
+  <div class="cart-drawer-body cd-body" id="cartDrawerBody">
+    {% if cart_items %}
+    <div id="cartItemsList" class="cd-list">
+      {% for item in cart_items %}
+      <div class="cart-drawer-item cd-item" id="drawer-item-{{ item.pk }}">
+        <a class="cart-drawer-img cd-img" href="{% url 'store:product_detail' item.product.slug %}">
+          {% if item.product.main_image %}
+          <img src="{{ item.product.main_image.image.url }}" alt="{{ item.product.name }}" loading="lazy">
+          {% else %}{% icon "box" %}{% endif %}
+        </a>
+        <div class="cd-info">
+          <a class="cart-drawer-item-name cd-name" href="{% url 'store:product_detail' item.product.slug %}">{{ item.product.name }}</a>
+          {% if item.selected_size %}<div class="cd-meta">Size: <b>{{ item.selected_size }}</b></div>{% endif %}
+          {% for label, value in item.customization_data.choices.items %}<div class="cd-meta">{{ label }}: <b>{{ value|truncatechars:40 }}</b></div>{% endfor %}
+          <div class="cd-price-row">
+            <span class="cart-drawer-price cd-price" id="drawer-price-{{ item.pk }}">₹{{ item.total_price|floatformat:"-2" }}</span>
+            {% if item.deal_saving and item.deal_percent %}<span class="cd-deal">{{ item.deal_percent }}% extra off applied</span>{% endif %}
+          </div>
+          {% if item.product.is_in_stock %}<div class="cd-stock">In stock</div>{% endif %}
+          <div class="cd-actions">
+            <div class="cart-drawer-qty cd-qty" role="group" aria-label="Quantity">
+              <button type="button" onclick="drawerUpdateCart({{ item.pk }},'decrease')" class="cart-drawer-qty-btn" aria-label="Decrease quantity">−</button>
+              <span id="drawer-qty-{{ item.pk }}" class="cart-drawer-qty-num">{{ item.quantity }}</span>
+              <button type="button" onclick="drawerUpdateCart({{ item.pk }},'increase')" class="cart-drawer-qty-btn" aria-label="Increase quantity">+</button>
+            </div>
+            <span class="cd-sep" aria-hidden="true"></span>
+            <button type="button" onclick="drawerUpdateCart({{ item.pk }},'remove')" class="cart-drawer-remove cd-link">Delete</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="cart-drawer-empty cd-empty" id="cartEmptyState">
+      <span class="cd-empty-ico">{% icon "cart" %}</span>
+      <div class="cd-empty-t">Your cart is empty</div>
+      <div class="cd-empty-s">Looks like you haven't added anything yet.</div>
+      <a href="{% url 'store:products' %}" class="cd-btn cd-btn-buy">Start shopping</a>
+      {% if not request.user.is_authenticated %}
+      <a href="{% url 'store:login' %}?next={{ request.path|urlencode }}" class="cd-btn cd-btn-ghost">Sign in to see your saved cart</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if cart_items %}
+  <!-- Bottom: coupons, notes, gift wrap (scroll) + price details and checkout (pinned) -->
+  <div class="cart-drawer-footer cd-foot">
+    <div class="cart-drawer-footer-scroll cd-foot-scroll">
+      <div class="cart-coupon-row cd-row" id="cartCouponRow">
+        <button type="button" class="cart-coupon-toggle cd-row-btn" onclick="toggleDrawerCoupon()">
+          <span class="cd-row-ico">{% icon "tag" %}</span>
+          <span class="cd-row-txt"><b>Apply coupon</b>{% if available_coupons %}<small>{{ available_coupons|length }} coupon{{ available_coupons|length|pluralize }} available</small>{% endif %}</span>
+          <span class="cd-row-chev" aria-hidden="true">{% icon "chev-right" %}</span>
+        </button>
+      </div>
+      <div id="drawerCouponSection" class="cd-coupon" style="{% if not cart.coupon %}display:none;{% endif %}">
+        <div id="drawerAppliedCouponBadge" class="cd-applied" style="{% if cart.coupon %}display:flex;{% else %}display:none;{% endif %}">
+          <span class="cd-applied-ico">✓</span>
+          <div class="cd-applied-t">
+            <b id="drawerAppliedCode">{{ cart.coupon.code|default:'' }}</b>
+            <small>You save ₹<span id="drawerAppliedSaving">{{ cart.discount_amount|floatformat:0|default:'0' }}</span></small>
+          </div>
+          <button onclick="removeDrawerCoupon()" class="coupon-remove-btn cd-link" title="Remove coupon" type="button">Remove</button>
+        </div>
+        <div id="drawerCouponFormRow" style="{% if cart.coupon %}display:none;{% endif %}">
+          <div class="cd-coupon-form">
+            <input type="text" id="drawerCouponInput" placeholder="Enter coupon code" class="cart-drawer-coupon-input cd-input" autocomplete="off" aria-label="Coupon code">
+            <button type="button" onclick="applyDrawerCoupon()" class="cart-drawer-coupon-btn cd-apply">Apply</button>
+          </div>
+          <div id="drawerCouponMsg" class="cd-coupon-msg"></div>
+        </div>
+        {% if available_coupons %}
+        <div id="drawerAvailableCoupons" style="{% if cart.coupon %}display:none;{% endif %}">
+          {% for c in available_coupons %}
+          <div class="drawer-coupon-card cd-cp" onclick="applyThisCoupon('{{ c.code|escapejs }}')" role="button" tabindex="0">
+            <div class="cd-cp-l">
+              <span class="cd-cp-code">{{ c.code }}</span>
+              <span class="cd-cp-off">{% if c.discount_type == 'flat' %}₹{{ c.discount_value|floatformat:"-2" }}{% else %}{{ c.discount_value|floatformat:"-2" }}%{% endif %} off</span>
+              <span class="cd-cp-min">{% if c.min_order_value %}On orders above ₹{{ c.min_order_value|floatformat:"-2" }}{% else %}On any order{% endif %}</span>
+            </div>
+            <span class="drawer-coupon-apply-btn cd-cp-btn">Apply</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="cd-row">
+        <button type="button" class="cd-row-btn" onclick="toggleDrawerNotes()">
+          <span class="cd-row-ico">{% icon "pen" %}</span>
+          <span class="cd-row-txt"><b>Add a note for the seller</b><small>Delivery or packing instructions</small></span>
+          <span class="cd-row-chev" aria-hidden="true">{% icon "chev-right" %}</span>
+        </button>
+        <div id="drawerNotesArea" class="cd-notes" style="display:none;">
+          <textarea id="drawerNotesInput" rows="2" class="form-input cd-input" placeholder="e.g. Please pack it as a gift" aria-label="Order note"></textarea>
+        </div>
+      </div>
+
+      {% if store_settings.gift_wrap_enabled %}
+      <label class="cd-row cd-gift" for="drawerGiftWrap">
+        <input type="checkbox" id="drawerGiftWrap" {% if cart.gift_wrap %}checked{% endif %} onchange="toggleDrawerGiftWrap()">
+        <span class="cd-row-ico">{% icon "gift" %}</span>
+        <span class="cd-row-txt"><b>Add gift wrap</b><small>Wrapped and ready to give</small></span>
+        <span class="cd-gift-p">₹{{ store_settings.gift_wrap_price|floatformat:"-2" }}</span>
+      </label>
+      {% endif %}
+    </div><!-- /cart-drawer-footer-scroll -->
+
+    <div class="cart-drawer-footer-pinned cd-pin">
+      <div class="cd-sum">
+        <div class="cd-sum-row"><span>Subtotal (<span data-cd-items>{{ cart_count }} item{{ cart_count|pluralize }}</span>)</span><span id="drawerSubtotal">₹{{ cart.subtotal|default:0|floatformat:"-2" }}</span></div>
+        <div class="cd-sum-row" id="drawerParcelChargeRow" style="display:{% if cart.parcel_charge_total %}flex{% else %}none{% endif %};"><span>Parcel &amp; packaging</span><span id="drawerParcelCharge">₹{{ cart.parcel_charge_total|default:0|floatformat:2 }}</span></div>
+        {% if cart.discount_amount %}<div class="cd-sum-row cd-save"><span>Coupon discount</span><span>−₹{{ cart.discount_amount|floatformat:"-2" }}</span></div>{% endif %}
+        <div class="cd-sum-row cd-total"><span>Total</span><span id="drawerTotal">₹{{ cart.total|default:0|floatformat:"-2" }}</span></div>
+      </div>
+      {% if request.user.is_authenticated %}
+      <a href="{% url 'store:checkout' %}" class="cart-drawer-checkout cd-btn cd-btn-buy"><span>Proceed to Buy (<span data-cd-items>{{ cart_count }} item{{ cart_count|pluralize }}</span>)</span></a>
+      {% else %}
+      <a href="{% url 'store:login' %}?next={% url 'store:checkout' %}" class="cart-drawer-checkout cd-btn cd-btn-buy">{% icon "lock" %} Sign in to checkout</a>
+      {% endif %}
+      <a href="{% url 'store:cart' %}" class="cd-viewcart">View full cart</a>
+    </div>
+  </div>
+  {% endif %}

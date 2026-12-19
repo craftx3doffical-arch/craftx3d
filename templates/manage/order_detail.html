@@ -1,0 +1,199 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Order #{{ order.order_id }} — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}{% if order.status == 'delivered' %}Delivered{% elif order.status == 'cancelled' %}Cancelled{% else %}Orders{% endif %}{% endblock %}
+{% block breadcrumb_current %}#{{ order.order_id }}{% endblock %}
+{% block content %}
+{% with editable=can.orders %}
+<a href="{% if order.status == 'delivered' %}{% url 'manage:delivered_orders' %}{% elif order.status == 'cancelled' %}{% url 'manage:cancelled_orders' %}{% else %}{% url 'manage:orders' %}{% endif %}" class="od-back">‹ Back to {% if order.status == 'delivered' %}Delivered{% elif order.status == 'cancelled' %}Cancelled{% else %}Orders{% endif %}</a>
+
+<div class="od-head">
+  <div>
+    <h1 class="page-title od-title">Order #{{ order.order_id }} <span class="oc-stage st-{{ order.status }}"><b>{{ order.stage_label }}</b></span></h1>
+    <p class="page-sub">Placed {{ order.created_at|date:"l, d M Y \a\t g:i A" }} · {{ order.units }} unit{{ order.units|pluralize }} · ₹{{ order.total|floatformat:"-2" }} {% if order.payment_status == 'paid' %}paid{% else %}{{ order.get_payment_status_display|lower }}{% endif %}</p>
+  </div>
+  <div class="od-actions">
+    {% if order.next_step and order.payment_status == 'paid' and editable != 'view' %}
+    <button type="button" class="m-btn m-btn-primary" data-op-move="{{ order.next_step.0 }}" data-oid="{{ order.order_id }}" data-courier="{{ order.courier }}" data-tracking="{{ order.tracking_number }}"{% if order.next_step.0 == 'delivered' %} data-confirm="Mark order #{{ order.order_id }} as delivered? It will move to the Delivered page."{% endif %}>{{ order.next_step.1 }}</button>
+    {% endif %}
+    <a href="{% url 'manage:order_invoice' order.order_id %}" class="m-btn m-btn-outline" target="_blank">{% icon "file" %} Invoice</a>
+    <a href="{% url 'manage:printing_invoice' order.order_id %}" class="m-btn m-btn-outline" target="_blank">{% icon "printer" %} Shipping label</a>
+    <div class="oc-more">
+      <button type="button" class="m-btn m-btn-outline oc-more-btn" aria-haspopup="true" aria-expanded="false">More ▾</button>
+      <div class="oc-menu oc-menu-wide" role="menu">
+        <form method="post" action="{% url 'manage:resend_order_email' order.order_id %}" onsubmit="return confirm('Send the order confirmation email to {{ order.email|escapejs }} again?');">{% csrf_token %}<button type="submit" role="menuitem">Resend confirmation email</button></form>
+        {% if editable != 'view' %}
+        <div class="oc-menu-label">Move order to</div>
+        {% for key, label in move_to %}{% if key != 'cancelled' %}
+        <button type="button" role="menuitem" data-op-move="{{ key }}" data-oid="{{ order.order_id }}" data-courier="{{ order.courier }}" data-tracking="{{ order.tracking_number }}" data-confirm="Move order #{{ order.order_id }} to {{ label }}?{% if order.status == 'cancelled' %} Its items will be taken out of stock again.{% endif %}">{{ label }}</button>
+        {% endif %}{% endfor %}
+        {% if order.status != 'cancelled' %}<button type="button" class="oc-menu-danger" role="menuitem" data-op-move="cancelled" data-oid="{{ order.order_id }}">Cancel order</button>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if order.status == 'delivered' %}
+<div class="od-banner od-banner-ok">{% icon "check-circle" %}<span><b>Delivered {{ order.delivered_at|date:"d M Y, g:i A" }}.</b> This order is on the Delivered page.</span></div>
+{% elif order.status == 'cancelled' %}
+<div class="od-banner od-banner-bad">{% icon "x-circle" %}<span><b>Cancelled {{ order.stage_since|date:"d M Y, g:i A" }}{% if order.stage_by %} by {{ order.stage_by }}{% endif %}.</b>{% if order.stage_note %} Reason: {{ order.stage_note }}.{% endif %} Items were put back into stock.</span></div>
+{% elif order.payment_status != 'paid' %}
+<div class="od-banner od-banner-warn">{% icon "hourglass" %}<span><b>Payment not received.</b> This order is not on the Orders page until it is paid.</span></div>
+{% endif %}
+
+<!-- Progress -->
+<div class="m-card od-track">
+  <ol class="od-steps{% if order.status == 'cancelled' %} is-cancelled{% endif %}">
+    {% for s in steps %}
+    <li class="od-step od-{{ s.state }}">
+      <span class="od-dot">{% if s.state == 'done' %}✓{% elif s.state == 'cancelled' %}✕{% else %}{{ forloop.counter }}{% endif %}</span>
+      <b>{{ s.label }}</b>
+      <small>{% if s.at %}{{ s.at|date:"d M, g:i A" }}{% elif s.state == 'todo' %}—{% endif %}</small>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+
+<div class="od-grid">
+  <div class="od-col">
+    <!-- Items -->
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Items in this order</h2><span>{{ order.items.all|length }} product{{ order.items.all|length|pluralize }}</span></div>
+      {% for item in order.items.all %}
+      <div class="od-item">
+        <div class="od-item-row">
+          <div class="od-item-img">
+            {% with img=item.product.main_image %}{% if item.product and img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}{% icon "box" %}{% endif %}{% endwith %}
+          </div>
+          <div class="od-item-t">
+            {% if item.product %}<a href="{% url 'manage:product_edit' item.product.pk %}" class="od-item-name">{{ item.product_name }}</a>{% else %}<span class="od-item-name">{{ item.product_name }}</span>{% endif %}
+            <div class="od-item-sub">
+              <span>Qty <b>{{ item.quantity }}</b></span>
+              <span>₹{{ item.unit_price|floatformat:"-2" }} each</span>
+              {% if item.parcel_charge %}<span>Packing ₹{{ item.parcel_charge|floatformat:"-2" }} each</span>{% endif %}
+              {% if item.deal_title %}<span class="oc-tag">{{ item.deal_title }}{% if item.deal_percent %} · {{ item.deal_percent }}% off{% endif %}</span>{% endif %}
+            </div>
+          </div>
+          <div class="od-item-amt">₹{{ item.total_price|floatformat:"-2" }}</div>
+        </div>
+
+        {% if item.customization_data %}
+        <div class="od-custom">
+          <div class="od-custom-h">Customer's customisation</div>
+          {% with cd=item.customization_data %}
+          <dl class="od-custom-list">
+          {% if cd.choices %}
+            {% for label, value in cd.choices.items %}{% if 'photo' not in label|lower and 'logo' not in label|lower and 'image' not in label|lower %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}{% endfor %}
+          {% else %}
+            {% for k, v in cd.items %}{% if v and k != '_builder' and k != 'uploaded_photos' and k != 'uploaded_files' and 'photo' not in k|lower and 'logo' not in k|lower and 'image' not in k|lower %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endif %}{% endfor %}
+          {% endif %}
+          </dl>
+          {% endwith %}
+        </div>
+        {% endif %}
+
+        {% if item.images.exists %}
+        <div class="od-files">
+          <div class="od-custom-h">Photos / files from the customer</div>
+          <div class="od-files-row">
+            {% for img in item.images.all %}
+            <figure class="od-file">
+              <a href="{{ img.image.url }}" target="_blank"><img src="{{ img.image.url }}" alt="{{ img.slot_label|default:'Customer photo' }}" loading="lazy"></a>
+              <figcaption>{{ img.slot_label|default:"Photo" }}</figcaption>
+              <a href="{{ img.image.url }}" download class="od-file-dl">Download</a>
+            </figure>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+      <dl class="od-totals">
+        <div><dt>Items</dt><dd>₹{{ order.subtotal|floatformat:"-2" }}</dd></div>
+        {% if order.parcel_charge_total %}<div><dt>Parcel &amp; packing</dt><dd>₹{{ order.parcel_charge_total|floatformat:"-2" }}</dd></div>{% endif %}
+        {% if order.gift_wrap %}<div><dt>Gift wrap</dt><dd>₹{{ order.gift_wrap_price|floatformat:"-2" }}</dd></div>{% endif %}
+        {% if order.discount_amount %}<div class="od-save"><dt>Coupon {{ order.coupon_code }}</dt><dd>−₹{{ order.discount_amount|floatformat:"-2" }}</dd></div>{% endif %}
+        <div class="od-grand"><dt>Order total</dt><dd>₹{{ order.total|floatformat:"-2" }}</dd></div>
+      </dl>
+    </section>
+
+    <!-- Shipping -->
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Shipping &amp; tracking</h2>{% if order.tracking_number %}<span>{{ order.courier|default:"Courier" }} · {{ order.tracking_number }}</span>{% endif %}</div>
+      <form method="post" action="{% url 'manage:order_status' order.order_id %}" class="od-form">
+        {% csrf_token %}
+        <div class="od-form-row">
+          <label class="op-f"><span>Courier</span><input type="text" name="courier" class="m-field" maxlength="100" value="{{ order.courier }}" placeholder="e.g. Delhivery, India Post" list="opCouriers"></label>
+          <label class="op-f"><span>Tracking / AWB number</span><input type="text" name="tracking_number" class="m-field" maxlength="100" value="{{ order.tracking_number }}" placeholder="AWB / tracking ID"></label>
+        </div>
+        <label class="op-f"><span>Internal note <em>only Seller Hub can see this</em></span><textarea name="staff_note" class="m-field" rows="2" placeholder="e.g. Customer asked for blue ribbon">{{ order.staff_note }}</textarea></label>
+        {% if editable != 'view' %}<button type="submit" class="m-btn m-btn-outline">Save</button>{% endif %}
+      </form>
+    </section>
+  </div>
+
+  <aside class="od-col od-side">
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Customer</h2></div>
+      <div class="od-box">
+        <b>{{ order.full_name }}</b>
+        <a href="tel:{{ order.phone }}">{{ order.phone }}</a>
+        {% if order.alternate_phone %}<a href="tel:{{ order.alternate_phone }}">{{ order.alternate_phone }} <em>(alternate)</em></a>{% endif %}
+        {% if order.email %}<a href="mailto:{{ order.email }}">{{ order.email }}</a>{% endif %}
+        {% if order.user %}<span class="od-muted">Has an account · {{ order.user.orders.count }} order{{ order.user.orders.count|pluralize }}</span>{% else %}<span class="od-muted">Guest checkout</span>{% endif %}
+      </div>
+    </section>
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Deliver to</h2><button type="button" class="od-copy" data-copy="{{ order.full_name }}, {{ order.address }}, {{ order.city }}, {{ order.state }} - {{ order.pincode }}. Phone {{ order.phone }}">Copy</button></div>
+      <address class="od-box od-addr">
+        <b>{{ order.full_name }}</b>
+        {{ order.address|linebreaksbr }}<br>
+        {{ order.city }}, {{ order.state }} {{ order.pincode }}
+      </address>
+    </section>
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Payment</h2><span class="m-badge {% if order.payment_status == 'paid' %}badge-success{% elif order.payment_status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">{{ order.get_payment_status_display }}</span></div>
+      <dl class="od-kv">
+        <div><dt>Method</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+        <div><dt>Amount</dt><dd>₹{{ order.total|floatformat:"-2" }}</dd></div>
+        {% if order.razorpay_payment_id %}<div><dt>Payment ID</dt><dd class="od-mono">{{ order.razorpay_payment_id }}</dd></div>{% endif %}
+        {% if order.coupon_code %}<div><dt>Coupon</dt><dd>{{ order.coupon_code }}</dd></div>{% endif %}
+      </dl>
+    </section>
+    {% if order.notes %}
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Note from the customer</h2></div>
+      <p class="od-box od-quote">{{ order.notes }}</p>
+    </section>
+    {% endif %}
+    <section class="m-card od-card">
+      <div class="od-card-h"><h2>Order history</h2></div>
+      <ol class="od-hist">
+        {% for t in timeline %}
+        <li class="od-h-{{ t.status }}">
+          <b>{{ t.label }}</b>
+          <span>{{ t.at|date:"d M Y, g:i A" }}{% if t.by %} · by {{ t.by }}{% endif %}</span>
+          {% if t.note %}<em>{{ t.note }}</em>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+  </aside>
+</div>
+{% endwith %}
+{% include 'manage/_order_actions.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('op:moved', function () { location.reload(); });
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('.oc-more-btn');
+  document.querySelectorAll('.oc-more.open').forEach(function (m) { if (!t || m !== t.parentNode) m.classList.remove('open'); });
+  if (t) t.parentNode.classList.toggle('open');
+  var c = e.target.closest('[data-copy]');
+  if (c && navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(function () { c.textContent = 'Copied'; setTimeout(function () { c.textContent = 'Copy'; }, 1500); });
+});
+</script>
+{% endblock %}

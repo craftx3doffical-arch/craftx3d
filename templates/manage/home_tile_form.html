@@ -1,0 +1,132 @@
+{% extends 'manage/base.html' %}
+{% block title %}{% if is_new %}Add{% else %}Edit{% endif %} Home Tile — CraftX3D Staff Portal{% endblock %}
+{% block breadcrumb_parent %}Home Page Tiles{% endblock %}
+{% block breadcrumb_current %}{% if is_new %}Add tile{% else %}{{ tile.title }}{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1 class="page-title">{% if is_new %}Add Home Tile{% else %}Edit Home Tile{% endif %}</h1>
+  <p class="page-sub">Shown on the store home page. Changes go live as soon as you save.</p></div>
+  <a href="{% url 'manage:home_tiles' %}" class="m-btn m-btn-outline">← Back to tiles</a>
+</div>
+
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start;" class="tile-form-grid">
+    <div class="form-section-card">
+      <div class="form-section-header">Tile details</div>
+      <div class="form-section-body">
+        <div class="m-form-group-light" {% if section_choices|length < 2 %}hidden{% endif %}>
+          <label class="m-form-label-light">Section</label>
+          <select name="section" class="m-field" id="tileSection">
+            {% for val, label in section_choices %}<option value="{{ val }}" {% if tile.section == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Title *</label>
+            <input type="text" name="title" class="m-field" maxlength="80" required value="{{ tile.title }}" placeholder="Under ₹499" data-preview="title">
+            <p class="m-form-hint">Price tiles: used as the image's alt text, and as the caption if Caption is blank.</p></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Caption / subtitle</label>
+            <input type="text" name="subtitle" class="m-field" maxlength="120" value="{{ tile.subtitle }}" placeholder="Mega savings" data-preview="subtitle">
+            <p class="m-form-hint">Shown under the tile, e.g. "Budget buys".</p></div>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Max price (₹)</label>
+            <input type="number" name="max_price" class="m-field" min="0" step="1" value="{% if tile.max_price is not None %}{{ tile.max_price|floatformat:'-2' }}{% endif %}" placeholder="499">
+            <p class="m-form-hint">Opens products at or below this price, and draws the big "Under ₹499" art.</p></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Custom link (optional)</label>
+            <input type="text" name="link" class="m-field" maxlength="300" value="{{ tile.link }}" placeholder="/products/?category=lamps">
+            <p class="m-form-hint">Overrides max price. Use a store path like /products/?q=vase.</p></div>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Background colour</label>
+            <input type="color" name="bg_color" class="m-field" value="{{ tile.bg_color|default:'#FFF3E8' }}" style="height:42px;padding:4px;" data-preview="bg" id="tileBg">
+            <div class="hs-swatches" style="margin-top:6px;">
+              <button type="button" class="ut-sw" data-c="#E8173F" style="background:#E8173F" title="Sale red"></button>
+              <button type="button" class="ut-sw" data-c="#D6086A" style="background:#D6086A" title="Pink"></button>
+              <button type="button" class="ut-sw" data-c="#6A1B9A" style="background:#6A1B9A" title="Purple"></button>
+              <button type="button" class="ut-sw" data-c="#1A3FD6" style="background:#1A3FD6" title="Blue"></button>
+              <button type="button" class="ut-sw" data-c="#00897B" style="background:#00897B" title="Teal"></button>
+              <button type="button" class="ut-sw" data-c="#F26B0F" style="background:#F26B0F" title="Orange"></button>
+            </div></div>
+          <div class="m-form-group-light"><label class="m-form-label-light">Price text colour</label>
+            <input type="color" name="text_color" class="m-field" value="{{ tile.text_color|default:'#FFE11B' }}" style="height:42px;padding:4px;" data-preview="fg">
+            <p class="m-form-hint">Colour of the big "₹499".</p></div>
+        </div>
+        <div class="m-form-row">
+          <div class="m-form-group-light"><label class="m-form-label-light">Display order</label>
+            <input type="number" name="display_order" class="m-field" min="0" value="{{ tile.display_order|default:0 }}">
+            <p class="m-form-hint">Lower numbers show first.</p></div>
+        </div>
+        <div class="m-form-group-light">
+          <label class="m-form-label-light">Image (optional)</label>
+          {% if tile.image %}<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><img src="{{ tile.image.url }}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;"><label style="font-size:.8rem;"><input type="checkbox" name="remove_image" value="1"> Remove image</label></div>{% endif %}
+          <input type="file" name="image" class="m-field" accept="image/*">
+          <p class="m-form-hint">Optional. A square image replaces the auto-drawn "Under ₹…" art. Promo tiles look best with a square product photo.</p>
+        </div>
+        <div class="m-form-group-light">
+          <div class="toggle-switch"><input type="checkbox" class="toggle-input" id="tileActive" name="is_active" {% if tile.is_active %}checked{% endif %}><label class="toggle-track" for="tileActive"></label><span class="toggle-label">Show on the home page</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section-card">
+      <div class="form-section-header">Preview</div>
+      <div class="form-section-body">
+        <div id="pricePreview" class="ut-pv" {% if tile.section != 'price' %}hidden{% endif %}>
+          <div class="ut-pv-art" id="pvArt" style="background-color:{{ tile.bg_color|default:'#E8173F' }};{% if tile.image %}background-image:url('{{ tile.image.url }}');{% endif %}">
+            <span class="ut-pv-under" {% if tile.image %}hidden{% endif %}>Under</span>
+            <span class="ut-pv-price" id="pvPrice" style="color:{{ tile.text_color|default:'#FFE11B' }}" {% if tile.image %}hidden{% endif %}>{% if tile.price_text %}{{ tile.price_text }}{% else %}₹499{% endif %}</span>
+          </div>
+          <div class="ut-pv-cap" id="pvCap">{{ tile.caption|default:"Caption" }}</div>
+        </div>
+        <div id="tilePreview" {% if tile.section == 'price' %}hidden{% endif %} style="border-radius:10px;padding:18px 12px;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:{{ tile.bg_color|default:'#FFF3E8' }};border:1px solid rgba(0,0,0,.06);color:#1C1C1E;">
+          <span id="pvTitle" style="font-size:1.12rem;font-weight:800;">{{ tile.title|default:"Under ₹499" }}</span>
+          <span id="pvSub" style="font-size:.78rem;color:#4A4F57;margin-top:4px;">{{ tile.subtitle }}</span>
+        </div>
+        <button type="submit" class="m-btn m-btn-primary" style="width:100%;justify-content:center;margin-top:16px;padding:11px;">{% if is_new %}Add Tile{% else %}Save Changes{% endif %}</button>
+      </div>
+    </div>
+  </div>
+</form>
+<style>@media (max-width: 900px){ .tile-form-grid{ grid-template-columns:1fr !important; } }</style>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  var pv = document.getElementById('tilePreview'), t = document.getElementById('pvTitle'), s = document.getElementById('pvSub');
+  var pp = document.getElementById('pricePreview'), art = document.getElementById('pvArt'),
+      price = document.getElementById('pvPrice'), cap = document.getElementById('pvCap');
+  var titleIn = document.querySelector('[name=title]'), subIn = document.querySelector('[name=subtitle]'),
+      maxIn = document.querySelector('[name=max_price]'), bgIn = document.getElementById('tileBg'),
+      sec = document.getElementById('tileSection');
+  function refresh(){
+    var isPrice = sec.value === 'price';
+    pp.hidden = !isPrice; pv.hidden = isPrice;
+    t.textContent = titleIn.value || 'Tile title';
+    s.textContent = subIn.value;
+    pv.style.background = bgIn.value;
+    art.style.backgroundColor = bgIn.value;
+    var m = (maxIn.value || '').trim();
+    price.textContent = m ? '\u20B9' + String(parseFloat(m)) : (titleIn.value || '\u20B9499');
+    cap.textContent = subIn.value || titleIn.value || 'Caption';
+  }
+  document.querySelectorAll('[data-preview], [name=max_price], #tileSection').forEach(function(el){
+    el.addEventListener('input', function(){
+      if (el.getAttribute('data-preview') === 'fg') price.style.color = el.value;
+      refresh();
+    });
+    el.addEventListener('change', refresh);
+  });
+  document.querySelectorAll('.ut-sw').forEach(function(b){
+    b.addEventListener('click', function(){ bgIn.value = b.dataset.c; refresh(); });
+  });
+  var file = document.querySelector('[name=image]');
+  file.addEventListener('change', function(){
+    var f = file.files && file.files[0];
+    var show = !!f;
+    if (f) art.style.backgroundImage = 'url(' + URL.createObjectURL(f) + ')';
+    art.querySelectorAll('span').forEach(function(sp){ sp.hidden = show; });
+  });
+})();
+</script>
+{% endblock %}

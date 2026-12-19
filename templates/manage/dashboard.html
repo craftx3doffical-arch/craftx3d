@@ -1,0 +1,292 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Dashboard — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Seller Hub{% endblock %}
+{% block breadcrumb_current %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="db-head">
+  <div>
+    <p class="db-date">{{ today|date:"l, d F Y" }}</p>
+    <h1 class="page-title">{{ greeting }}, {% if me_staff %}{{ me_staff.display_name }}{% else %}{{ request.session.staff_username }}{% endif %}</h1>
+    <p class="page-sub">{% if actions.total %}You have <b>{{ actions.total }}</b> thing{{ actions.total|pluralize }} to look at.{% elif can.orders or can.inventory or can.reviews or can.enquiries %}Everything is up to date.{% else %}Here's your work for today.{% endif %}</p>
+  </div>
+  <div class="db-head-r">
+    {% if can.orders %}
+    <nav class="in-periods" aria-label="Time range">
+      {% for key, label in periods %}<a href="?d={{ key }}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% if can.products == 'edit' or can.products == 'full' %}<a href="{% url 'manage:product_add' %}" class="m-btn m-btn-primary">+ Add product</a>{% endif %}
+  </div>
+</div>
+
+{% if not is_owner %}
+<div class="m-card dash-access">
+  <div class="m-card-title">Your access</div>
+  <div class="dash-access-sub">{{ me_staff.role_label }}{% if me_staff.job_title %} · {{ me_staff.job_title }}{% endif %}{% if my_checkin %} · Checked in at {{ my_checkin.check_in|time:"g:i A" }}{% endif %}</div>
+  <div class="dash-access-list">
+    {% for label, lvl, lvl_label in me_staff.access_list %}<span class="lvl-chip lvl-{{ lvl }}">{{ label }} <b>{{ lvl_label }}</b></span>{% empty %}<span class="dash-access-none">The owner hasn't given you access to any section yet.</span>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if approvals_ready %}
+<a href="{% url 'manage:approvals' %}?tab=ready" class="db-appr"><svg width="20" height="20"><use href="#mi-shield"/></svg><span>The owner approved <b>{{ approvals_ready }}</b> of your changes. Click OK to make {{ approvals_ready|pluralize:"it,them" }} live.</span><em>Open ›</em></a>
+{% endif %}
+{% if is_owner and approvals_waiting %}
+<a href="{% url 'manage:approvals' %}" class="db-appr"><svg width="20" height="20"><use href="#mi-shield"/></svg><span><b>{{ approvals_waiting }}</b> staff change{{ approvals_waiting|pluralize }} waiting for your approval</span><em>Review ›</em></a>
+{% endif %}
+
+{% if is_owner and security_alerts %}
+<a href="{% url 'manage:team_security' %}" class="db-appr db-sec"><svg width="20" height="20"><use href="#mi-alert"/></svg><span><b>{{ security_alerts }}</b> new security alert{{ security_alerts|pluralize }}: someone tried to get in without permission</span><em>See who ›</em></a>
+{% endif %}
+
+<!-- Needs your attention -->
+{% if can.orders or can.inventory or can.reviews or can.enquiries %}
+<section class="db-todo" aria-label="Needs your attention">
+  {% if can.orders %}
+  <a href="{% url 'manage:orders' %}?status=pending" class="db-t {% if actions.pending %}db-t-hot{% endif %}">
+    <span class="db-t-ico db-ic-orange"><svg width="20" height="20"><use href="#mi-cart"/></svg></span>
+    <b>{{ actions.pending }}</b><span>New orders to start</span>
+    {% if actions.waiting_long %}<em class="db-t-warn">{{ actions.waiting_long }} waiting over 2 days</em>{% elif actions.pending %}<em>Start printing ›</em>{% else %}<em class="db-t-ok">All started</em>{% endif %}
+  </a>
+  <a href="{% url 'manage:orders' %}?status=printing" class="db-t">
+    <span class="db-t-ico db-ic-violet"><svg width="20" height="20"><use href="#mi-tool"/></svg></span>
+    <b>{{ actions.printing }}</b><span>Being printed</span><em>{% if actions.printing %}Ready to ship? ›{% else %}Nothing printing{% endif %}</em>
+  </a>
+  <a href="{% url 'manage:orders' %}?status=shipped" class="db-t">
+    <span class="db-t-ico db-ic-blue"><svg width="20" height="20"><use href="#mi-truck"/></svg></span>
+    <b>{{ actions.shipped }}</b><span>On the way</span><em>{{ actions.delivered_today }} delivered today</em>
+  </a>
+  {% endif %}
+  {% if can.inventory %}
+  <a href="{% url 'manage:inventory' %}" class="db-t {% if actions.out_of_stock %}db-t-bad{% endif %}">
+    <span class="db-t-ico db-ic-red"><svg width="20" height="20"><use href="#mi-alert"/></svg></span>
+    <b>{{ actions.out_of_stock }}</b><span>Out of stock</span><em>{% if actions.low_stock %}{{ actions.low_stock }} running low{% elif actions.out_of_stock %}Restock ›{% else %}<span class="db-t-ok">Stock looks fine</span>{% endif %}</em>
+  </a>
+  {% endif %}
+  {% if can.reviews %}
+  <a href="{% url 'manage:reviews' %}?status=pending" class="db-t">
+    <span class="db-t-ico db-ic-yellow"><svg width="20" height="20"><use href="#mi-star"/></svg></span>
+    <b>{{ actions.reviews }}</b><span>Reviews to approve</span><em>{% if actions.reviews %}Approve or reject ›{% else %}<span class="db-t-ok">None waiting</span>{% endif %}</em>
+  </a>
+  {% endif %}
+  {% if can.enquiries %}
+  <a href="{% url 'manage:enquiries' %}" class="db-t">
+    <span class="db-t-ico db-ic-teal"><svg width="20" height="20"><use href="#mi-chat"/></svg></span>
+    <b>{{ actions.enquiries|add:actions.custom }}</b><span>New messages</span><em>{% if actions.custom %}{{ actions.custom }} custom request{{ actions.custom|pluralize }}{% elif actions.enquiries %}Reply ›{% else %}<span class="db-t-ok">Inbox clear</span>{% endif %}</em>
+  </a>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if can.orders %}
+<!-- Performance -->
+<div class="in-kpis db-kpis">
+  {% with d=cur.sales_delta %}<div class="in-kpi"><span>Sales</span><b>₹{{ cur.sales|floatformat:"0" }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.orders_delta %}<div class="in-kpi"><span>Orders</span><b>{{ cur.orders }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.units_delta %}<div class="in-kpi"><span>Units sold</span><b>{{ cur.units }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% with d=cur.aov_delta %}<div class="in-kpi"><span>Average order</span><b>{% if cur.orders %}₹{{ cur.aov|floatformat:"0" }}{% else %}—{% endif %}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  {% if can.customers %}
+  {% with d=cur.visitors_delta %}<div class="in-kpi"><span>Store visitors</span><b>{{ cur.visitors }}</b>{% include 'manage/_delta.html' %}</div>{% endwith %}
+  <div class="in-kpi"><span>Visitors who ordered</span><b>{% if cur.conversion is not None %}{{ cur.conversion }}%{% else %}—{% endif %}</b><small>orders ÷ visitors</small></div>
+  {% endif %}
+</div>
+<p class="db-note">{% if period == '1' %}Today so far{% else %}Last {{ period }} days{% endif %}, compared with the {% if period == '1' %}day before{% else %}{{ period }} days before{% endif %}. Paid orders, not counting cancelled.</p>
+{% endif %}
+
+<div class="db-grid">
+  {% if can.orders %}
+  <section class="m-card in-card db-chart">
+    <div class="in-card-h">
+      <div><h2>{% if period == '30' %}Last 30 days{% else %}Last 7 days{% endif %}</h2><p>Point at a day to see its sales, orders and visitors.</p></div>
+      <div class="in-metrics" role="tablist" aria-label="Measure">
+        <button type="button" class="on" data-m="sales" role="tab" aria-selected="true">Sales</button>
+        <button type="button" data-m="orders" role="tab" aria-selected="false">Orders</button>
+        {% if can.customers %}<button type="button" data-m="visitors" role="tab" aria-selected="false">Visitors</button>{% endif %}
+      </div>
+    </div>
+    <div class="in-chart" id="dbChart"></div>
+  </section>
+  {% endif %}
+
+  <div class="db-side">
+    {% if can.orders %}
+    <section class="m-card in-card">
+      <div class="in-card-h"><div><h2>Order pipeline</h2><p>Paid orders being worked on</p></div><a class="tm-link" href="{% url 'manage:orders' %}">All orders</a></div>
+      <ol class="db-pipe">
+        <li><a href="{% url 'manage:orders' %}?status=pending"><span class="oc-stage st-pending"><b>New</b></span><b>{{ actions.pending }}</b></a></li>
+        <li><a href="{% url 'manage:orders' %}?status=printing"><span class="oc-stage st-printing"><b>Printing</b></span><b>{{ actions.printing }}</b></a></li>
+        <li><a href="{% url 'manage:orders' %}?status=shipped"><span class="oc-stage st-shipped"><b>Shipped</b></span><b>{{ actions.shipped }}</b></a></li>
+        <li><a href="{% url 'manage:delivered_orders' %}"><span class="oc-stage st-delivered"><b>Delivered today</b></span><b>{{ actions.delivered_today }}</b></a></li>
+      </ol>
+    </section>
+    {% endif %}
+    {% if can.customers %}
+    <section class="m-card in-card">
+      <div class="in-card-h"><div><h2>Your store right now</h2><p>Visitors today</p></div><a class="tm-link" href="{% url 'manage:insights' %}?d=1">Insights</a></div>
+      <div class="db-live">
+        <div><span class="in-live"><i class="tm-live-dot"></i><b>{{ traffic.live }}</b> online</span></div>
+        <dl>
+          <div><dt>Visitors today</dt><dd>{{ traffic.visitors_today }}</dd></div>
+          <div><dt>Pages opened</dt><dd>{{ traffic.views_today }}</dd></div>
+        </dl>
+        {% if traffic.top_product %}<p class="db-live-top">Most viewed today: <a href="{% url 'manage:product_edit' traffic.top_product.pk %}">{{ traffic.top_product.name|truncatechars:34 }}</a> · {{ traffic.top_product_views }} view{{ traffic.top_product_views|pluralize }}</p>{% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+{% if wanted %}
+<!-- What shoppers want -->
+<div class="db-grid2">
+  <section class="m-card in-card">
+    <div class="in-card-h"><div class="it-h"><span class="db-t-ico db-ic-red"><svg width="18" height="18"><use href="#mi-heart"/></svg></span><div><h2>Most favourited</h2><p>{{ wanted.favs }} favourite{{ wanted.favs|pluralize }} from {{ wanted.fav_people }} customer{{ wanted.fav_people|pluralize }}</p></div></div><a class="tm-link" href="{% url 'manage:interest' %}?show=favs&d={{ period }}">See all</a></div>
+    <ol class="db-top">
+      {% for t in wanted.top_favs %}
+      <li>
+        <span class="db-rank">{{ forloop.counter }}</span>
+        {% with img=t.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+        <span class="db-top-t"><a href="{% url 'manage:interest_item' t.p.pk %}?d={{ period }}">{{ t.p.name|truncatechars:40 }}</a><span class="in-bar"><i style="width:{{ t.pct }}%"></i></span></span>
+        <span class="db-top-n it-top-n"><b>{{ t.favs }}</b>{% if t.favs_new %}<small>+{{ t.favs_new }} {% if period == '1' %}today{% else %}in {{ period }} days{% endif %}</small>{% endif %}</span>
+      </li>
+      {% empty %}<li class="tm-empty">No favourites yet. Products show here when a customer taps the heart.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div class="it-h"><span class="db-t-ico db-ic-orange"><svg width="18" height="18"><use href="#mi-cart"/></svg></span><div><h2>In customers’ carts</h2><p>{{ wanted.units }} item{{ wanted.units|pluralize }} in {{ wanted.carts }} cart{{ wanted.carts|pluralize }}, worth ₹{{ wanted.value|floatformat:"0g" }}</p></div></div><a class="tm-link" href="{% url 'manage:interest' %}?show=carts&d={{ period }}">See all</a></div>
+    <ol class="db-top">
+      {% for t in wanted.top_carts %}
+      <li>
+        <span class="db-rank">{{ forloop.counter }}</span>
+        {% with img=t.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+        <span class="db-top-t"><a href="{% url 'manage:interest_item' t.p.pk %}?d={{ period }}">{{ t.p.name|truncatechars:40 }}</a><span class="in-bar"><i style="width:{{ t.pct }}%"></i></span></span>
+        <span class="db-top-n it-top-n"><b>{{ t.carts }}</b><small>cart{{ t.carts|pluralize }} · {{ t.units }} unit{{ t.units|pluralize }}</small></span>
+      </li>
+      {% empty %}<li class="tm-empty">No products in carts right now.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+{% endif %}
+
+<div class="db-grid3">
+  {% if can.orders %}
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Latest orders</h2></div><a class="tm-link" href="{% url 'manage:orders' %}">See all</a></div>
+    <ul class="db-orders">
+      {% for o in recent_orders %}
+      <li>
+        <a href="{% url 'manage:order_detail' o.order_id %}">
+          {% with it=o.thumbs.0 %}{% if it and it.product.main_image %}<img src="{{ it.product.main_image.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+          <span class="db-o-t"><b>{{ o.first_item.product_name|default:"Order"|truncatechars:30 }}{% if o.more_items %} +{{ o.more_items }}{% endif %}</b><small>#{{ o.order_id }} · {{ o.full_name }} · {{ o.created_at|ago }}</small></span>
+          <span class="db-o-r"><b>₹{{ o.total|floatformat:"0" }}</b><span class="oc-stage st-{{ o.status }}"><b>{{ o.stage_label }}</b></span></span>
+        </a>
+      </li>
+      {% empty %}<li class="tm-empty">No orders yet. They show here as soon as a customer pays.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Best sellers</h2><p>{% if period == '1' %}Today{% else %}Last {{ period }} days{% endif %}, by units</p></div>{% if can.customers %}<a class="tm-link" href="{% url 'manage:insights' %}?d={% if period == '1' %}1{% else %}{{ period }}{% endif %}&sort=units">More</a>{% endif %}</div>
+    <ol class="db-top">
+      {% for t in top_products %}
+      <li>
+        <span class="db-rank">{{ forloop.counter }}</span>
+        {% with img=t.p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+        <span class="db-top-t"><a href="{% url 'manage:product_edit' t.p.pk %}">{{ t.p.name|truncatechars:30 }}</a><span class="in-bar"><i style="width:{% widthratio t.units max_units 100 %}%"></i></span></span>
+        <span class="db-top-n"><b>{{ t.units }}</b><small>₹{{ t.sales|floatformat:"0" }}</small></span>
+      </li>
+      {% empty %}<li class="tm-empty">No sales in this period yet.</li>{% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+  {% if can.inventory or can.products %}
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Stock alerts</h2><p>Out of stock or below their low-stock level</p></div>{% if can.inventory %}<a class="tm-link" href="{% url 'manage:inventory' %}">Inventory</a>{% endif %}</div>
+    <ul class="db-stock">
+      {% for p in stock_alerts %}
+      <li>
+        {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+        <span class="db-top-t"><a href="{% url 'manage:product_edit' p.pk %}">{{ p.name|truncatechars:30 }}</a><small>Alert at {{ p.low_stock_threshold }}</small></span>
+        <span class="db-stock-n {% if p.stock <= 0 %}is-out{% else %}is-low{% endif %}">{% if p.stock <= 0 %}Out of stock{% else %}{{ p.stock }} left{% endif %}</span>
+      </li>
+      {% empty %}<li class="tm-empty db-ok">{% icon "check-circle" %} Every product is well stocked.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+
+{% if is_owner %}
+<div class="db-grid2">
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Team on duty</h2><p>Checked in right now</p></div><a class="tm-link" href="{% url 'manage:team_attendance' %}">Attendance</a></div>
+    <ul class="db-team">
+      {% for s in on_duty %}
+      <li><span class="tm-av tm-av-{{ s.staff.login_role }}">{{ s.staff.initials }}</span><span class="db-top-t"><b>{{ s.staff.display_name }}</b><small>{{ s.staff.role_label }}{% if s.staff.job_title %} · {{ s.staff.job_title }}{% endif %}</small></span><span class="tm-status tm-st-live"><i></i>since {{ s.check_in|time:"g:i A" }}</span></li>
+      {% empty %}<li class="tm-empty">Nobody is checked in.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="m-card in-card">
+    <div class="in-card-h"><div><h2>Latest changes by the team</h2></div><a class="tm-link" href="{% url 'manage:team_activity' %}?action=changes">Activity log</a></div>
+    <ul class="tm-feed">
+      {% for a in activity %}
+      <li class="tm-feed-i"><span class="act-ico act-{{ a.action }}" aria-hidden="true"></span><div class="tm-feed-t"><p><b>{{ a.staff_name }}</b> {{ a.summary }}</p><span>{{ a.created_at|ago }}{% if a.section_label %} · {{ a.section_label }}{% endif %}</span></div></li>
+      {% empty %}<li class="tm-empty">No changes yet.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endif %}
+
+<!-- Shortcuts -->
+<nav class="db-links" aria-label="Shortcuts">
+  {% if can.products %}<a href="{% url 'manage:products' %}"><svg width="18" height="18"><use href="#mi-box"/></svg>Products</a>{% endif %}
+  {% if can.storefront %}<a href="{% url 'manage:hero_slides' %}"><svg width="18" height="18"><use href="#mi-image"/></svg>Hero slides</a>{% endif %}
+  {% if can.coupons %}<a href="{% url 'manage:coupons' %}"><svg width="18" height="18"><use href="#mi-tag"/></svg>Coupons</a>{% endif %}
+  {% if can.customers %}<a href="{% url 'manage:customers' %}"><svg width="18" height="18"><use href="#mi-users"/></svg>Customers</a>{% endif %}
+  {% if can.customers %}<a href="{% url 'manage:visitors' %}"><svg width="18" height="18"><use href="#mi-activity"/></svg>Visitors</a>{% endif %}
+  {% if can.settings %}<a href="{% url 'manage:settings' %}"><svg width="18" height="18"><use href="#mi-gear"/></svg>Store settings</a>{% endif %}
+  <a href="{% url 'store:home' %}" target="_blank" rel="noopener"><svg width="18" height="18"><use href="#mi-store"/></svg>View store</a>
+</nav>
+
+{% if can.orders %}{{ series|json_script:"dbSeries" }}{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if can.orders %}
+<script src="{% static_v 'js/m-charts.js' %}"></script>
+<script>
+(function () {
+  var host = document.getElementById('dbChart'); if (!host || !window.MCharts) return;
+  var S = JSON.parse(document.getElementById('dbSeries').textContent);
+  var NAMES = { sales: 'Sales', orders: 'Orders', visitors: 'Visitors' };
+  var keys = [].map.call(document.querySelectorAll('[data-m]'), function (b) { return b.dataset.m; });
+  var m = 'sales';
+  function val(k, v) { return k === 'sales' ? MCharts.money(v) : Number(v).toLocaleString('en-IN'); }
+  var labels = S.map(function (s, i) { return i === S.length - 1 ? 'Today' : s.label; });
+  var card = host.closest('.db-chart'), side = document.querySelector('.db-side');
+  function height() {
+    // Side by side on wide screens: grow the chart to line up with the side column.
+    if (!side || !side.offsetHeight || window.innerWidth <= 1000) return 260;
+    var extra = card.offsetHeight - host.offsetHeight;
+    return Math.max(260, Math.min(460, side.offsetHeight - extra));
+  }
+  function draw() {
+    MCharts.columns(host, labels, S.map(function (s) { return s[m]; }), {
+      height: height(), money: m === 'sales', aria: NAMES[m] + ' by day', highlight: S.length - 1,
+      tip: function (i, x, y) { var s = S[i]; MCharts.tip(x, y, s.full, keys.map(function (k) { return { key: k, label: NAMES[k], value: val(k, s[k]) }; }), m); }
+    });
+  }
+  document.querySelectorAll('[data-m]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      m = b.dataset.m;
+      document.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+      draw();
+    });
+  });
+  draw();
+  var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(draw, 150); });
+})();
+</script>
+{% endif %}
+{% endblock %}
