@@ -31,6 +31,46 @@
   <div class="tm-kpi"><span class="tm-kpi-l">Not sent</span><b class="tm-kpi-v">{{ n.failed|add:n.skipped }}</b><span class="tm-kpi-s">failed or skipped</span></div>
 </div>
 
+{% with c=boost.coupon live=boost.live_offer %}
+<section class="m-card bf-card" id="offer" style="margin:0 0 16px;">
+  <div class="bf-head">
+    <span class="m-card-title">Limited-time offer</span>
+    {% if c %}<span class="bf-state {% if live %}is-on{% else %}is-off{% endif %}">{% if live %}Live{% elif not c.is_active %}Stopped{% elif c.valid_until and c.valid_until < now %}Ended{% elif c.max_uses and c.used_count >= c.max_uses %}All used{% else %}Not live{% endif %}</span>{% endif %}
+  </div>
+  {% if c %}
+  <dl class="bf-facts">
+    <div><dt>Discount</dt><dd>{% if c.discount_type == 'percent' %}{{ c.discount_value|floatformat:"-2" }}% off{% else %}₹{{ c.discount_value|floatformat:"-2g" }} off{% endif %}</dd></div>
+    <div><dt>Code</dt><dd>{{ c.code }}</dd></div>
+    <div><dt>{% if c.valid_until and c.valid_until < now %}Ended{% else %}Ends{% endif %}</dt><dd>{{ c.valid_until|date:"j M Y, g:i A" }}</dd></div>
+    <div><dt>Paid orders with it</dt><dd>{{ offer_paid }}{% if c.max_uses %} <small class="tm-muted">of {{ c.max_uses }} allowed</small>{% endif %}</dd></div>
+  </dl>
+  {% else %}
+  <p class="bo-hint">This boost has no offer. Add one to give these customers a real discount on {{ boost.product_name }} for a few days.{% if n.sent %} Emails already sent do not show it, but the code works for anyone you give it to.{% endif %}</p>
+  {% endif %}
+  {% if can.boost != 'view' and boost.product %}
+  <details{% if not c %} open{% endif %}><summary class="m-btn m-btn-outline">{% if c %}Change the offer{% else %}Add an offer{% endif %}</summary>
+  <form method="post" action="{% url 'manage:boost_offer' boost.pk %}" class="bf-form">{% csrf_token %}
+    <label class="op-f"><span>Discount</span><span class="bo-of-val"><select class="m-field m-field-select" name="offer_type" aria-label="Discount type"><option value="percent"{% if offer.type != 'flat' %} selected{% endif %}>% off</option><option value="flat"{% if offer.type == 'flat' %} selected{% endif %}>₹ off</option></select><input class="m-field" type="number" name="offer_value" min="0.01" step="0.01" required value="{{ offer.value|floatformat:'-2' }}" aria-label="Discount amount"></span></label>
+    {% if c %}
+    <label class="op-f"><span>Ends</span><input class="m-field" type="datetime-local" name="offer_ends" required value="{{ offer.ends }}"></label>
+    <label class="op-f"><span>Uses allowed <small>0 = no limit</small></span><input class="m-field" type="number" name="offer_max_uses" min="0" value="{{ offer.max_uses }}"></label>
+    {% else %}
+    <label class="op-f"><span>Lasts</span><span class="bo-of-val"><input class="m-field" type="number" name="offer_days" min="1" max="30" value="{{ offer.days }}" aria-label="Days the offer lasts"><em>days from now</em></span></label>
+    <label class="op-f"><span>Code <small>Empty = make one</small></span><input class="m-field" name="offer_code" maxlength="30" autocapitalize="characters" placeholder="e.g. DEAL-7KQ2M"></label>
+    {% endif %}
+    <label class="op-f"><span>Badge in the email</span><input class="m-field" name="offer_label" maxlength="40" value="{{ boost.offer_label }}" placeholder="Limited time deal"></label>
+    <label class="bo-check"><input type="checkbox" name="offer_once" value="1"{% if offer.once %} checked{% endif %}> Each customer can use it once</label>
+    <div class="bf-acts">
+      <button type="submit" class="m-btn m-btn-primary">{% if c %}Save changes{% else %}Add offer{% endif %}</button>
+      {% if live %}<button type="submit" name="do" value="stop" class="m-btn m-btn-outline" formnovalidate>Stop the offer now</button>{% endif %}
+      {% if c and n.sent %}<p class="bo-hint">Emails already sent show the offer as it was then. The code itself works as you save it here.</p>{% endif %}
+    </div>
+  </form>
+  </details>
+  {% endif %}
+</section>
+{% endwith %}
+
 <div class="m-card tm-card">
   <div class="tm-card-head"><span class="m-card-title">Customers</span><span class="tm-card-sub">{{ n.total }} chosen</span></div>
   <div class="m-table-wrap">

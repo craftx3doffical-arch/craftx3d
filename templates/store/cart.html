@@ -110,7 +110,7 @@
       {% if cart.coupon %}
       <div class="bk-cp-on">
         <div><b>{% if cart.coupon.is_secret %}Secret discount{% else %}{{ cart.coupon.code }}{% endif %}</b>
-        {% if cart.discount_amount %}<small>Applied. You save ₹{{ cart.discount_amount|floatformat:"-2" }}</small>{% else %}<small class="is-low">Not active: {% if cart.subtotal < cart.coupon.min_order_value %}needs an order of ₹{{ cart.coupon.min_order_value|floatformat:"-2" }} or more{% else %}this coupon has ended{% endif %}</small>{% endif %}</div>
+        {% if cart.discount_amount %}<small>Applied. You save ₹{{ cart.discount_amount|floatformat:"-2" }}</small>{% else %}<small class="is-low">{% if cart.coupon_waits %}Works on “{{ cart.coupon.product.name }}” only. Add it to your cart to save.{% else %}Not active: {% if cart.subtotal < cart.coupon.min_order_value %}needs an order of ₹{{ cart.coupon.min_order_value|floatformat:"-2" }} or more{% else %}this coupon has ended{% endif %}{% endif %}</small>{% endif %}</div>
         <button type="button" class="bk-link" id="bkCpOff">Remove</button>
       </div>
       {% else %}

@@ -2,6 +2,7 @@
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 
 from manage_portal.models import SecurityEvent, StaffUser
 from manage_portal.security import attack_kind
@@ -111,9 +112,27 @@ class SecurityTests(TestCase):
     def test_a_flood_stays_small(self):
         c = Client()
         for i in range(60):
-            c.get(f'/x{i}.php')
+            c.get(f'/products/?q=x{i}%27+OR+%271%27=%271', REMOTE_ADDR='9.9.9.9')
         self.assertEqual(SecurityEvent.objects.count(), 40)
         self.assertEqual(sum(SecurityEvent.objects.values_list('count', flat=True)), 60)
+
+    def test_one_scanner_sweep_is_one_record(self):
+        c = Client()
+        for i in range(150):
+            c.get(f'/x{i}.php', REMOTE_ADDR='8.8.8.8')
+        c.get('/x3.php', REMOTE_ADDR='8.8.8.8')
+        c.get('/.env', REMOTE_ADDR='7.7.7.7')
+        rows = {e.ip_address: e for e in SecurityEvent.objects.all()}
+        self.assertEqual(len(rows), 2)
+        sweep = rows['8.8.8.8']
+        self.assertEqual((sweep.count, sweep.path), (151, '/x0.php'))
+        pages, more = sweep.other_pages
+        self.assertEqual((pages[:2], more, len(pages) == len(set(pages))), (['/x1.php', '/x2.php'], True, True))
+        self.assertLessEqual(len(sweep.detail), 255)
+        page = self.hub.get(URL + '?d=7')
+        self.assertContains(page, '/x0.php and ')
+        self.assertContains(page, '+ other pages')
+        self.assertContains(self.hub.get(reverse('manage:security_event', args=[sweep.pk])), 'Other pages tried')
 
     def test_alert_badge_clears_after_looking(self):
         self.sign_in(Client(), 'nobody', 'x')

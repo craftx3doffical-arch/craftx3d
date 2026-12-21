@@ -17,7 +17,7 @@
     <h1>Payment confirmed. Your order is placed.</h1>
     <p>Thank you, {{ order.full_name.split|first }}. {% if order.email %}We will send updates to {{ order.email }}.{% else %}You can follow it in Your Orders.{% endif %}</p>
     <div class="mo-res-b">
-      <a href="{% url 'store:my_orders' %}" class="mo-btn is-main" id="trackOrdersBtn" onclick="window.location.replace(this.href);return false;">Go to Your Orders</a>
+      <a href="{% url 'store:my_orders' %}" class="mo-btn is-main" id="trackOrdersBtn" onclick="cxToOrders();return false;">Go to Your Orders</a>
       <a href="{% url 'store:products' %}" class="mo-btn">Continue shopping</a>
     </div>
     <p class="mo-auto" id="redirectBar">Opening Your Orders in <b id="redirectCount">6</b> seconds. <button type="button" onclick="cancelRedirect()">Stay here</button></p>
@@ -47,8 +47,12 @@
   var timer = setInterval(function(){
     count--;
     if (el) el.textContent = count;
-    if (count <= 0) { clearInterval(timer); window.location.replace("{% url 'store:my_orders' %}"); }
+    if (count <= 0) { clearInterval(timer); cxToOrders(); }
   }, 1000);
+  window.cxToOrders = function () {
+    try { sessionStorage.setItem('cxAfterOrder', '1'); } catch (e) {}
+    window.location.replace("{% url 'store:my_orders' %}");
+  };
   window.cancelRedirect = function() { clearInterval(timer); if (bar) bar.remove(); };
   document.addEventListener('click', function(e){ if (e.target.closest('a')) clearInterval(timer); });
 })();

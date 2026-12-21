@@ -338,6 +338,14 @@ class SecurityEvent(models.Model):
         return bool(self.staff_name) and self.kind in (self.TAB, self.AFTER, self.ACCESS)
 
     @property
+    def other_pages(self):
+        """For a scan: (other pages tried, whether there were more than listed)."""
+        if self.kind != self.SCAN or not self.detail:
+            return [], False
+        more = self.detail.endswith(' …')
+        return [p for p in self.detail.removesuffix(' …').split(' ') if p], more
+
+    @property
     def explain(self):
         return self._WORDS.get(self.kind, ('', ''))[0]
 

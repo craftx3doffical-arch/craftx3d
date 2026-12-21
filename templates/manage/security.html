@@ -57,7 +57,7 @@
           <td><a class="tm-person" href="{% url 'manage:security_event' e.pk %}">
             <span class="tm-av {% if e.by_staff %}cu-av{% else %}vi-guest{% endif %}">{% if e.by_staff %}{{ e.staff_name|first|upper }}{% else %}?{% endif %}</span>
             <span class="tm-person-t"><b>{% if e.by_staff %}{{ e.staff_name }}{% elif e.username %}“{{ e.username|truncatechars:26 }}”{% else %}Unknown{% endif %}</b><span>{% if e.by_staff %}Team member{% elif e.username %}{% if e.staff_name %}tried {{ e.staff_name }}’s account{% else %}username typed{% endif %}{% else %}Not signed in{% endif %}</span><span class="se-when-m">{{ e.last_at|ago }}</span></span></a></td>
-          <td class="se-what"><b>{{ e.get_kind_display }}</b><small>{{ e.path|truncatechars:60 }}</small></td>
+          <td class="se-what"><b>{{ e.get_kind_display }}</b><small>{{ e.path|truncatechars:60 }}{% with o=e.other_pages %}{% if o.0 %} and {{ o.0|length }}{% if o.1 %}+{% endif %} other page{{ o.0|length|pluralize }}{% endif %}{% endwith %}</small></td>
           <td><span class="se-risk se-r{{ e.severity }}">{{ e.get_severity_display }}</span>{% if e.count > 1 %}<small class="se-when-m">{{ e.count }} times</small>{% endif %}</td>
           <td class="it-n hide-mobile">{{ e.count }}</td>
           <td class="hide-mobile tm-num">{{ e.ip_address|default:"Unknown" }}{% if e.known %}<small>also used by {{ e.known.0 }}{% if e.known|length > 1 %} +{{ e.known|length|add:"-1" }}{% endif %}</small>{% endif %}</td>

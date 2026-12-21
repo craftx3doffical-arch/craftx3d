@@ -75,6 +75,7 @@ urlpatterns = [
     path('boost/<int:pk>/', mail_views.boost_detail, name='boost_detail'),
     path('boost/<int:pk>/send/', mail_views.boost_send, name='boost_send'),
     path('boost/<int:pk>/retry/', mail_views.boost_retry, name='boost_retry'),
+    path('boost/<int:pk>/offer/', mail_views.boost_offer, name='boost_offer'),
     path('favourites-carts/', interest_views.interest_list, name='interest'),
     path('favourites-carts/<int:pk>/', interest_views.interest_product, name='interest_item'),
     path('visitors/', customer_views.visitors_list, name='visitors'),

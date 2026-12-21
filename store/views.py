@@ -103,12 +103,18 @@ class BuyNowCart:
     coupon_id = None
     gift_wrap = False
     gift_wrap_price = 0
-    discount_amount = 0
     notes = ''
 
-    def __init__(self, item):
+    def __init__(self, item, coupon=None):
         self.item = item
         self.items = _BuyNowItems(item)
+        # A product offer saved in the real cart also counts when buying that product now.
+        if coupon and coupon.product_id and coupon.product_id == item.product_id:
+            self.coupon, self.coupon_id = coupon, coupon.pk
+
+    @property
+    def discount_amount(self):
+        return self.coupon.discount_for([self.item]) if self.coupon else 0
 
     @property
     def item_count(self):
@@ -124,7 +130,7 @@ class BuyNowCart:
 
     @property
     def total(self):
-        return self.subtotal + self.parcel_charge_total
+        return max(self.subtotal - self.discount_amount + self.parcel_charge_total, 0)
 
 
 # ─── HOME ────────────────────────────────────────────────────────────────────
@@ -1149,13 +1155,21 @@ def apply_coupon(request):
     if tries('coupon', who) >= 10 or tries('coupon', client_ip(request)) >= 40:
         return JsonResponse({'success': False, 'message': 'Too many wrong codes. Please try again in 15 minutes.'})
     try:
-        coupon = Coupon.objects.get(code=code)
+        coupon = Coupon.objects.select_related('product').get(code=code)
         valid, msg = coupon.is_valid()
+        if valid and coupon.used_by(request.user):
+            return JsonResponse({'success': False, 'message': 'You have already used this code. It works once for each customer.'})
+        if valid and coupon.product_id and not coupon.base_for(list(cart.items.all())):
+            cart.coupon = coupon
+            cart.save()
+            return JsonResponse({'success': True, 'message': f'Code saved. It takes money off “{coupon.product.name}” — add it to your cart.',
+                                 'code': coupon.code, 'discount': 0, 'discount_amount': 0,
+                                 'subtotal': float(cart.subtotal), 'total': float(cart.total)})
         if valid:
-            if cart.subtotal >= coupon.min_order_value:
+            if coupon.base_for(list(cart.items.all())) >= coupon.min_order_value:
                 cart.coupon = coupon
                 cart.save()
-                discount = coupon.get_discount_amount(cart.subtotal)
+                discount = cart.discount_amount
                 display_code = '🔒 Secret' if coupon.is_secret else coupon.code
                 return JsonResponse({
                     'success': True,
@@ -1255,7 +1269,7 @@ def _account_counts(user):
 @login_required
 def manage_addresses(request):
     """List all saved delivery addresses for the logged-in user."""
-    addresses = request.user.saved_addresses.all()
+    addresses = request.user.saved_addresses.order_by('-is_default', '-pk')
     return render(request, 'store/addresses.html', {
         'addresses': addresses,
         **_account_counts(request.user),
@@ -1390,7 +1404,7 @@ def checkout(request):
             messages.warning(request, 'That purchase is no longer available. Please choose the product again.')
             return redirect('store:products')
         prices = refresh_cart_deals([buy_now_item])
-        cart = BuyNowCart(buy_now_item)
+        cart = BuyNowCart(buy_now_item, real_cart.coupon)
     else:
         cart = real_cart
         if cart.item_count == 0:
@@ -1509,9 +1523,14 @@ def checkout(request):
                 if cart.coupon_id:
                     locked_coupon = Coupon.objects.select_for_update().get(pk=cart.coupon_id)
                     ok, why = locked_coupon.is_valid()
-                    if not ok or cart.subtotal < locked_coupon.min_order_value:
+                    base = locked_coupon.base_for(cart.items.all())
+                    if ok and locked_coupon.used_by(request.user):
+                        ok, why = False, 'you have already used it'
+                    if not ok or (base and base < locked_coupon.min_order_value):
                         raise _CheckoutError('Your coupon is no longer valid (%s). Please review your cart.' % why)
                     cart.coupon = locked_coupon
+                # A product offer with that product not in this order is not used, so it is kept.
+                used_coupon = cart.coupon if cart.coupon_id and cart.discount_amount else None
                 if cart.total < 1:
                     raise _CheckoutError('This order comes to ₹0, so it can\'t be paid for online. Please contact us and we will arrange it.')
                 order = Order.objects.create(
@@ -1534,7 +1553,7 @@ def checkout(request):
                     gift_wrap_price=cart.gift_wrap_price if cart.gift_wrap else 0,
                     parcel_charge_total=cart.parcel_charge_total,
                     total=cart.total,
-                    coupon_code=cart.coupon.code if cart.coupon else '',
+                    coupon_code=used_coupon.code if used_coupon else '',
                     notes=cart.notes,
                 )
                 for item in cart.items.all():
@@ -1570,13 +1589,16 @@ def checkout(request):
                                     )
                             except Exception:
                                 pass
-                if cart.coupon:
-                    Coupon.objects.filter(pk=cart.coupon_id).update(used_count=F('used_count') + 1)
+                if used_coupon:
+                    Coupon.objects.filter(pk=used_coupon.pk).update(used_count=F('used_count') + 1)
                 if buy_now_item:
-                    buy_now_item.delete()      # the real cart stays exactly as it was
+                    buy_now_item.delete()      # the real cart stays as it was, less the offer it used
+                    if used_coupon:
+                        Cart.objects.filter(pk=real_cart.pk, coupon=used_coupon).update(coupon=None)
                 else:
                     cart.items.all().delete()
-                    cart.coupon = None
+                    if used_coupon or not (cart.coupon and cart.coupon.product_id):
+                        cart.coupon = None
                     cart.gift_wrap = False
                     cart.notes = ''
                     cart.save()

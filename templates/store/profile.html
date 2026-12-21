@@ -1,13 +1,14 @@
 {% extends 'store/base.html' %}
 {% load store_extras %}
-{% block title %}My Profile — CraftX3D{% endblock %}
+{% block title %}Your Profile — CraftX3D{% endblock %}
 {% block content %}
 <div class="ck pr">
+  <nav class="mo-crumb pr-crumb" aria-label="Breadcrumb"><a href="{% url 'store:account' %}">Your Account</a> <span>›</span> <b>Your Profile</b></nav>
   {% include 'store/_account_nav.html' with here='profile' %}
 
   <div class="pr-main">
     <section class="ck-card">
-      <header><h1>Personal details</h1></header>
+      <header><h1>Your Profile</h1></header>
       <form method="post" action="{% url 'store:profile' %}" id="profileForm">
         {% csrf_token %}
         <input type="hidden" name="has_offers" value="1">

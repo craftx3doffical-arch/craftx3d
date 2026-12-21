@@ -21,7 +21,7 @@
       <input type="search" class="m-field" id="boFind" placeholder="Search products…" aria-label="Search products">
       <div class="bo-prods" id="boProds">
         {% for p in products %}{% with img=p.main_image price=p.deal_price|default:p.base_price %}
-        <label class="bo-prod" data-t="{{ p.name|lower }}"><input type="radio" name="product" value="{{ p.pk }}" data-name="{{ p.name }}" data-price="{{ price|floatformat:'-2g' }}" data-img="{% if img %}{{ img.image.url }}{% endif %}"{% if form.product == p.pk|stringformat:"d" %} checked{% endif %}>
+        <label class="bo-prod" data-t="{{ p.name|lower }}"><input type="radio" name="product" value="{{ p.pk }}" data-name="{{ p.name }}" data-price="{{ price|floatformat:'-2g' }}" data-raw="{{ price|stringformat:'.2f' }}" data-mrp="{% if p.compare_price and p.compare_price > price %}{{ p.compare_price|stringformat:'.2f' }}{% endif %}" data-img="{% if img %}{{ img.image.url }}{% endif %}"{% if form.product == p.pk|stringformat:"d" %} checked{% endif %}>
           {% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}
           <span><b>{{ p.name }}</b><small>₹{{ price|floatformat:"-2g" }}{% if not p.is_in_stock %} · Out of stock{% endif %}</small></span></label>
         {% endwith %}{% endfor %}
@@ -65,13 +65,28 @@
   </div>
 
   <aside class="bo-side">
+    <section class="m-card bo-card bo-offer">
+      <h2><i>3</i> Limited-time offer <span class="bo-opt">Optional</span></h2>
+      <label class="bo-switch"><input type="checkbox" name="offer_on" value="1" id="ofOn"{% if offer.on %} checked{% endif %}><span></span><b>Give these customers a real discount</b></label>
+      <div class="bo-of" id="ofBox"{% if not offer.on %} hidden{% endif %}>
+        <div class="bo-of-row">
+          <label class="op-f"><span>Discount</span><span class="bo-of-val"><select class="m-field m-field-select" name="offer_type" id="ofType" aria-label="Discount type"><option value="percent"{% if offer.type != 'flat' %} selected{% endif %}>% off</option><option value="flat"{% if offer.type == 'flat' %} selected{% endif %}>₹ off</option></select><input class="m-field" type="number" name="offer_value" id="ofValue" min="0.01" step="0.01" value="{{ offer.value }}" aria-label="Discount amount"></span></label>
+          <label class="op-f"><span>Lasts</span><span class="bo-of-val"><input class="m-field" type="number" name="offer_days" id="ofDays" min="1" max="30" value="{{ offer.days }}" aria-label="Days the offer lasts"><em>days</em></span></label>
+        </div>
+        <label class="op-f"><span>Badge in the email</span><input class="m-field" name="offer_label" id="ofLabel" maxlength="40" value="{{ offer.label }}" placeholder="Limited time deal"></label>
+        <label class="op-f"><span>Code <small>Leave empty to make one</small></span><input class="m-field" name="offer_code" maxlength="30" value="{{ offer.code }}" placeholder="e.g. DEAL-7KQ2M" autocapitalize="characters"></label>
+        <label class="bo-check"><input type="checkbox" name="offer_once" value="1"{% if offer.once %} checked{% endif %}> Each customer can use it once</label>
+        <p class="bo-hint" id="ofSays">Starts when you press Continue and stops by itself at the end. Opening the email link puts the code in the customer's cart. It works on this product only, and you can change or stop it later.</p>
+      </div>
+    </section>
     <section class="m-card bo-card">
-      <h2><i>3</i> Email</h2>
+      <h2><i>4</i> Email</h2>
       <label class="op-f"><span>Subject</span><input class="m-field" name="subject" id="boSubject" maxlength="150" required value="{{ form.subject }}"></label>
       <label class="op-f"><span>Message</span><textarea class="m-field" name="message" id="boText" rows="4" maxlength="1000" required>{{ form.message }}</textarea></label>
       <div class="bo-prev" aria-label="Email preview">
         <header>Craft<b>X3D</b></header>
-        <div><p id="pvText"></p><img id="pvImg" alt="" hidden><b id="pvName">Choose a product</b><span id="pvPrice"></span><i>See this product</i><small>Every email has a link to stop offers.</small></div>
+        <em class="bo-prev-rib" id="pvRib" hidden></em>
+        <div><p id="pvText"></p><img id="pvImg" alt="" hidden><b id="pvName">Choose a product</b><span id="pvPrice"></span><s id="pvWas" hidden></s><u id="pvCode" hidden></u><i id="pvBtn">See this product</i><small>Every email has a link to stop offers.</small></div>
       </div>
       <button type="submit" class="m-btn m-btn-primary bo-go" id="boGo">Continue</button>
       <p class="bo-hint">Nothing is sent until you press Send on the next page.</p>
@@ -98,17 +113,34 @@
     $('boAll').checked = seen.length > 0 && seen.every(function (r) { return box(r).checked; });
     return n;
   }
+  function inr(n) { var d = Math.round(n * 100) % 100 ? 2 : 0; return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function preview() {
-    var p = product();
+    var p = product(), on = $('ofOn').checked;
+    $('ofBox').hidden = !on;
     $('pvText').textContent = $('boText').value;
-    if (!p) return;
-    $('pvName').textContent = p.dataset.name; $('pvPrice').textContent = '₹' + p.dataset.price;
+    var days = Math.max(1, Math.min(30, parseInt($('ofDays').value, 10) || 4));
+    $('pvRib').hidden = !on; $('pvRib').textContent = ($('ofLabel').value.trim() || 'Limited time deal') + ' · Ends in ' + days + ' day' + (days > 1 ? 's' : '');
+    $('pvCode').hidden = !on; $('pvCode').textContent = 'Code applied when they open the link';
+    $('pvBtn').textContent = on ? 'Shop now' : 'See this product';
+    if (!p) { $('ofSays').classList.remove('is-bad'); return; }
+    var price = +p.dataset.raw, v = parseFloat($('ofValue').value) || 0, pc = $('ofType').value === 'percent';
+    var now = on && v > 0 ? Math.round((price - (pc ? price * v / 100 : v)) * 100) / 100 : price;
+    var bad = on && (v <= 0 || (pc && v > 90) || now < 1);
+    $('ofSays').classList.toggle('is-bad', bad);
+    if (bad) $('ofSays').textContent = v <= 0 ? 'Enter how much the offer takes off.' : pc && v > 90 ? 'An offer can take off at most 90%.' : 'The offer must leave a price of at least ₹1.';
+    else if (on) $('ofSays').textContent = 'Customers pay ' + inr(now) + ' instead of ' + inr(price) + ' for one, until ' + new Date(Date.now() + days * 864e5).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '. It stops by itself then. Opening the email link puts the code in their cart.';
+    var was = on && !bad ? price : (+p.dataset.mrp || 0), pct = pc ? Math.round(v * 100) / 100 : Math.max(1, Math.round((price - now) * 100 / price));
+    $('pvName').textContent = p.dataset.name;
+    $('pvPrice').textContent = inr(bad ? price : now) + (on && !bad && price > 0 ? '  −' + pct + '%' : '');
+    $('pvWas').hidden = !was; $('pvWas').textContent = was ? inr(was) : '';
     $('pvImg').hidden = !p.dataset.img; if (p.dataset.img) $('pvImg').src = p.dataset.img;
-    if (!typed) subject.value = 'We picked this for you: ' + p.dataset.name.slice(0, 110);
+    if (!typed) subject.value = (on && !bad ? (pc ? pct + '% off' : inr(price - now) + ' off') + ' for ' + days + ' day' + (days > 1 ? 's' : '') + ': ' : 'We picked this for you: ') + p.dataset.name.slice(0, 110);
   }
   filter($('boFind'), [].slice.call(document.querySelectorAll('.bo-prod')));
   subject.addEventListener('input', function () { typed = !!subject.value; });
+  subject.addEventListener('change', function () { typed = !!subject.value; });
   $('boText').addEventListener('input', preview);
+  ['ofOn', 'ofType', 'ofValue', 'ofDays', 'ofLabel'].forEach(function (i) { $(i).addEventListener('input', preview); $(i).addEventListener('change', preview); });
   $('boProds').addEventListener('change', function () { preview(); list(); });
   if (rows.length) {
     var group = 'all', tabs = [].slice.call(document.querySelectorAll('#boTabs button'));
@@ -147,7 +179,7 @@
     sort();
   }
   f.addEventListener('submit', function (e) {
-    var n = count(), why = !product() ? 'Choose a product to boost.' : !n ? 'Choose at least one customer.' : n > max ? 'Choose ' + max + ' customers or fewer.' : '';
+    var n = count(), why = !product() ? 'Choose a product to boost.' : !n ? 'Choose at least one customer.' : n > max ? 'Choose ' + max + ' customers or fewer.' : $('ofSays').classList.contains('is-bad') && $('ofOn').checked ? $('ofSays').textContent : '';
     if (why) { e.preventDefault(); alert(why); }
   });
   preview(); list(); count();

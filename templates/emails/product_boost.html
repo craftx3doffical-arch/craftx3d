@@ -1,17 +1,63 @@
 {% include 'emails/_shell_top.html' %}
-      <tr><td style="padding:24px 24px 0;">
-        <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">Hi {{ mail.to_name }},</p>
+      <tr><td style="padding:0;font-size:1px;line-height:1px;color:#ffffff;"><div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{% if offer %}{{ pct }}% off {{ product.name }}. {{ ends_in }}. Code {{ offer.code }}.{% else %}{{ product.name }}, picked for you.{% endif %}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div></td></tr>
+      {% if offer %}
+      <tr><td style="background:#cc0c39;padding:10px 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td style="color:#ffffff;font-size:13px;font-weight:bold;letter-spacing:.4px;text-transform:uppercase;">{{ label }}</td>
+          <td align="right" style="color:#ffffff;font-size:13px;font-weight:bold;white-space:nowrap;">&#9201; {{ ends_in }}</td>
+        </tr></table>
+      </td></tr>
+      {% endif %}
+      <tr><td style="padding:24px 24px 4px;">
+        <p style="margin:0 0 8px;font-size:16px;line-height:1.5;font-weight:bold;">Hi {{ mail.to_name }},</p>
         <p style="margin:0;font-size:15px;line-height:1.6;color:#374151;">{{ boost.message|linebreaksbr }}</p>
       </td></tr>
-      {% if img %}<tr><td align="center" style="padding:20px 24px 0;"><a href="{{ go }}"><img src="{{ img }}" width="320" alt="{{ product.name }}" style="display:block;width:100%;max-width:320px;height:auto;border-radius:8px;border:0;"></a></td></tr>{% endif %}
-      <tr><td align="center" style="padding:16px 24px 24px;">
-        <p style="margin:0;font-size:18px;font-weight:bold;line-height:1.4;">{{ product.name }}</p>
-        <p style="margin:6px 0 16px;font-size:20px;font-weight:bold;">₹{{ price|floatformat:"-2g" }}{% if product.compare_price and product.compare_price > price %} <span style="font-size:14px;font-weight:normal;color:#6b7280;text-decoration:line-through;">₹{{ product.compare_price|floatformat:"-2g" }}</span>{% endif %}</p>
-        <a href="{{ go }}" style="display:inline-block;background:#ffd814;color:#111827;text-decoration:none;font-size:15px;font-weight:bold;padding:13px 30px;border-radius:8px;">See this product</a>
+
+      <tr><td style="padding:16px 24px 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e3e6e6;border-radius:8px;">
+          {% if img %}<tr><td align="center" style="padding:20px 20px 4px;"><a href="{{ go }}"><img src="{{ img }}" width="260" alt="{{ product.name }}" style="display:block;width:100%;max-width:260px;height:auto;border:0;border-radius:6px;"></a></td></tr>{% endif %}
+          <tr><td style="padding:14px 20px 18px;">
+            <a href="{{ go }}" style="color:#0f1111;text-decoration:none;font-size:17px;line-height:1.4;font-weight:bold;">{{ product.name }}</a>
+            {% if rating_n %}<p style="margin:6px 0 0;font-size:13px;color:#565959;"><span style="color:#ffa41c;font-size:15px;letter-spacing:1px;">{{ stars }}</span> {{ rating|floatformat:1 }} &middot; {{ rating_n }} rating{{ rating_n|pluralize }}</p>{% endif %}
+            {% if offer %}
+            <p style="margin:12px 0 0;line-height:1.2;"><span style="display:inline-block;background:#cc0c39;color:#ffffff;font-size:12px;font-weight:bold;padding:4px 8px;border-radius:4px;vertical-align:middle;">{{ label }}</span></p>
+            <p style="margin:8px 0 0;line-height:1.2;"><span style="color:#cc0c39;font-size:24px;vertical-align:middle;">&minus;{{ pct }}%</span>&nbsp; <span style="font-size:28px;font-weight:bold;color:#0f1111;vertical-align:middle;"><sup style="font-size:14px;">₹</sup>{{ offer_price|floatformat:"-2g" }}</span></p>
+            <p style="margin:6px 0 0;font-size:13px;color:#565959;">Price now: <span style="text-decoration:line-through;">₹{{ price|floatformat:"-2g" }}</span>{% if mrp %} &nbsp;M.R.P.: <span style="text-decoration:line-through;">₹{{ mrp|floatformat:"-2g" }}</span>{% endif %}</p>
+            <p style="margin:4px 0 0;font-size:12px;color:#565959;">Price for 1 item with the code. You save ₹{{ saving|floatformat:"-2g" }}.</p>
+            {% else %}
+            <p style="margin:12px 0 0;line-height:1.2;">{% if mrp %}<span style="color:#cc0c39;font-size:22px;vertical-align:middle;">&minus;{{ mrp_pct }}%</span>&nbsp; {% endif %}<span style="font-size:26px;font-weight:bold;color:#0f1111;vertical-align:middle;"><sup style="font-size:14px;">₹</sup>{{ price|floatformat:"-2g" }}</span></p>
+            {% if mrp %}<p style="margin:6px 0 0;font-size:13px;color:#565959;">M.R.P.: <span style="text-decoration:line-through;">₹{{ mrp|floatformat:"-2g" }}</span></p>{% endif %}
+            {% endif %}
+          </td></tr>
+        </table>
       </td></tr>
+
+      {% if offer %}
+      <tr><td style="padding:16px 24px 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #067d62;border-radius:8px;background:#f0faf6;">
+          <tr><td align="center" style="padding:14px 16px;">
+            <p style="margin:0;font-size:12px;color:#067d62;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;">Your code</p>
+            <p style="margin:4px 0 6px;font-size:22px;font-weight:bold;letter-spacing:2px;color:#0f1111;font-family:'Courier New',Courier,monospace;">{{ offer.code }}</p>
+            <p style="margin:0;font-size:13px;line-height:1.5;color:#374151;">Added to your cart when you tap Shop now.<br>Ends {{ ends_at|date:"l, j M Y, g:i A" }}{% if offer.once_per_customer %} &middot; once per customer{% endif %}</p>
+          </td></tr>
+        </table>
+      </td></tr>
+      {% endif %}
+
+      <tr><td style="padding:20px 24px 8px;">
+        <a href="{{ go }}" style="display:block;background:#ffd814;border:1px solid #fcd200;color:#0f1111;text-decoration:none;text-align:center;font-size:16px;font-weight:bold;padding:14px 20px;border-radius:24px;">{% if offer %}Shop now{% else %}See this product{% endif %}</a>
+      </td></tr>
+      <tr><td style="padding:8px 24px 22px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;color:#565959;"><tr>
+          <td align="center" width="33%" style="padding:6px 4px;">&#128274;<br>Secure online payment</td>
+          <td align="center" width="34%" style="padding:6px 4px;">&#128666;<br>Track your order</td>
+          <td align="center" width="33%" style="padding:6px 4px;">&#128172;<br>Help when you need it</td>
+        </tr></table>
+      </td></tr>
+
       <tr><td style="padding:16px 24px 24px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.6;color:#4b5563;">
-        You got this email because you have a CraftX3D account. Prices can change.<br>
-        <a href="{{ stop }}" style="color:#2162a1;">Stop these emails</a> &nbsp; <a href="mailto:{{ contact.email }}" style="color:#2162a1;">{{ contact.email }}</a>
+        {% if offer %}The offer works on {{ product.name }} only and stops at the time shown{% if offer.max_uses %} or when all codes are used{% endif %}. {% endif %}You got this email because you have a CraftX3D account. Prices can change.<br>
+        <a href="{{ stop }}" style="color:#2162a1;">Stop these emails</a>{% if contact.email %} &nbsp;&middot;&nbsp; <a href="mailto:{{ contact.email }}" style="color:#2162a1;">{{ contact.email }}</a>{% endif %}
       </td></tr>
     </table>
   </td></tr></table>

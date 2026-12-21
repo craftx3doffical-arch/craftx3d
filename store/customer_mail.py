@@ -6,8 +6,10 @@
 Nothing here raises: a failed email is kept as 'failed' with the reason."""
 import logging
 from datetime import timedelta
+from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.db.models import Avg, Count
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -27,6 +29,37 @@ def _url(request, name, *args):
 def _picture(request, product):
     img = product.main_image if product else None
     return request.build_absolute_uri(img.image.url) if img else ''
+
+
+def _ends_in(when, now):
+    left = when - now
+    if left > timedelta(days=1, hours=12):
+        return f'Ends in {-(-left.total_seconds() // 86400):.0f} days'
+    if left >= timedelta(hours=2):
+        return f'Ends in {int(left.total_seconds() // 3600)} hours'
+    return 'Ends soon'
+
+
+def boost_context(boost, request):
+    """What the boost email shows. The offer is left out once it no longer works."""
+    p = boost.product
+    price = p.deal_price or p.base_price
+    mrp = p.compare_price if p.compare_price and p.compare_price > price else None
+    ctx = {'boost': boost, 'product': p, 'img': _picture(request, p), 'price': price, 'mrp': mrp,
+           'mrp_pct': int((mrp - price) * 100 / mrp) if mrp else 0, 'offer': None}
+    agg = p.reviews.filter(status=Review.STATUS_APPROVED).aggregate(a=Avg('rating'), c=Count('id'))
+    if agg['c']:
+        full = int(round(agg['a']))
+        ctx.update(rating=agg['a'], rating_n=agg['c'], stars='★' * full + '☆' * (5 - full))
+    offer = boost.live_offer
+    if offer and offer.valid_until:
+        now = timezone.now()
+        after = offer.price_after(price)
+        if after < price:
+            ctx.update(offer=offer, offer_price=after, saving=price - after, label=boost.offer_label or 'Limited time deal',
+                       pct=('{:f}'.format(Decimal(str(offer.discount_value)).normalize()) if offer.discount_type == 'percent' else max(1, round((price - after) * 100 / price))),
+                       ends_at=timezone.localtime(offer.valid_until), ends_in=_ends_in(offer.valid_until, now))
+    return ctx
 
 
 def wants_no_offers(user):
@@ -100,6 +133,7 @@ def send_boost_batch(boost, request, size=8):
     rows.filter(status=CustomerEmail.SENDING, tried_at__lt=timezone.now() - timedelta(minutes=5)).update(
         status=CustomerEmail.FAILED, error='Sending stopped part-way. It may already have arrived.')
     tried = good = 0
+    ctx = None
     for row in list(rows.filter(status=CustomerEmail.QUEUED).select_related('user')[:size]):
         # Two open pages must never send the same email twice.
         if not rows.filter(pk=row.pk, status=CustomerEmail.QUEUED).update(status=CustomerEmail.SENDING, tried_at=timezone.now()):
@@ -109,9 +143,8 @@ def send_boost_batch(boost, request, size=8):
             continue
         tried += 1
         stop = _url(request, 'store:email_stop', row.token)
-        good += _send(row, request, boost.subject, 'emails/product_boost.html', {
-            'boost': boost, 'product': boost.product, 'img': _picture(request, boost.product),
-            'price': boost.product.deal_price or boost.product.base_price},
+        ctx = ctx or boost_context(boost, request)
+        good += _send(row, request, boost.subject, 'emails/product_boost.html', ctx,
             headers={'List-Unsubscribe': f'<{stop}>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'})
     return bool(tried) and not good
 

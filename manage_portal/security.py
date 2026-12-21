@@ -2,7 +2,8 @@
 
 Everything recorded here was already refused: this only writes down who tried.
 Passwords are never stored. Repeats within an hour add to one row's count, so a
-script hammering the site cannot fill the database."""
+script hammering the site cannot fill the database. A scanner trying many pages in
+an hour is one row too: the pages it tried are listed on that row."""
 import random
 import re
 from datetime import timedelta
@@ -47,6 +48,18 @@ def _severity(kind, count, post):
     return E.MEDIUM if count >= 20 else E.LOW
 
 
+PAGES_MORE = ' …'
+
+
+def _add_page(detail, first, path):
+    """The other pages a scanner tried, space-separated, kept within the field's 255 characters."""
+    pages = detail.split(' ') if detail else []
+    if path == first or path in pages or detail.endswith(PAGES_MORE):
+        return detail
+    out = ' '.join(pages + [path])
+    return out if len(out) <= 250 else (detail + PAGES_MORE)[:255]
+
+
 def record(request, kind, username='', staff=None, section='', detail='', path=None):
     """Write down one refused attempt. Never raises: it must not break a page."""
     try:
@@ -65,13 +78,16 @@ def _record(request, kind, username, staff, section, detail, path):
     post = request.method == 'POST'
     recent = SecurityEvent.objects.filter(ip_address=ip, last_at__gte=now - REPEAT_WINDOW)
     same = recent.filter(kind=kind, username__iexact=username, staff=staff, method=request.method)
-    # Wrong passwords for one username are one story, whatever page they came from
-    row = (same if kind in (SecurityEvent.PASSWORD, SecurityEvent.LOCKED) else same.filter(path=path)).first()
+    # Wrong passwords for one username are one story, whatever page they came from; so is one scanner's sweep
+    row = (same if kind in (SecurityEvent.PASSWORD, SecurityEvent.LOCKED, SecurityEvent.SCAN) else same.filter(path=path)).first()
     if row is None and recent.filter(first_at__gte=now - REPEAT_WINDOW).count() >= MAX_ROWS_PER_ADDRESS:
         row = recent.filter(kind=kind).first()
     if row:
+        extra = {}
+        if row.kind == SecurityEvent.SCAN:
+            extra['detail'] = _add_page(row.detail, row.path, path)
         SecurityEvent.objects.filter(pk=row.pk).update(
-            count=F('count') + 1, last_at=now, seen=False, severity=max(row.severity, _severity(kind, row.count + 1, post)))
+            count=F('count') + 1, last_at=now, seen=False, severity=max(row.severity, _severity(kind, row.count + 1, post)), **extra)
         return
     SecurityEvent.objects.create(
         kind=kind, severity=_severity(kind, 1, post), username=username, staff=staff,

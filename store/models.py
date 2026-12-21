@@ -538,10 +538,35 @@ class Coupon(models.Model):
         help_text='Secret coupons work when typed but never appear in any public listing or suggestion UI.',
     )
     description = models.TextField(blank=True)
+    # A boost offer: the discount counts only on this product's lines.
+    product = models.ForeignKey('Product', on_delete=models.CASCADE, null=True, blank=True, related_name='offer_coupons')
+    once_per_customer = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.code
+
+    def base_for(self, items):
+        """The part of the cart this coupon counts on: one product's lines, or all of it."""
+        return sum((i.total_price for i in items if not self.product_id or i.product_id == self.product_id), Decimal('0'))
+
+    def discount_for(self, items):
+        """What this coupon takes off these cart lines now (0 when it does not apply)."""
+        base = self.base_for(items)
+        if base <= 0 or not self.is_valid()[0] or base < self.min_order_value:
+            return Decimal('0')
+        return min(Decimal(self.get_discount_amount(base)), base).quantize(Decimal('0.01'))
+
+    def used_by(self, user):
+        """True when this is a once-per-customer code and this customer has paid with it."""
+        if not self.once_per_customer or not user or not user.pk:
+            return False
+        return Order.objects.filter(user=user, coupon_code=self.code, payment_status='paid').exclude(status='cancelled').exists()
+
+    def price_after(self, price):
+        """One item's price after this coupon (for showing the offer)."""
+        price = Decimal(price)
+        return max(price - min(Decimal(self.get_discount_amount(price)), price), Decimal('0')).quantize(Decimal('0.01'))
 
     def is_valid(self):
         from django.utils import timezone
@@ -645,10 +670,13 @@ class Cart(models.Model):
     @property
     def discount_amount(self):
         if self.coupon:
-            valid, _ = self.coupon.is_valid()
-            if valid and self.subtotal >= self.coupon.min_order_value:
-                return self.coupon.get_discount_amount(self.subtotal)
+            return self.coupon.discount_for(list(self.items.all()))
         return 0
+
+    @property
+    def coupon_waits(self):
+        """A product offer whose product is not in the cart yet."""
+        return bool(self.coupon and self.coupon.product_id and not self.coupon.base_for(list(self.items.all())))
 
     @property
     def total(self):
@@ -1561,12 +1589,21 @@ class ProductBoost(models.Model):
     message = models.TextField()
     created_by = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+    # Optional limited-time offer sent with the email (a secret code for this product only)
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True, blank=True, related_name='boosts')
+    offer_label = models.CharField(max_length=40, blank=True, default='Limited time deal')
 
     class Meta:
         ordering = ['-created_at']
 
     def __str__(self):
         return self.product_name
+
+    @property
+    def live_offer(self):
+        """The offer coupon when it still works, else None."""
+        c = self.coupon
+        return c if c and self.product_id and c.product_id == self.product_id and c.is_valid()[0] else None
 
 
 class CustomerEmail(models.Model):

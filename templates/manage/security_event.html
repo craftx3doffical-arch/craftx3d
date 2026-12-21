@@ -22,7 +22,7 @@
         <div><dt>Page</dt><dd class="se-code">{{ e.path }}</dd></div>
         {% if section_label %}<div><dt>Section</dt><dd>{{ section_label }}</dd></div>{% endif %}
         <div><dt>Action</dt><dd>{% if e.method == 'POST' %}Tried to send or save something{% else %}Tried to open the page{% endif %}</dd></div>
-        {% if e.detail %}<div><dt>Note</dt><dd>{{ e.detail }}</dd></div>{% endif %}
+        {% with o=e.other_pages %}{% if o.0 %}<div><dt>Other pages tried</dt><dd class="se-code">{{ o.0|join:"  " }}{% if o.1 %} and more{% endif %}</dd></div>{% elif e.detail %}<div><dt>Note</dt><dd>{{ e.detail }}</dd></div>{% endif %}{% endwith %}
         <div><dt>Browser details</dt><dd class="se-code">{{ e.user_agent|default:"None sent" }}</dd></div>
       </dl>
     </section>

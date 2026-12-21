@@ -3,12 +3,15 @@
 {% block title %}Your Orders — CraftX3D{% endblock %}
 {% block content %}
 
-{# Every back / swipe-back → Home page #}
+{# Back works normally here. Only straight after paying does Back go Home, so the payment page is never shown again. #}
 <script>
 (function () {
-  history.pushState({ ordersGuard: 1 }, '', window.location.href);
-  history.pushState({ ordersGuard: 2 }, '', window.location.href);
-  window.addEventListener('popstate', function () { window.location.replace('/'); });
+  var fresh = false;
+  try { fresh = sessionStorage.getItem('cxAfterOrder') === '1'; sessionStorage.removeItem('cxAfterOrder'); } catch (e) {}
+  if (!fresh && !(history.state && history.state.cxAfterOrder)) return;
+  history.replaceState({ cxAfterOrder: 1 }, '', location.href);
+  history.pushState({ cxOrdersTop: 1 }, '', location.href);
+  window.addEventListener('popstate', function (e) { if (!(e.state && e.state.cxOrdersTop)) location.replace('/'); });
 })();
 </script>
 

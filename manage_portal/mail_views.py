@@ -1,4 +1,7 @@
 """Review emails (sent when an order is delivered) and product boosts."""
+import secrets
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -10,12 +13,79 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from store.customer_mail import boost_customers, send_boost_batch, send_review_email
-from store.models import CustomerEmail, Order, OrderItem, Product, ProductBoost, Review, ReviewEmailSettings
+from store.models import Coupon, CustomerEmail, Order, OrderItem, Product, ProductBoost, Review, ReviewEmailSettings
 
+from . import checks
+from .coupon_views import CODE_RE
 from .decorators import staff_required
 from .middleware import current_staff
+from .views import _parse_local_datetime
 
 BOOST_MAX = 300      # customers in one boost
+OFFER_DAYS = 4       # how long a new boost offer lasts unless the owner changes it
+OFFER_LABEL = 'Limited time deal'
+
+
+def _new_code():
+    """A code nobody can guess, e.g. DEAL-7KQ2M."""
+    abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+    while True:
+        code = 'DEAL-' + ''.join(secrets.choice(abc) for _ in range(6))
+        if not Coupon.objects.filter(code__iexact=code).exists():
+            return code
+
+
+def _offer_form(post, coupon=None):
+    """What the offer boxes hold, for showing them again."""
+    if post is None:
+        if coupon:
+            return {'on': True, 'type': coupon.discount_type, 'value': coupon.discount_value,
+                    'days': OFFER_DAYS, 'label': '', 'code': coupon.code, 'once': coupon.once_per_customer,
+                    'max_uses': coupon.max_uses, 'ends': timezone.localtime(coupon.valid_until).strftime('%Y-%m-%dT%H:%M') if coupon.valid_until else ''}
+        return {'on': False, 'type': 'percent', 'value': '10', 'days': OFFER_DAYS, 'label': OFFER_LABEL, 'code': '', 'once': True, 'max_uses': '', 'ends': ''}
+    return {'on': post.get('offer_on') == '1', 'type': post.get('offer_type', 'percent'), 'value': post.get('offer_value', '').strip()[:12],
+            'days': post.get('offer_days', '').strip()[:4], 'label': post.get('offer_label', '').strip()[:40],
+            'code': post.get('offer_code', '').strip()[:30], 'once': post.get('offer_once') == '1',
+            'max_uses': post.get('offer_max_uses', '').strip()[:9], 'ends': post.get('offer_ends', '').strip()[:20]}
+
+
+def _read_offer(post, product, coupon=None, n_people=0):
+    """Fill a coupon (new, or the boost's own) from the offer boxes. Returns (coupon, error)."""
+    price = product.deal_price or product.base_price
+    kind = post.get('offer_type')
+    kind = kind if kind in (Coupon.DISCOUNT_PERCENT, Coupon.DISCOUNT_FLAT) else Coupon.DISCOUNT_PERCENT
+    value = checks.money(post.get('offer_value'))
+    if not value or value <= 0:
+        return None, 'Enter how much the offer takes off.'
+    if kind == Coupon.DISCOUNT_PERCENT and value > 90:
+        return None, 'An offer can take off at most 90%.'
+    one = price - (price * value / 100 if kind == Coupon.DISCOUNT_PERCENT else value)
+    if one < 1:
+        return None, f'The offer must leave a price of at least ₹1 (the price is ₹{price:,.2f}).'
+    now = timezone.now()
+    if coupon is None:
+        code = (post.get('offer_code') or '').replace(' ', '').upper()[:30] or _new_code()
+        if not CODE_RE.match(code):
+            return None, 'Offer code: use 3–30 letters or numbers (dashes and underscores are fine).'
+        if Coupon.objects.filter(code__iexact=code).exists():
+            return None, f'There is already a coupon called {code}.'
+        days = checks.whole(post.get('offer_days'), OFFER_DAYS, 1, 30)
+        coupon = Coupon(code=code, product=product, is_secret=True, valid_from=now, valid_until=now + timedelta(days=days),
+                        min_order_value=0, max_uses=n_people)
+    else:
+        try:
+            ends = _parse_local_datetime(post.get('offer_ends'))
+        except ValueError:
+            ends = None
+        if not ends:
+            return None, 'Choose when the offer ends.'
+        coupon.valid_until = ends
+        coupon.max_uses = checks.whole(post.get('offer_max_uses'), coupon.max_uses, 0, 1000000)
+    coupon.discount_type, coupon.discount_value = kind, value
+    coupon.once_per_customer = post.get('offer_once') == '1'
+    coupon.is_active = True
+    coupon.description = f'Boost offer: {product.name}'[:200]
+    return coupon, ''
 
 TABS = [('', 'All delivered'), ('waiting', 'Waiting for review'), ('reviewed', 'Reviewed'), ('notsent', 'Not sent'), ('failed', 'Failed')]
 
@@ -128,7 +198,9 @@ def boost_new(request):
     products = list(Product.objects.filter(is_active=True).prefetch_related('images').order_by('name'))
     people = boost_customers()
     form = {'product': request.GET.get('product', ''), 'subject': '', 'message': 'We thought you might like this.', 'picked': set()}
+    offer = _offer_form(None)
     if request.method == 'POST':
+        offer = _offer_form(request.POST)
         form = {'product': request.POST.get('product', ''), 'subject': request.POST.get('subject', '').strip()[:150],
                 'message': request.POST.get('message', '').strip()[:1000], 'picked': {int(i) for i in request.POST.getlist('customer') if i.isdecimal()}}
         product = next((p for p in products if str(p.pk) == form['product']), None)
@@ -136,26 +208,64 @@ def boost_new(request):
         error = ('Choose a product to boost.' if not product else 'Choose at least one customer.' if not chosen
                  else f'Choose {BOOST_MAX} customers or fewer.' if len(chosen) > BOOST_MAX
                  else 'Write a subject and a message.' if not form['subject'] or not form['message'] else '')
+        coupon = None
+        if not error and offer['on']:
+            coupon, error = _read_offer(request.POST, product, n_people=len(chosen))
         if error:
             messages.error(request, error)
         else:
             staff = current_staff(request)
             with transaction.atomic():
+                if coupon:
+                    coupon.save()
                 boost = ProductBoost.objects.create(product=product, product_name=product.name, subject=form['subject'], message=form['message'],
-                                                    created_by=staff.display_name if staff else '')
+                                                    created_by=staff.display_name if staff else '', coupon=coupon,
+                                                    offer_label=offer['label'] or OFFER_LABEL)
                 CustomerEmail.objects.bulk_create([CustomerEmail(kind=CustomerEmail.BOOST, boost=boost, user=u, to_email=u.mail, to_name=u.label) for u in chosen])
             return redirect('manage:boost_detail', pk=boost.pk)
     return render(request, 'manage/boost_form.html', {
-        'products': products, 'people': people, 'form': form, 'boost_max': BOOST_MAX, 'mail_ready': _mail_ready(), 'n_ok': sum(u.can_mail for u in people),
+        'products': products, 'people': people, 'form': form, 'offer': offer, 'boost_max': BOOST_MAX, 'mail_ready': _mail_ready(), 'n_ok': sum(u.can_mail for u in people),
         'n_buyers': sum(u.n_orders > 0 for u in people)})
 
 
 @staff_required
 def boost_detail(request, pk):
-    boost = get_object_or_404(ProductBoost.objects.select_related('product'), pk=pk)
+    boost = get_object_or_404(ProductBoost.objects.select_related('product', 'coupon'), pk=pk)
+    c = boost.coupon
+    paid = (Order.objects.filter(coupon_code=c.code, payment_status='paid').exclude(status='cancelled').count() if c else 0)
     return render(request, 'manage/boost_detail.html', {
-        'boost': boost, 'n': _numbers([boost])[boost.pk], 'mail_ready': _mail_ready(),
+        'boost': boost, 'n': _numbers([boost])[boost.pk], 'mail_ready': _mail_ready(), 'offer': _offer_form(None, c),
+        'offer_paid': paid, 'now': timezone.now(),
         'rows': _with_bought(boost.emails.select_related('user')).order_by('to_name', 'pk')})
+
+
+@staff_required
+@require_POST
+def boost_offer(request, pk):
+    """Add, change or stop the boost's limited-time offer."""
+    boost = get_object_or_404(ProductBoost.objects.select_related('product', 'coupon'), pk=pk)
+    back = redirect('manage:boost_detail', pk=pk)
+    if not boost.product:
+        messages.error(request, 'This product was deleted, so it cannot have an offer.')
+        return back
+    c = boost.coupon if boost.coupon and boost.coupon.product_id == boost.product_id else None
+    if request.POST.get('do') == 'stop':
+        if c:
+            Coupon.objects.filter(pk=c.pk).update(is_active=False)
+            messages.success(request, f'Offer {c.code} is stopped. The code no longer works.')
+        return back
+    n = boost.emails.count()
+    coupon, error = _read_offer(request.POST, boost.product, c, n_people=n)
+    if error:
+        messages.error(request, error)
+        return back
+    label = request.POST.get('offer_label', '').strip()[:40] or OFFER_LABEL
+    with transaction.atomic():
+        coupon.save()
+        boost.coupon, boost.offer_label = coupon, label
+        boost.save(update_fields=['coupon', 'offer_label'])
+    messages.success(request, f'Offer {coupon.code} is saved.' + (' Emails already sent still show the old offer.' if c and boost.emails.filter(status=CustomerEmail.SENT).exists() else ''))
+    return back
 
 
 @staff_required
