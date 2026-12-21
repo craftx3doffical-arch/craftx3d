@@ -105,6 +105,9 @@
 {% endif %}{% if can.orders %}      <a href="{% url 'manage:cancelled_orders' %}" class="sidebar-link {% if u == 'cancelled_orders' %}active{% endif %}">
         <svg class="sidebar-icon"><use href="#mi-x"/></svg> Cancelled
       </a>
+      <a href="{% url 'manage:cancelled_payments' %}" class="sidebar-link {% if u == 'cancelled_payments' %}active{% endif %}">
+        <svg class="sidebar-icon"><use href="#mi-rupee"/></svg> Cancelled payments
+      </a>
 {% endif %}{% if can.coupons %}      <a href="{% url 'manage:coupons' %}" class="sidebar-link {% if 'coupon' in u %}active{% endif %}">
         <svg class="sidebar-icon"><use href="#mi-tag"/></svg> Coupons
       </a>

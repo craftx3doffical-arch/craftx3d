@@ -1,0 +1,21 @@
+{% load store_extras %}
+<div class="m-table-wrap">
+  <table class="m-table tm-table op-table up-table">
+    <thead><tr><th>Product</th><th>Customer</th><th>Why it stopped</th><th>Amount</th><th>Since then</th><th>Contact</th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+      <tr>
+        <td><div class="op-prod">
+          {% with img=o.first_item.product.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
+          <div><a href="{% url 'manage:order_detail' o.order_id %}" class="oc-id">{{ o.first_item.product_name|default:"Order"|truncatechars:38 }}{% if o.more_items %} +{{ o.more_items }}{% endif %}</a><span>{{ o.created_at|date:"d M, g:i A" }} · #{{ o.order_id }}</span></div>
+        </div></td>
+        <td data-l="Customer"><div><b>{{ o.full_name }}</b><small>{{ o.phone }}</small></div></td>
+        <td data-l="Why" class="up-why"><div><span class="ml-pill{% if o.pay_stop == 'failed' or o.pay_stop == 'setup' %} is-bad{% elif o.pay_stop %} is-wait{% endif %}">{{ o.pay_stop_label }}</span><small>{{ o.pay_stop_note|default:o.pay_stop_text|truncatechars:100 }}</small></div></td>
+        <td data-l="Amount" class="tm-num"><b>₹{{ o.total|floatformat:"-2g" }}</b></td>
+        <td data-l="Since then">{% if o.later_id %}<a href="{% url 'manage:order_detail' o.later_id %}"><span class="ml-pill is-ok">Ordered later</span></a>{% else %}<span class="tm-muted">Not ordered yet</span>{% endif %}</td>
+        <td class="up-c">{% include 'manage/_unpaid_contact.html' %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="tm-empty">{{ none }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>

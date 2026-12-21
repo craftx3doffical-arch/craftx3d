@@ -77,7 +77,9 @@ class StaffAccessMiddleware:
         response = self.get_response(request)
         kind = security.attack_kind(request.path, request.META.get('QUERY_STRING', ''))
         if kind and not current_staff(request):
-            security.record(request, kind, path=request.get_full_path())
+            security.record(request, kind, path=request.get_full_path(), status=response.status_code)
+        elif getattr(request, '_no_login', None) is not None:
+            security.record(request, 'no_login', section=request._no_login, status=response.status_code)
         log = getattr(request, '_staff_log', None)
         if log is not None:
             entries = audit.stop()
@@ -94,7 +96,7 @@ class StaffAccessMiddleware:
         staff = current_staff(request)
         if staff is None:
             if match.url_name not in ('login', 'logout', 'checkout', 'dashboard'):
-                security.record(request, 'no_login', section=access.section_for(match.url_name))
+                request._no_login = access.section_for(match.url_name) or ''      # recorded once the answer is known
             return None   # the view's own @staff_required sends them to the login page
 
         # Keep the session role in step with the account (owner may change it)

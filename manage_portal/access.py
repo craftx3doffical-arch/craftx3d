@@ -38,7 +38,7 @@ SECTION_KEYS = [s[0] for s in SECTIONS]
 # The pages each section opens, as named in the side menu (shown when giving access)
 SECTION_PAGES = {
     'products': ['Products'], 'categories': ['Categories'], 'inventory': ['Inventory'],
-    'orders': ['Orders', 'Delivered', 'Cancelled'], 'coupons': ['Coupons'],
+    'orders': ['Orders', 'Delivered', 'Cancelled', 'Cancelled payments'], 'coupons': ['Coupons'],
     'customers': ['Customers', 'Insights & graphs', 'Favourites & carts', 'Visitors'],
     'reviews': ['Reviews', 'Review emails'], 'boost': ['Boost products'], 'enquiries': ['Enquiries', 'Custom Requests'],
     'storefront': ['Hero Slides', 'Deal Sections', "Today's Deals", 'Product Rows', 'Home Page Tiles'],

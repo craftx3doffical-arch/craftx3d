@@ -4,6 +4,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -27,6 +28,7 @@ BUILDER = {
 
 class Base(TestCase):
     def setUp(self):
+        cache.clear()          # the add-to-cart limit is counted per minute, across tests
         self.user = User.objects.create_user('u', 'u@x.com', 'pw')
         self.client.force_login(self.user)
         cat = Category.objects.create(name='Idols', slug='idols')

@@ -35,7 +35,7 @@
 <body data-page="{% block body_page %}{% endblock %}" class="{% if store_settings.show_bottom_nav %}has-bottom-nav{% endif %}">
 
 {% if store_settings.announcement_bar_enabled and store_settings.announcement_bar_text %}
-<div class="announcement-bar" role="region" aria-label="Announcement">
+<div class="announcement-bar" style="background:{{ store_settings.announcement_bg_color }};color:{{ store_settings.announcement_text_color }}" role="region" aria-label="Announcement">
   <div class="announcement-track">
     {% for g in "12" %}<div class="announcement-group"{% if g == "2" %} aria-hidden="true"{% endif %}>{% for i in "12345678" %}<span class="announcement-item">{{ store_settings.announcement_bar_text|cut:'*' }}</span>{% endfor %}</div>{% endfor %}
   </div>

@@ -1,21 +1,22 @@
 {% extends 'manage/base.html' %}
 {% load store_extras %}
 {% block title %}Order #{{ order.order_id }} — Seller Hub{% endblock %}
-{% block breadcrumb_parent %}{% if order.status == 'delivered' %}Delivered{% elif order.status == 'cancelled' %}Cancelled{% else %}Orders{% endif %}{% endblock %}
+{% block breadcrumb_parent %}{% if order.status == 'delivered' %}Delivered{% elif order.payment_status == 'failed' %}Cancelled payments{% elif order.status == 'cancelled' %}Cancelled{% else %}Orders{% endif %}{% endblock %}
 {% block breadcrumb_current %}#{{ order.order_id }}{% endblock %}
 {% block content %}
 {% with editable=can.orders %}
-<a href="{% if order.status == 'delivered' %}{% url 'manage:delivered_orders' %}{% elif order.status == 'cancelled' %}{% url 'manage:cancelled_orders' %}{% else %}{% url 'manage:orders' %}{% endif %}" class="od-back">‹ Back to {% if order.status == 'delivered' %}Delivered{% elif order.status == 'cancelled' %}Cancelled{% else %}Orders{% endif %}</a>
+<a href="{% if order.status == 'delivered' %}{% url 'manage:delivered_orders' %}{% elif order.payment_status == 'failed' %}{% url 'manage:cancelled_payments' %}{% elif order.status == 'cancelled' %}{% url 'manage:cancelled_orders' %}{% else %}{% url 'manage:orders' %}{% endif %}" class="od-back">‹ Back to {% if order.status == 'delivered' %}Delivered{% elif order.payment_status == 'failed' %}Cancelled payments{% elif order.status == 'cancelled' %}Cancelled{% else %}Orders{% endif %}</a>
 
 <div class="od-head">
   <div>
-    <h1 class="page-title od-title">Order #{{ order.order_id }} <span class="oc-stage st-{{ order.status }}"><b>{{ order.stage_label }}</b></span></h1>
-    <p class="page-sub">Placed {{ order.created_at|date:"l, d M Y \a\t g:i A" }} · {{ order.units }} unit{{ order.units|pluralize }} · ₹{{ order.total|floatformat:"-2" }} {% if order.payment_status == 'paid' %}paid{% else %}{{ order.get_payment_status_display|lower }}{% endif %}</p>
+    <h1 class="page-title od-title">{% if order.payment_status == 'failed' %}Not ordered{% else %}Order{% endif %} #{{ order.order_id }} <span class="oc-stage st-{{ order.status }}"><b>{% if order.payment_status == 'failed' %}{{ order.pay_stop_label }}{% else %}{{ order.stage_label }}{% endif %}</b></span></h1>
+    <p class="page-sub">{% if order.payment_status == 'failed' %}Tried{% else %}Placed{% endif %} {{ order.created_at|date:"l, d M Y \a\t g:i A" }} · {{ order.units }} unit{{ order.units|pluralize }} · ₹{{ order.total|floatformat:"-2" }} {% if order.payment_status == 'paid' %}paid{% elif order.payment_status == 'failed' %}not paid{% else %}{{ order.get_payment_status_display|lower }}{% endif %}</p>
   </div>
   <div class="od-actions">
     {% if order.next_step and order.payment_status == 'paid' and editable != 'view' %}
     <button type="button" class="m-btn m-btn-primary" data-op-move="{{ order.next_step.0 }}" data-oid="{{ order.order_id }}" data-courier="{{ order.courier }}" data-tracking="{{ order.tracking_number }}"{% if order.next_step.0 == 'delivered' %} data-confirm="Mark order #{{ order.order_id }} as delivered? It will move to the Delivered page."{% endif %}>{{ order.next_step.1 }}</button>
     {% endif %}
+    {% if order.payment_status == 'failed' %}{% include 'manage/_unpaid_contact.html' with o=order %}{% else %}
     <a href="{% url 'manage:order_invoice' order.order_id %}" class="m-btn m-btn-outline" target="_blank">{% icon "file" %} Invoice</a>
     <a href="{% url 'manage:printing_invoice' order.order_id %}" class="m-btn m-btn-outline" target="_blank">{% icon "printer" %} Shipping label</a>
     <div class="oc-more">
@@ -31,11 +32,14 @@
         {% endif %}
       </div>
     </div>
+    {% endif %}
   </div>
 </div>
 
 {% if order.status == 'delivered' %}
 <div class="od-banner od-banner-ok">{% icon "check-circle" %}<span><b>Delivered {{ order.delivered_at|date:"d M Y, g:i A" }}.</b> This order is on the Delivered page.</span></div>
+{% elif order.payment_status == 'failed' %}
+<div class="od-banner od-banner-warn">{% icon "card" %}<span><b>Payment not completed{% if order.pay_stop_at %}, {{ order.pay_stop_at|date:"d M Y, g:i A" }}{% endif %}.</b> {{ order.pay_stop_text }}{% if order.pay_stop_note %} Razorpay said: “{{ order.pay_stop_note }}”{% endif %} No order was placed, and the items went back into stock.</span></div>
 {% elif order.status == 'cancelled' %}
 <div class="od-banner od-banner-bad">{% icon "x-circle" %}<span><b>Cancelled {{ order.stage_since|date:"d M Y, g:i A" }}{% if order.stage_by %} by {{ order.stage_by }}{% endif %}.</b>{% if order.stage_note %} Reason: {{ order.stage_note }}.{% endif %} Items were put back into stock.</span></div>
 {% elif order.payment_status != 'paid' %}
@@ -120,14 +124,14 @@
 
     <!-- Shipping -->
     <section class="m-card od-card">
-      <div class="od-card-h"><h2>Shipping &amp; tracking</h2>{% if order.tracking_number %}<span>{{ order.courier|default:"Courier" }} · {{ order.tracking_number }}</span>{% endif %}</div>
+      <div class="od-card-h"><h2>{% if order.payment_status == 'failed' %}Your note{% else %}Shipping &amp; tracking{% endif %}</h2>{% if order.tracking_number %}<span>{{ order.courier|default:"Courier" }} · {{ order.tracking_number }}</span>{% endif %}</div>
       <form method="post" action="{% url 'manage:order_status' order.order_id %}" class="od-form">
         {% csrf_token %}
-        <div class="od-form-row">
+        {% if order.payment_status == 'failed' %}{% else %}<div class="od-form-row">
           <label class="op-f"><span>Courier</span><input type="text" name="courier" class="m-field" maxlength="100" value="{{ order.courier }}" placeholder="e.g. Delhivery, India Post" list="opCouriers"></label>
           <label class="op-f"><span>Tracking / AWB number</span><input type="text" name="tracking_number" class="m-field" maxlength="100" value="{{ order.tracking_number }}" placeholder="AWB / tracking ID"></label>
-        </div>
-        <label class="op-f"><span>Internal note <em>only Seller Hub can see this</em></span><textarea name="staff_note" class="m-field" rows="2" placeholder="e.g. Customer asked for blue ribbon">{{ order.staff_note }}</textarea></label>
+        </div>{% endif %}
+        <label class="op-f"><span>Internal note <em>only Seller Hub can see this</em></span><textarea name="staff_note" class="m-field" rows="2" placeholder="{% if order.payment_status == 'failed' %}e.g. Called, will order again on Friday{% else %}e.g. Customer asked for blue ribbon{% endif %}">{{ order.staff_note }}</textarea></label>
         {% if editable != 'view' %}<button type="submit" class="m-btn m-btn-outline">Save</button>{% endif %}
       </form>
     </section>
@@ -141,7 +145,7 @@
         <a href="tel:{{ order.phone }}">{{ order.phone }}</a>
         {% if order.alternate_phone %}<a href="tel:{{ order.alternate_phone }}">{{ order.alternate_phone }} <em>(alternate)</em></a>{% endif %}
         {% if order.email %}<a href="mailto:{{ order.email }}">{{ order.email }}</a>{% endif %}
-        {% if order.user %}<span class="od-muted">Has an account · {{ order.user.orders.count }} order{{ order.user.orders.count|pluralize }}</span>{% else %}<span class="od-muted">Guest checkout</span>{% endif %}
+        {% if order.user %}<span class="od-muted">Has an account · {{ paid_orders }} paid order{{ paid_orders|pluralize }}</span>{% else %}<span class="od-muted">Guest checkout</span>{% endif %}
       </div>
     </section>
     <section class="m-card od-card">

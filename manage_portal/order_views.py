@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 from store.customer_mail import send_review_email
 from store.models import Order, OrderStatusLog
 
+from . import unpaid_views
 from .decorators import staff_required
 from .middleware import current_staff
 
@@ -54,6 +55,7 @@ def order_counts():
     c = dict(_paid().values_list('status').annotate(n=Count('id')))
     out = {k: c.get(k, 0) for k in SETTABLE}
     out['active'] = sum(out[k] for k in ACTIVE)
+    out['unpaid'] = Order.objects.filter(payment_status='failed', status='cancelled').count()
     return out
 
 
@@ -153,8 +155,13 @@ def order_detail_manage(request, order_id):
     order = get_object_or_404(_base_qs(Order.objects.all()), order_id=order_id)
     _decorate([order])
     times = order.stage_times()
-    times.setdefault('pending', order.created_at)   # a paid order starts as New when it is placed
-    flow = [('placed', 'Order placed')] + [(k, l) for k, l, _d in STAGES] + [('delivered', 'Delivered')]
+    not_paid = order.payment_status == 'failed'
+    if not_paid:
+        times.setdefault('cancelled', order.pay_stop_at or order.updated_at)
+        unpaid_views.dress([order])
+    else:
+        times.setdefault('pending', order.created_at)   # a paid order starts as New when it is placed
+    flow = [('placed', 'Order placed' if order.is_confirmed else 'Checkout started')] + [(k, l) for k, l, _d in STAGES] + [('delivered', 'Delivered')]
     keys = [k for k, _l in flow]
     cur = 'placed' if order.status in ('awaiting_payment',) else order.status
     cur_idx = keys.index(cur) if cur in keys else -1
@@ -166,8 +173,9 @@ def order_detail_manage(request, order_id):
         # Show how far it got before it was cancelled
         reached = [s for s in steps if times.get(s['key'])]
         steps = [dict(s, state='done', at=times.get(s['key'])) for s in reached]
-        steps.append({'key': 'cancelled', 'label': 'Cancelled', 'at': times.get('cancelled'), 'state': 'cancelled'})
+        steps.append({'key': 'cancelled', 'label': 'Not paid' if not_paid else 'Cancelled', 'at': times.get('cancelled'), 'state': 'cancelled'})
     return render(request, 'manage/order_detail.html', {
+        'paid_orders': Order.confirmed_for(order.user).count() if order.user else 0,
         'order': order, 'steps': steps, 'timeline': list(reversed(order.timeline())),
         'cancel_reasons': CANCEL_REASONS, 'move_to': [(k, STAGE_LABEL[k]) for k in SETTABLE if k != order.status],
         'counts': order_counts(),

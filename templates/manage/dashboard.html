@@ -139,6 +139,24 @@
   </div>
 </div>
 
+{% if not_paid %}
+<!-- Customers who reached the payment step and did not pay -->
+<section class="m-card in-card up-card" aria-labelledby="upH">
+  <div class="in-card-h">
+    <div class="it-h"><span class="db-t-ico db-ic-red"><svg width="18" height="18"><use href="#mi-rupee"/></svg></span><div><h2 id="upH">Cancelled payments</h2><p>Customers who reached the payment step but did not pay, {% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</p></div></div>
+    <a class="tm-link" href="{% url 'manage:cancelled_payments' %}?d={{ period }}">See all</a>
+  </div>
+  <dl class="up-sum">
+    <div><dt>Not completed</dt><dd>{{ not_paid.tries }}</dd></div>
+    <div><dt>Customers still to order</dt><dd>{{ not_paid.waiting }}</dd></div>
+    <div><dt>Worth</dt><dd>₹{{ not_paid.value|floatformat:"0g" }}</dd></div>
+    <div><dt>Ordered later</dt><dd>{{ not_paid.back }}</dd></div>
+    {% if not_paid.now %}<div><dt>Paying right now</dt><dd>{{ not_paid.now }}</dd></div>{% endif %}
+  </dl>
+  {% include 'manage/_unpaid_table.html' with orders=not_paid.rows none='No cancelled payments in this period.' %}
+</section>
+{% endif %}
+
 {% if wanted %}
 <!-- What shoppers want -->
 <div class="db-grid2">

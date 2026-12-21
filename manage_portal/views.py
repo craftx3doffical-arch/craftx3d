@@ -515,66 +515,22 @@ def resend_order_email(request, order_id):
 
 @staff_required
 def order_invoice(request, order_id):
-    """Professional HTML invoice with all customization details and image downloads."""
+    """The same invoice the customer gets, plus the customer's files to download."""
+    from store import invoice
     order = get_object_or_404(Order, order_id=order_id)
-    store_settings = StoreSettings.objects.first()
-    return render(request, 'manage/order_invoice.html', {'order': order, 'store_settings': store_settings})
+    settings = StoreSettings.objects.first() or StoreSettings()
+    return render(request, 'invoice/invoice.html', {
+        'order': order, 'store_settings': settings, 'inv': invoice.build(order, settings), 'seller_copy': True,
+        'files': [(i.product_name, img) for i in order.items.all() for img in i.images.all()]})
 
 
 @staff_required
 def printing_invoice(request, order_id):
-    """Compact 4x6in, 1-up courier-style tax invoice — the kind couriers/
-    3rd-party marketplaces (Amazon, Flipkart) stick on the package: Sold By
-    block, Order/Invoice No & Date, a line-item tax table (taxable value +
-    GST split out of the tax-inclusive selling price), billing/shipping
-    address boxes, amount in words, and a scan barcode. Meant to be printed
-    directly at 4x6in (e.g. a label printer or a cut sheet), separate from
-    the full-page 'Invoice' used for customer-facing/record-keeping copies.
-    """
-    from decimal import Decimal, ROUND_HALF_UP
-    from .utils import amount_in_words_inr
-
+    """4x6 inch shipping label: address, courier barcode and, under the cut line, the bill."""
+    from store import invoice
     order = get_object_or_404(Order, order_id=order_id)
-    store_settings = StoreSettings.objects.first()
-
-    # Only split out a GST line if the store has actually configured GST —
-    # otherwise this renders as a plain Bill of Supply (0% tax column),
-    # rather than inventing a tax rate/GSTIN the store never gave us.
-    show_gst = bool(store_settings and store_settings.show_gst_on_invoice and store_settings.gst_number)
-    gst_rate = Decimal('18') if show_gst else Decimal('0')
-    divisor = (Decimal('100') + gst_rate) / Decimal('100')
-
-    items_data = []
-    total_taxable = Decimal('0')
-    total_tax = Decimal('0')
-    for idx, item in enumerate(order.items.select_related('product').all(), start=1):
-        net_amount = item.total_price
-        if gst_rate:
-            taxable_amount = (net_amount / divisor).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        else:
-            taxable_amount = net_amount
-        tax_amount = (net_amount - taxable_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        total_taxable += taxable_amount
-        total_tax += tax_amount
-        items_data.append({
-            'sno': idx,
-            'item': item,
-            'net_amount': net_amount,
-            'taxable_amount': taxable_amount,
-            'tax_amount': tax_amount,
-        })
-
-    return render(request, 'manage/printing_invoice.html', {
-        'order': order,
-        'items_data': items_data,
-        'store_settings': store_settings,
-        'show_gst': show_gst,
-        'gst_rate': gst_rate,
-        'total_taxable': total_taxable,
-        'total_tax': total_tax,
-        'amount_in_words': amount_in_words_inr(order.total),
-        'printed_at': timezone.now(),
-    })
+    settings = StoreSettings.objects.first() or StoreSettings()
+    return render(request, 'invoice/label.html', {'order': order, 'store_settings': settings, 'inv': invoice.build(order, settings)})
 
 
 @staff_required
@@ -1411,6 +1367,11 @@ def staff_delete(request, pk):
 
 
 # ─── SETTINGS ────────────────────────────────────────────────────────────────
+BAR_COLOURS = [     # announcement strip: (strip, text, name), each easy to read
+    ('#1C1C1E', '#FFFFFF', 'Charcoal'), ('#B3261E', '#FFFFFF', 'Festive red'), ('#14532D', '#FFFFFF', 'Forest green'), ('#1E3A8A', '#FFFFFF', 'Royal blue'),
+    ('#C2410C', '#FFFFFF', 'Orange'), ('#6B21A8', '#FFFFFF', 'Purple'), ('#FFD84D', '#1C1C1E', 'Sale yellow'), ('#FFF1E6', '#7C2D12', 'Soft peach')]
+
+
 @admin_required
 def store_settings_view(request):
     settings = StoreSettings.objects.first()
@@ -1477,6 +1438,8 @@ def store_settings_view(request):
             settings.footer_logo = None
         settings.announcement_bar_enabled = 'announcement_bar_enabled' in request.POST
         settings.announcement_bar_text = request.POST.get('announcement_bar_text', settings.announcement_bar_text).strip()
+        for name, label in (('announcement_bg_color', 'The strip colour'), ('announcement_text_color', 'The strip text colour')):
+            setattr(settings, name, _checked(name, forms.RegexField(r'^#[0-9A-Fa-f]{6}$'), label).upper())
         settings.instagram_url = _checked('instagram_url', forms.CharField(required=False, max_length=200, validators=[URLValidator(['http', 'https'])]), 'The Instagram link')
         settings.gift_wrap_enabled = 'gift_wrap_enabled' in request.POST
         settings.gift_wrap_price = _checked('gift_wrap_price', forms.DecimalField(required=False, min_value=0, max_digits=7, decimal_places=2), 'The gift wrap price')
@@ -1493,6 +1456,8 @@ def store_settings_view(request):
         settings.company_email = _checked('company_email', forms.EmailField(required=False, max_length=254), 'The invoice email')
         settings.gst_number = request.POST.get('gst_number', settings.gst_number).strip().upper()[:15]
         settings.show_gst_on_invoice = 'show_gst_on_invoice' in request.POST
+        settings.gst_rate = _checked('gst_rate', forms.DecimalField(required=False, min_value=0, max_value=40, max_digits=5, decimal_places=2), 'The GST rate')
+        settings.hsn_code = _checked('hsn_code', forms.RegexField(r'^\d{4,8}$', required=False), 'The HSN code')
         settings.invoice_footer_note = request.POST.get('invoice_footer_note', settings.invoice_footer_note).strip()
         # Home page / app-style sections
         settings.show_deals_section = 'show_deals_section' in request.POST
@@ -1523,4 +1488,4 @@ def store_settings_view(request):
         return redirect('manage:settings')
     razorpay_configured = bool(getattr(django_settings, 'RAZORPAY_KEY_ID', '') and getattr(django_settings, 'RAZORPAY_KEY_SECRET', ''))
     return render(request, 'manage/settings.html', {
-        'settings': settings, 'razorpay_configured': razorpay_configured, 'sorts': StoreSettings.DEFAULT_SORT_CHOICES})
+        'settings': settings, 'razorpay_configured': razorpay_configured, 'sorts': StoreSettings.DEFAULT_SORT_CHOICES, 'bar_colours': BAR_COLOURS})

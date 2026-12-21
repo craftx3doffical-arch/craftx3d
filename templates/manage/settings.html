@@ -54,7 +54,19 @@
   <header class="pf-card-h"><span class="pf-ico">{% icon "megaphone" %}</span><div><h2>Announcement</h2><p>A thin strip at the very top of every page.</p></div>{% include 'manage/_switch.html' with n='announcement_bar_enabled' on=settings.announcement_bar_enabled t='Show the announcement' %}</header>
   <div class="pf-body">
     <label class="op-f"><span>Text</span><input type="text" name="announcement_bar_text" id="stBarText" class="m-field" maxlength="255" value="{{ settings.announcement_bar_text }}" placeholder="e.g. New lamps are here"></label>
+    <div class="st-col">
+      <b id="stColL">Colours</b>
+      <div class="st-sw" id="stSw" role="group" aria-labelledby="stColL">
+        {% for bg, fg, name in bar_colours %}<button type="button" data-bg="{{ bg }}" data-fg="{{ fg }}" style="background:{{ bg }};color:{{ fg }}" title="{{ name }}" aria-label="{{ name }}" aria-pressed="false">Aa</button>{% endfor %}
+      </div>
+      <div class="st-pick">
+        <label><input type="color" name="announcement_bg_color" id="stBarBg" value="{{ settings.announcement_bg_color }}"><span>Strip<small></small></span></label>
+        <label><input type="color" name="announcement_text_color" id="stBarFg" value="{{ settings.announcement_text_color }}"><span>Text<small></small></span></label>
+      </div>
+    </div>
+    <span class="st-lab">Preview</span>
     <div class="st-bar" id="stBar" aria-label="Preview"></div>
+    <p class="st-warn" id="stWarn" role="status" hidden>These two colours are too close, so the text is hard to read. <button type="button" id="stFix">Use a clear text colour</button></p>
     <p class="m-form-hint">If you promise a discount here, make sure a coupon or deal gives it.</p>
   </div>
 </section>
@@ -104,7 +116,7 @@
 </section>
 
 <section class="pf-card" id="st-invoice">
-  <header class="pf-card-h"><span class="pf-ico">{% icon "file" %}</span><div><h2>Invoice</h2><p>Company details printed on customer invoices.</p></div>{% include 'manage/_switch.html' with n='invoice_enabled' on=settings.invoice_enabled t='Show company details on invoices' %}</header>
+  <header class="pf-card-h"><span class="pf-ico">{% icon "file" %}</span><div><h2>Invoice and shipping label</h2><p>Your company details, printed on both.</p></div>{% include 'manage/_switch.html' with n='invoice_enabled' on=settings.invoice_enabled t='Show company details on invoices' %}</header>
   <div class="pf-body">
     <label class="op-f"><span>Company name</span><input type="text" name="company_legal_name" class="m-field" maxlength="200" value="{{ settings.company_legal_name }}"></label>
     <label class="op-f"><span>Address</span><textarea name="company_address" class="m-field m-field-textarea" rows="3" placeholder="Street, city, state, PIN code">{{ settings.company_address }}</textarea></label>
@@ -114,7 +126,10 @@
     </div>
     <label class="op-f"><span>Note at the bottom</span><input type="text" name="invoice_footer_note" class="m-field" maxlength="255" value="{{ settings.invoice_footer_note }}"></label>
     <div class="st-rows"><div class="st-row"><div><b>GSTIN on invoices</b><small>Turn this on only if your business is GST registered.</small></div>{% include 'manage/_switch.html' with n='show_gst_on_invoice' on=settings.show_gst_on_invoice t='Show GSTIN on invoices' %}
-      <label class="op-f st-short"><span>GSTIN</span><input type="text" name="gst_number" class="m-field st-up" maxlength="15" value="{{ settings.gst_number }}" placeholder="15 characters"></label></div></div>
+      <label class="op-f st-short"><span>GSTIN</span><input type="text" name="gst_number" class="m-field st-up" maxlength="15" value="{{ settings.gst_number }}" placeholder="15 characters"></label>
+      <div class="st-2"><label class="op-f"><span>GST rate (%)</span><input type="number" name="gst_rate" class="m-field" min="0" max="40" step="0.01" value="{{ settings.gst_rate|stringformat:'.2f' }}"></label>
+      <label class="op-f"><span>HSN code <em>optional</em></span><input type="text" name="hsn_code" class="m-field" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" value="{{ settings.hsn_code }}" placeholder="4 to 8 digits"></label></div>
+      <p class="m-form-hint">Your prices already include GST. The invoice shows the tax inside them. Ask your accountant which rate and HSN code apply to your products.</p></div></div>
   </div>
 </section>
 
@@ -135,9 +150,16 @@
   f.addEventListener('submit', function () { dirty = false; });
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-  var text = document.getElementById('stBarText'), on = f.elements.announcement_bar_enabled, bar = document.getElementById('stBar');
-  function preview() { bar.textContent = text.value.trim() || 'Your text shows here'; bar.classList.toggle('is-off', !on.checked || !text.value.trim()); }
-  text.addEventListener('input', preview); on.addEventListener('change', preview); preview();
+  var text = document.getElementById('stBarText'), bg = document.getElementById('stBarBg'), fg = document.getElementById('stBarFg'), warn = document.getElementById('stWarn'), sw = [].slice.call(document.querySelectorAll('#stSw button')), on = f.elements.announcement_bar_enabled, bar = document.getElementById('stBar');
+  function light(h) { var c = [1, 3, 5].map(function (i) { var v = parseInt(h.substr(i, 2), 16) / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+  function contrast(a, b) { var x = light(a), y = light(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+  function preview() { bar.style.background = bg.value; bar.style.color = fg.value; warn.hidden = contrast(bg.value, fg.value) >= 4.5;
+    [bg, fg].forEach(function (i) { i.parentNode.querySelector('small').textContent = i.value.toUpperCase(); });
+    sw.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.bg.toLowerCase() === bg.value.toLowerCase() && b.dataset.fg.toLowerCase() === fg.value.toLowerCase()); });
+    bar.textContent = text.value.trim() || 'Your text shows here'; bar.classList.toggle('is-off', !on.checked || !text.value.trim()); }
+  text.addEventListener('input', preview); on.addEventListener('change', preview); bg.addEventListener('input', preview); fg.addEventListener('input', preview); preview();
+  sw.forEach(function (b) { b.addEventListener('click', function () { bg.value = b.dataset.bg; fg.value = b.dataset.fg; mark(); preview(); }); });
+  document.getElementById('stFix').addEventListener('click', function () { fg.value = contrast(bg.value, '#ffffff') >= contrast(bg.value, '#111111') ? '#ffffff' : '#111111'; mark(); preview(); });
 
   document.querySelectorAll('[data-logo]').forEach(function (box) {
     var img = box.querySelector('img'), empty = box.querySelector('.st-logo-v span'), rm = box.querySelector('.st-rm input'), file = box.querySelector('input[type=file]'), old = img.getAttribute('src');

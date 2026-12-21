@@ -278,6 +278,7 @@ class SecurityEvent(models.Model):
     Repeats within an hour add to `count`. The password typed is never kept."""
     PASSWORD, LOCKED, TAB, AFTER = 'password', 'locked', 'tab', 'after'
     NO_LOGIN, ACCESS, ADMIN, INJECT, SCAN = 'no_login', 'access', 'admin', 'inject', 'scan'
+    OPENED = 'opened'
     KIND_CHOICES = [
         (PASSWORD, 'Wrong username or password'),
         (LOCKED, 'Kept trying while locked out'),
@@ -288,7 +289,11 @@ class SecurityEvent(models.Model):
         (ADMIN, 'Wrong sign-in to Django admin'),
         (INJECT, 'Database or page attack'),
         (SCAN, 'Looked for secret files'),
+        (OPENED, 'Opened the database admin'),
     ]
+    REFUSED, WENT_IN, FAILED = 'no', 'yes', 'error'                # what the site really answered
+    # Words in an address that mean someone was after the database
+    DB_WORDS = ('.sql', 'phpmyadmin', '/pma', 'adminer', 'backup', 'dump', '/database', '/db.')
     LOW, MEDIUM, HIGH = 1, 2, 3
     SEVERITY_CHOICES = [(HIGH, 'High'), (MEDIUM, 'Medium'), (LOW, 'Low')]
     _WORDS = {   # kind: (what it means, what to do)
@@ -310,8 +315,12 @@ class SecurityEvent(models.Model):
                  'The store treats this text as plain words, so it cannot run. If it keeps coming, block the address with the button above.'),
         SCAN: ('They looked for backup, password or database files, or for other software such as WordPress. Automatic programs do this to most websites.',
                'Nothing to do for a few tries. If it keeps coming, block the address with the button above.'),
+        OPENED: ('Someone signed in to the Django admin with a correct username and password. That page can see and change your database.',
+                 'If this was you, press “This was me”. If not, change the Django admin password now, then block the address.'),
     }
     kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    outcome = models.CharField(max_length=5, blank=True)          # REFUSED, WENT_IN or FAILED; empty: older than this field
+    confirmed = models.BooleanField(default=False)                # the owner said an OPENED record was them
     severity = models.PositiveSmallIntegerField(choices=SEVERITY_CHOICES, default=LOW)
     username = models.CharField(max_length=100, blank=True)       # as typed
     staff = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
@@ -339,11 +348,67 @@ class SecurityEvent(models.Model):
 
     @property
     def other_pages(self):
-        """For a scan: (other pages tried, whether there were more than listed)."""
-        if self.kind != self.SCAN or not self.detail:
+        """For a scan or an opened admin: (other pages tried, whether there were more than listed)."""
+        if self.kind not in (self.SCAN, self.OPENED) or not self.detail:
             return [], False
         more = self.detail.endswith(' …')
         return [p for p in self.detail.removesuffix(' …').split(' ') if p], more
+
+    @property
+    def on_database(self):
+        """True when they were after the database: Django admin, a database attack or a database file."""
+        if self.kind in (self.ADMIN, self.INJECT, self.OPENED) or self.path.startswith('/admin/'):
+            return True
+        text = f'{self.path} {self.detail}'.lower()
+        return self.kind == self.SCAN and any(w in text for w in self.DB_WORDS)
+
+    @classmethod
+    def database_q(cls):
+        """The same rule as on_database, for a query."""
+        words = models.Q()
+        for w in cls.DB_WORDS:
+            words |= models.Q(path__icontains=w) | models.Q(detail__icontains=w)
+        return (models.Q(kind__in=(cls.ADMIN, cls.INJECT, cls.OPENED)) | models.Q(path__startswith='/admin/')
+                | (models.Q(kind=cls.SCAN) & words))
+
+    @classmethod
+    def opened_q(cls):
+        return models.Q(kind=cls.OPENED) | models.Q(outcome__in=(cls.WENT_IN, cls.FAILED))
+
+    @property
+    def needs_check(self):
+        """The site let something through and the owner has not said it was them."""
+        if self.kind == self.OPENED:
+            return self.severity == self.HIGH and not self.confirmed
+        return self.outcome in (self.WENT_IN, self.FAILED)
+
+    @property
+    def result(self):
+        """What came of it: {tone, label, text}."""
+        out = lambda tone, label, text: {'tone': tone, 'label': label, 'text': text}
+        if self.kind == self.OPENED:
+            if self.confirmed:
+                return out('ok', 'Opened by you', 'The database admin was opened, and you said it was you.')
+            if self.severity < self.HIGH:
+                return out('ok', 'Opened by your team', 'The database admin was opened from an address you or your team use.')
+            return out('bad', 'Database opened', 'The database admin was opened from an address nobody in your team has used. Check this now.')
+        if self.kind == self.AFTER:
+            return out('wait', 'Signed in', 'They signed in to Seller Hub. Make sure it was your team member.')
+        if self.outcome == self.WENT_IN:
+            return out('bad', 'Page opened', 'Your site answered this request with a page instead of refusing it. Check this now.')
+        if self.outcome == self.FAILED:
+            return out('wait', 'Page failed', 'The page stopped with an error. Nothing shows that data was seen, but ask your developer to look at it.')
+        if not self.outcome and self.kind in (self.SCAN, self.INJECT):
+            return out('', 'Older record', 'This was saved before Security started keeping results, so the result is not known here.')
+        if self.kind == self.INJECT:
+            return out('ok', 'Database not opened', 'The attack text was treated as plain words, so it never ran on your database.')
+        if self.kind == self.SCAN:
+            return out('ok', 'Database not opened' if self.on_database else 'Not opened', 'Your site refused every page they tried. No file or data was shown.')
+        if self.on_database:
+            return out('ok', 'Database not opened', 'They did not get past the sign-in page and saw no data.')
+        if self.kind in (self.PASSWORD, self.LOCKED, self.TAB):
+            return out('ok', 'Not signed in', 'They did not get in to Seller Hub and saw no data.')
+        return out('ok', 'Not opened', 'They were stopped before the page opened and saw no data.')
 
     @property
     def explain(self):
@@ -380,9 +445,11 @@ class BlockedAddress(models.Model):
 
 
 class SecurityOptions(models.Model):
-    """One row: whether addresses that scan or attack are blocked automatically."""
+    """One row: whether addresses that scan or attack are blocked automatically, and since
+    when opening the database admin is recorded (nothing is claimed about earlier days)."""
     auto_block = models.BooleanField(default=False)
     auto_days = models.PositiveSmallIntegerField(default=7)
+    watching_since = models.DateTimeField(default=timezone.now)
 
     @classmethod
     def current(cls):

@@ -1675,8 +1675,29 @@ def _restore_order_to_cart(order, cart, only_if_empty=False):
             )
 
 
-def _cancel_unpaid_order(order, cart=None, only_if_cart_empty=False):
-    """Cancel an order that was never paid. Safe to call more than once."""
+def _remember_failed_try(order, payments):
+    """Keep Razorpay's newest failed attempt, to say why the payment stopped."""
+    failed = [p for p in payments if p.get('status') == 'failed']
+    order._failed_try = max(failed, key=lambda p: p.get('created_at') or 0) if failed else None
+
+
+PAY_STOP_FIELDS = ['pay_stop', 'pay_stop_at', 'pay_stop_note', 'pay_stop_method']
+
+
+def _set_pay_stop(o, reason, failed_try):
+    """Save why no money came. What Razorpay says wins over how the customer left the page."""
+    if o.pay_stop == 'setup' and not o.razorpay_order_id:
+        reason = 'setup'             # the payment window could never open
+    o.pay_stop, o.pay_stop_at, o.pay_stop_note, o.pay_stop_method = reason, timezone.now(), '', ''
+    if failed_try:
+        by_customer = 'cancel' in str(failed_try.get('error_reason') or '').lower()
+        o.pay_stop = 'closed' if by_customer else 'failed'
+        o.pay_stop_note = '' if by_customer else str(failed_try.get('error_description') or '')[:250]
+        o.pay_stop_method = str(failed_try.get('method') or '')[:20]
+
+
+def _cancel_unpaid_order(order, cart=None, only_if_cart_empty=False, reason='closed'):
+    """Cancel an order that was never paid, and save why. Safe to call more than once."""
     from django.db import transaction
     from django.db.models import F
     with transaction.atomic():
@@ -1685,7 +1706,8 @@ def _cancel_unpaid_order(order, cart=None, only_if_cart_empty=False):
             return False
         o.payment_status = 'failed'
         o.status = 'cancelled'
-        o.save(update_fields=['payment_status', 'status', 'updated_at'])
+        _set_pay_stop(o, reason, getattr(order, '_failed_try', None))
+        o.save(update_fields=['payment_status', 'status', 'updated_at', *PAY_STOP_FIELDS])
         o.restore_stock()
         if o.coupon_code:
             Coupon.objects.filter(code=o.coupon_code, used_count__gt=0).update(used_count=F('used_count') - 1)
@@ -1709,7 +1731,8 @@ def _mark_order_paid(order, payment_id='', signature='', request=None):
             o.razorpay_payment_id = payment_id
         if signature:
             o.razorpay_signature = signature
-        o.save(update_fields=['payment_status', 'status', 'razorpay_payment_id', 'razorpay_signature', 'updated_at'])
+        o.pay_stop, o.pay_stop_at, o.pay_stop_note, o.pay_stop_method = '', None, '', ''
+        o.save(update_fields=['payment_status', 'status', 'razorpay_payment_id', 'razorpay_signature', 'updated_at', *PAY_STOP_FIELDS])
         if was_cancelled:
             # Paid after we had already released the stock (very late payment) — take it again.
             for it in o.items.select_related('product').all():
@@ -1739,6 +1762,7 @@ def _razorpay_paid_payment(order, client=None):
     except Exception:
         logger.exception('Could not check Razorpay for order %s', order.order_id)
         return False, None
+    _remember_failed_try(order, pays)
     ok = next((p for p in pays if p.get('status') in ('captured', 'authorized')), None)
     return True, ok
 
@@ -1792,6 +1816,7 @@ def expire_stale_unpaid_orders(request=None, user=None, minutes=UNPAID_ORDER_TTL
                     if client is None:
                         client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
                     pays = client.order.payments(order.razorpay_order_id).get('items', [])
+                    _remember_failed_try(order, pays)
                     ok = next((p for p in pays if p.get('status') in ('captured', 'authorized')), None)
                 except Exception:
                     logger.exception('Could not check Razorpay for order %s; will retry later', order.order_id)
@@ -1803,7 +1828,7 @@ def expire_stale_unpaid_orders(request=None, user=None, minutes=UNPAID_ORDER_TTL
             cart = None
             if request is not None and request.user.is_authenticated and order.user_id == request.user.pk:
                 cart = get_or_create_cart(request)
-            if _cancel_unpaid_order(order, cart=cart, only_if_cart_empty=True):
+            if _cancel_unpaid_order(order, cart=cart, only_if_cart_empty=True, reason='timeout'):
                 done += 1
         except Exception:
             logger.exception('Failed to expire unpaid order %s', order.order_id)
@@ -1826,7 +1851,7 @@ def payment_page(request, order_id):
     if not (settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET):
         # Can't take payment, so don't leave a dead order behind — cancel it
         # and hand the items back to the cart.
-        _cancel_unpaid_order(order, cart=get_or_create_cart(request))
+        _cancel_unpaid_order(order, cart=get_or_create_cart(request), reason='setup')
         return render(request, 'store/payment.html', {
             'order': order,
             'razorpay_key_id': '',
@@ -1848,9 +1873,11 @@ def payment_page(request, order_id):
                 'notes': {'order_id': order.order_id},
             })
             order.razorpay_order_id = rp_order['id']
-            order.save(update_fields=['razorpay_order_id'])
+            order.pay_stop = ''
+            order.save(update_fields=['razorpay_order_id', 'pay_stop'])
         except Exception as e:
             logger.exception('Razorpay order creation failed (order_id=%s)', order.order_id)
+            Order.objects.filter(pk=order.pk, payment_status='pending').update(pay_stop='setup')     # remembered if they give up
             messages.error(request, 'Could not start the payment right now. Please try again in a moment.')
             return render(request, 'store/payment.html', {
                 'order': order,
@@ -2155,83 +2182,19 @@ def order_detail(request, order_id):
 
 
 @login_required
-def customer_invoice(request, order_id):
-    """Customer-facing professional invoice — only accessible by the order owner."""
+def customer_invoice(request, order_id, download=False):
+    """The customer's own invoice. The download address opens it with the Save as PDF box."""
+    from . import invoice
     order = get_object_or_404(Order, order_id=order_id, user=request.user)
     if not order.is_confirmed:
         return _unpaid_redirect(order)
-    items_data = []
-
-    for item in order.items.all():
-        choices, order_images = _normalize_order_item_customization(item)
-        items_data.append({
-            'item':         item,
-            'choices':      choices,
-            'order_images': order_images,
-        })
-
-    ORDER_STEPS = [('pending','Pending'),('printing','Printing'),('shipped','Shipped'),('delivered','Delivered')]
-    step_keys   = [k for k, _ in ORDER_STEPS]
-    current_idx = step_keys.index(order.status) if order.status in step_keys else 0
-    passed_steps = set(step_keys[:current_idx])
-
-    store_settings = StoreSettings.objects.first()
-
-    return render(request, 'store/order_invoice.html', {
-        'order':        order,
-        'items_data':   items_data,
-        'steps':        ORDER_STEPS,
-        'passed_steps': passed_steps,
-        'store_settings': store_settings,
-    })
+    settings_row = StoreSettings.objects.first() or StoreSettings()
+    return render(request, 'invoice/invoice.html', {
+        'order': order, 'store_settings': settings_row, 'inv': invoice.build(order, settings_row), 'print_now': download})
 
 
-@login_required
 def download_invoice(request, order_id):
-    """Generate a plain-text/HTML invoice and return as downloadable file."""
-    order = get_object_or_404(Order, order_id=order_id, user=request.user)
-    if not order.is_confirmed:
-        return _unpaid_redirect(order)
-    from django.http import HttpResponse
-    lines = []
-    lines.append("=" * 56)
-    lines.append(f"{'CRAFTX3D STUDIO — TAX INVOICE':^56}")
-    lines.append("=" * 56)
-    lines.append(f"Invoice No : {order.order_id}")
-    lines.append(f"Date       : {order.created_at.strftime('%d %b %Y, %I:%M %p')}")
-    lines.append(f"Order ID   : {order.order_id}")
-    lines.append("-" * 56)
-    lines.append(f"BILL TO:")
-    lines.append(f"  {order.full_name}")
-    lines.append(f"  {order.phone}")
-    if order.email: lines.append(f"  {order.email}")
-    lines.append(f"  {order.address}, {order.city}")
-    lines.append(f"  {order.state} - {order.pincode}")
-    lines.append("-" * 56)
-    lines.append(f"{'ITEM':<30} {'QTY':>4} {'PRICE':>10} {'TOTAL':>10}")
-    lines.append("-" * 56)
-    for item in order.items.all():
-        name = item.product_name[:28]
-        lines.append(f"{name:<30} {item.quantity:>4} ₹{item.unit_price:>8.2f} ₹{item.total_price:>8.2f}")
-    lines.append("-" * 56)
-    lines.append(f"{'Subtotal':>44}: ₹{order.subtotal:>8.2f}")
-    if order.discount_amount:
-        lines.append(f"{'Discount (' + (order.coupon_code or '') + ')':>44}: -₹{order.discount_amount:>7.2f}")
-    if order.gift_wrap:
-        lines.append(f"{'Gift Wrap':>44}: ₹{order.gift_wrap_price:>8.2f}")
-    if order.parcel_charge_total:
-        lines.append(f"{'Parcel charge':>44}: ₹{order.parcel_charge_total:>8.2f}")
-    lines.append(f"{'TOTAL':>44}: ₹{order.total:>8.2f}")
-    lines.append("-" * 56)
-    lines.append(f"Payment Method: {order.payment_method.upper()}")
-    lines.append("=" * 56)
-    lines.append("Thank you for shopping with CraftX3D!")
-    lines.append("www.craftx3dstudio.com")
-    lines.append("=" * 56)
-    content = "\n".join(lines)
-    response = HttpResponse(content, content_type='text/plain; charset=utf-8')
-    response['Content-Disposition'] = f'attachment; filename="invoice_{order.order_id}.txt"'
-    return response
+    return customer_invoice(request, order_id, download=True)
 
 
 # ─── AUTH ────────────────────────────────────────────────────────────────────

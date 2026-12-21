@@ -7,4 +7,5 @@
   <span class="op-tab-sep" aria-hidden="true"></span>
   <a href="{% url 'manage:delivered_orders' %}" class="op-tab op-tab-done{% if here == 'delivered' %} on{% endif %}"><span>Delivered</span><b data-op-count="delivered">{{ counts.delivered }}</b></a>
   <a href="{% url 'manage:cancelled_orders' %}" class="op-tab op-tab-cancel{% if here == 'cancelled' %} on{% endif %}"><span>Cancelled</span><b data-op-count="cancelled">{{ counts.cancelled }}</b></a>
+  <a href="{% url 'manage:cancelled_payments' %}?d=90" class="op-tab op-tab-cancel{% if here == 'unpaid' %} on{% endif %}"><span>Cancelled payments</span><b data-op-count="unpaid">{{ counts.unpaid }}</b></a>
 </nav>

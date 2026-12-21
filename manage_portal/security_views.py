@@ -18,10 +18,12 @@ from .models import BlockedAddress, SecurityEvent, SecurityOptions, StaffSession
 PERIODS = [('1', 'Today'), ('7', '7 days'), ('30', '30 days'), ('90', '90 days')]
 TABS = [
     ('', 'All attempts', None),
-    ('signin', 'Sign-in', (SecurityEvent.PASSWORD, SecurityEvent.LOCKED, SecurityEvent.TAB, SecurityEvent.AFTER, SecurityEvent.ADMIN)),
-    ('nologin', 'Not signed in', (SecurityEvent.NO_LOGIN,)),
-    ('staff', 'Staff without access', (SecurityEvent.ACCESS,)),
-    ('attack', 'Attacks and scans', (SecurityEvent.INJECT, SecurityEvent.SCAN)),
+    ('database', 'Database', SecurityEvent.database_q()),
+    ('opened', 'Opened', SecurityEvent.opened_q()),
+    ('signin', 'Sign-in', Q(kind__in=(SecurityEvent.PASSWORD, SecurityEvent.LOCKED, SecurityEvent.TAB, SecurityEvent.AFTER, SecurityEvent.ADMIN))),
+    ('nologin', 'Not signed in', Q(kind=SecurityEvent.NO_LOGIN)),
+    ('staff', 'Staff without access', Q(kind=SecurityEvent.ACCESS)),
+    ('attack', 'Attacks and scans', Q(kind__in=(SecurityEvent.INJECT, SecurityEvent.SCAN))),
 ]
 
 
@@ -42,6 +44,21 @@ def _safe(v):
     return "'" + v if v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
 
 
+def _database_state(start):
+    """For the banner: was the database opened by someone unknown? Refused tries count from when results
+    were first kept; anything that got in is always shown."""
+    since = SecurityOptions.current().watching_since
+    everything = SecurityEvent.objects.filter(last_at__gte=start)
+    rows = everything.filter(last_at__gte=since)
+    let_in = [e for e in everything.filter(SecurityEvent.opened_q()) if e.needs_check]
+    n = lambda q: q.aggregate(n=Sum('count'))['n'] or 0
+    return {'check': len(let_in), 'opened': sum(e.kind == SecurityEvent.OPENED for e in let_in),
+            'only': let_in[0].pk if len(let_in) == 1 else None,
+            'tried': n(rows.filter(SecurityEvent.database_q()).exclude(SecurityEvent.opened_q())),
+            'team': everything.filter(kind=SecurityEvent.OPENED).count() - sum(e.kind == SecurityEvent.OPENED for e in let_in),
+            'since': since if since > start else None}
+
+
 @owner_required
 def security_log(request):
     period = request.GET.get('d', '30')
@@ -56,9 +73,9 @@ def security_log(request):
         qs = qs.filter(severity=int(risk))
     if q:
         qs = qs.filter(Q(username__icontains=q) | Q(staff_name__icontains=q) | Q(ip_address__icontains=q) | Q(path__icontains=q))
-    tabs = [(k, label, (qs.filter(kind__in=v) if v else qs).count()) for k, label, v in TABS]
+    tabs = [(k, label, (qs.filter(v) if v else qs).count()) for k, label, v in TABS]
     if kinds[tab]:
-        qs = qs.filter(kind__in=kinds[tab])
+        qs = qs.filter(kinds[tab])
     qs = qs.select_related('staff').order_by('-last_at')
 
     if request.GET.get('export') == 'csv':
@@ -66,11 +83,11 @@ def security_log(request):
         resp['Content-Disposition'] = 'attachment; filename="security_attempts.csv"'
         resp.write('\ufeff')
         w = csv.writer(resp)
-        w.writerow(['Last tried', 'First tried', 'What happened', 'Risk', 'Times', 'Username typed', 'Team member',
+        w.writerow(['Last tried', 'First tried', 'What happened', 'Result', 'Risk', 'Times', 'Username typed', 'Team member',
                     'IP address', 'Device', 'Page', 'Browser details'])
         fmt = lambda t: timezone.localtime(t).strftime('%d-%m-%Y %I:%M %p')
         for e in qs[:5000]:
-            w.writerow([_safe(x) for x in (fmt(e.last_at), fmt(e.first_at), e.get_kind_display(), e.get_severity_display(),
+            w.writerow([_safe(x) for x in (fmt(e.last_at), fmt(e.first_at), e.get_kind_display(), e.result['label'], e.get_severity_display(),
                                            e.count, e.username, e.staff_name, e.ip_address, e.device, e.path, e.user_agent)])
         return resp
 
@@ -90,6 +107,7 @@ def security_log(request):
     return render(request, 'manage/security.html', {
         'page': page, 'rows': rows, 'tabs': tabs, 'tab': tab, 'risk': risk, 'q': q, 'period': period, 'periods': PERIODS,
         'qs': params.urlencode(), 'risks': SecurityEvent.SEVERITY_CHOICES,
+        'db': _database_state(start),
         'n_blocked': sum(b.is_live for b in BlockedAddress.objects.all()),
         'kpi': {'all': base.aggregate(n=Sum('count'))['n'] or 0,
                 'addresses': base.order_by().values('ip_address').distinct().count(),
@@ -115,6 +133,16 @@ def security_event(request, pk):
         'names': list(same.exclude(username='').order_by().values_list('username', flat=True).distinct()[:30]),
         'others': same.exclude(pk=pk).order_by('-last_at')[:50],
     })
+
+
+@owner_required
+@require_POST
+def security_mine(request, pk):
+    """“This was me” on a record of the database admin being opened."""
+    e = get_object_or_404(SecurityEvent, pk=pk, kind=SecurityEvent.OPENED)
+    SecurityEvent.objects.filter(pk=e.pk).update(confirmed=True, severity=SecurityEvent.LOW, seen=True)
+    messages.success(request, f'Thank you. {e.ip_address} is now treated as your address.')
+    return redirect('manage:security_event', pk=e.pk)
 
 
 # ── Blocked addresses ────────────────────────────────────────────────────────

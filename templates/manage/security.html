@@ -7,7 +7,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Security</h1>
-    <p class="page-sub">People and programs that tried to open Seller Hub or your data without permission. Every attempt here was refused, unless it says they signed in.</p>
+    <p class="page-sub">People and programs that tried to open Seller Hub or your database. The Result column shows whether they got in.</p>
   </div>
   <div class="in-head-r">
     <a href="{% url 'manage:security_blocked' %}" class="m-btn m-btn-outline">Blocked addresses{% if n_blocked %} <b class="bk-n">{{ n_blocked }}</b>{% endif %}</a>
@@ -17,6 +17,21 @@
     </nav>
   </div>
 </div>
+
+<section class="sr-banner {% if db.check %}is-bad{% else %}is-ok{% endif %}" aria-label="Database result">
+  <span class="sr-ico">{% if db.check %}{% icon "alert" %}{% else %}{% icon "shield" %}{% endif %}</span>
+  <div class="sr-t">
+    {% if db.check %}
+    <h2>{% if db.opened %}Your database admin was opened from an unknown address{% else %}Something needs a check{% endif %}</h2>
+    <p>{{ db.check }} record{{ db.check|pluralize }} to look at. If it was you, open the record and press “This was me”.</p>
+    {% else %}
+    <h2>No unknown person opened your database</h2>
+    <p>{% if db.tried %}{{ db.tried }} attempt{{ db.tried|pluralize }} on database pages, all refused.{% else %}No one tried to open database pages.{% endif %}{% if db.team %} You or your team opened it {{ db.team }} time{{ db.team|pluralize }}.{% endif %}</p>
+    {% endif %}
+    <small>{% if db.since %}Counted since {{ db.since|date:"j M Y, g:i A" }}, when this check started.{% else %}Counted {% if period == '1' %}today{% else %}over the last {{ period }} days{% endif %}.{% endif %} Covers Django admin, database files and database attacks.</small>
+  </div>
+  {% if db.check %}<a class="m-btn m-btn-danger" href="{% if db.only %}{% url 'manage:security_event' db.only %}{% else %}?d={{ period }}&tab=opened{% endif %}">Check now</a>{% elif db.tried %}<a class="m-btn m-btn-outline" href="?d={{ period }}&tab=database">See attempts</a>{% endif %}
+</section>
 
 <div class="tm-kpis vi-kpis">
   <div class="tm-kpi"><span class="tm-kpi-l">Attempts</span><b class="tm-kpi-v">{{ kpi.all }}</b><span class="tm-kpi-s">{% if period == '1' %}today{% else %}last {{ period }} days{% endif %}</span></div>
@@ -51,18 +66,18 @@
   <div class="tm-card-head"><span class="m-card-title">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}</span><span class="tm-card-sub hide-mobile">Repeats within an hour are one record</span></div>
   <div class="m-table-wrap">
     <table class="m-table tm-table se-table">
-      <thead><tr><th>Who</th><th>What happened</th><th>Risk</th><th class="it-n hide-mobile">Times</th><th class="hide-mobile">IP address</th><th class="hide-mobile">Device</th><th class="hide-mobile">Last tried</th><th class="hide-mobile"></th></tr></thead>
+      <thead><tr><th>Who</th><th>What happened</th><th>Result</th><th class="hide-mobile">Risk</th><th class="it-n hide-mobile">Times</th><th class="hide-mobile">IP address</th><th class="hide-mobile">Last tried</th><th class="hide-mobile"></th></tr></thead>
       <tbody>
       {% for e in rows %}
         <tr class="vi-row{% if e.is_new %} se-new{% endif %}" data-href="{% url 'manage:security_event' e.pk %}">
           <td><a class="tm-person" href="{% url 'manage:security_event' e.pk %}">
             <span class="tm-av {% if e.by_staff %}cu-av{% else %}vi-guest{% endif %}">{% if e.by_staff %}{{ e.staff_name|first|upper }}{% else %}?{% endif %}</span>
-            <span class="tm-person-t"><b>{% if e.by_staff %}{{ e.staff_name }}{% elif e.username %}“{{ e.username|truncatechars:26 }}”{% else %}Unknown{% endif %}</b><span>{% if e.by_staff %}Team member{% elif e.username %}{% if e.staff_name %}tried {{ e.staff_name }}’s account{% else %}username typed{% endif %}{% else %}Not signed in{% endif %}</span><span class="se-when-m">{{ e.last_at|ago }}</span></span></a></td>
+            <span class="tm-person-t"><b>{% if e.by_staff %}{{ e.staff_name }}{% elif e.username %}“{{ e.username|truncatechars:26 }}”{% else %}Unknown{% endif %}</b><span>{% if e.by_staff %}Team member{% elif e.kind == 'opened' %}Django admin user{% elif e.username %}{% if e.staff_name %}tried {{ e.staff_name }}’s account{% else %}username typed{% endif %}{% else %}Not signed in{% endif %}</span><span class="se-when-m">{{ e.last_at|ago }}</span></span></a></td>
           <td class="se-what"><b>{{ e.get_kind_display }}</b><small>{{ e.path|truncatechars:60 }}{% with o=e.other_pages %}{% if o.0 %} and {{ o.0|length }}{% if o.1 %}+{% endif %} other page{{ o.0|length|pluralize }}{% endif %}{% endwith %}</small></td>
-          <td><span class="se-risk se-r{{ e.severity }}">{{ e.get_severity_display }}</span>{% if e.count > 1 %}<small class="se-when-m">{{ e.count }} times</small>{% endif %}</td>
+          <td>{% with r=e.result %}<span class="ml-pill{% if r.tone %} is-{{ r.tone }}{% endif %}">{{ r.label }}</span>{% endwith %}{% if e.count > 1 %}<small class="se-when-m">{{ e.count }} times</small>{% endif %}</td>
+          <td class="hide-mobile"><span class="se-risk se-r{{ e.severity }}">{{ e.get_severity_display }}</span></td>
           <td class="it-n hide-mobile">{{ e.count }}</td>
           <td class="hide-mobile tm-num">{{ e.ip_address|default:"Unknown" }}{% if e.blocked %} <span class="ml-pill is-bad">Blocked</span>{% endif %}{% if e.known %}<small>also used by {{ e.known.0 }}{% if e.known|length > 1 %} +{{ e.known|length|add:"-1" }}{% endif %}</small>{% endif %}</td>
-          <td class="hide-mobile">{{ e.device }}</td>
           <td class="hide-mobile tm-num" title="{{ e.last_at|date:'d M Y, g:i:s A' }}">{{ e.last_at|ago }}</td>
           <td class="hide-mobile"><a class="tm-link" href="{% url 'manage:security_event' e.pk %}{% if not e.known and not e.blocked %}#block{% endif %}">{% if e.known or e.blocked %}Details{% else %}Details · Block{% endif %}</a></td>
         </tr>

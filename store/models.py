@@ -809,6 +809,17 @@ class Order(models.Model):
         ('refunded', 'Refunded'),
     ]
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
+    # Why the money never came, saved when an unpaid order is cancelled (empty for older ones)
+    PAY_STOP_CHOICES = [
+        ('closed', 'Cancelled by customer'),
+        ('failed', 'Payment failed'),
+        ('timeout', 'Left without paying'),
+        ('setup', 'Payment could not start'),
+    ]
+    pay_stop = models.CharField(max_length=10, choices=PAY_STOP_CHOICES, blank=True)
+    pay_stop_at = models.DateTimeField(null=True, blank=True)
+    pay_stop_note = models.CharField(max_length=250, blank=True)       # the bank's own words, from Razorpay
+    pay_stop_method = models.CharField(max_length=20, blank=True)      # upi, card, netbanking...
     is_buy_now = models.BooleanField(default=False)   # placed via 'Buy Now' (not from the cart)
     razorpay_order_id = models.CharField(max_length=100, blank=True)
     razorpay_payment_id = models.CharField(max_length=100, blank=True)
@@ -847,6 +858,20 @@ class Order(models.Model):
     def is_confirmed(self):
         return self.payment_status in self.CONFIRMED_PAYMENTS
 
+    @property
+    def pay_stop_label(self):
+        return self.get_pay_stop_display() if self.pay_stop else 'Not paid'
+
+    @property
+    def pay_stop_text(self):
+        """One sentence on why the payment stopped."""
+        how = {'upi': ' by UPI', 'card': ' by card', 'netbanking': ' by net banking', 'wallet': ' by wallet', 'emi': ' by EMI'}.get(self.pay_stop_method, '')
+        return {'closed': f'The customer started to pay{how}, then cancelled.' if how else 'The customer closed the payment window before paying.',
+                'failed': f'The customer tried to pay{how}, but the payment did not go through.',
+                'timeout': 'The customer left the payment page and did not finish in time.',
+                'setup': 'Your store could not start the payment. Check your Razorpay connection.',
+                }.get(self.pay_stop, 'This was saved before reasons were recorded.')
+
     @classmethod
     def confirmed_for(cls, user):
         """The customer's real orders: only those whose payment is confirmed."""
@@ -884,7 +909,7 @@ class Order(models.Model):
         Orders from before the history existed get 'Order placed' (and 'Delivered')
         from their own dates."""
         logs = list(self.status_logs.all())
-        rows = [{'status': 'placed', 'label': 'Order placed', 'at': self.created_at, 'by': '', 'note': ''}]
+        rows = [{'status': 'placed', 'label': 'Order placed' if self.is_confirmed else 'Checkout started', 'at': self.created_at, 'by': '', 'note': ''}]
         for l in logs:
             rows.append({'status': l.status, 'label': l.get_status_display(), 'at': l.changed_at, 'by': l.changed_by, 'note': l.note})
         if self.status == 'delivered' and self.delivered_at and not any(r['status'] == 'delivered' for r in rows):
@@ -1208,6 +1233,8 @@ class StoreSettings(models.Model):
     # ── Announcement bar ─────────────────────────────────────────────────
     announcement_bar_enabled = models.BooleanField(default=False)
     announcement_bar_text = models.CharField(max_length=255, blank=True, default='', help_text='e.g. "Flat 15% off on all prepaid orders"')
+    announcement_bg_color = models.CharField(max_length=7, default='#1C1C1E')
+    announcement_text_color = models.CharField(max_length=7, default='#FFFFFF')
 
     # ── Social ───────────────────────────────────────────────────────────
     instagram_url = models.URLField(blank=True, help_text='Full profile URL, e.g. https://instagram.com/craftx3d')
@@ -1248,6 +1275,8 @@ class StoreSettings(models.Model):
     company_email = models.EmailField(blank=True)
     gst_number = models.CharField(max_length=30, blank=True)
     show_gst_on_invoice = models.BooleanField(default=False)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=18)      # already inside the prices
+    hsn_code = models.CharField(max_length=8, blank=True)
     invoice_footer_note = models.CharField(max_length=255, blank=True, default='Thank you for shopping with us!')
 
     # ── Home page / app-style sections ─────────────────────────────────────

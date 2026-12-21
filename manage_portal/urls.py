@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, team_views, customer_views, approval_views, interest_views, security_views, mail_views
+from . import views, team_views, customer_views, approval_views, interest_views, security_views, mail_views, unpaid_views
 
 app_name = 'manage'
 
@@ -52,6 +52,8 @@ urlpatterns = [
     path('orders/<str:order_id>/status/', views.order_update_status, name='order_status'),
     path('export/orders/', views.export_orders, name='export_orders'),
     path('delivered/', views.delivered_orders, name='delivered_orders'),
+    path('cancelled/payments/', unpaid_views.cancelled_payments, name='cancelled_payments'),
+    path('export/cancelled-payments/', unpaid_views.export_cancelled_payments, name='export_cancelled_payments'),
     path('cancelled/', views.cancelled_orders, name='cancelled_orders'),
     path('export/delivered/', views.export_delivered, name='export_delivered'),
     path('export/cancelled/', views.export_cancelled, name='export_cancelled'),
@@ -183,6 +185,7 @@ urlpatterns = [
     path('team/activity/', team_views.team_activity, name='team_activity'),
     path('team/security/', security_views.security_log, name='team_security'),
     path('team/security/<int:pk>/', security_views.security_event, name='security_event'),
+    path('team/security/<int:pk>/mine/', security_views.security_mine, name='security_mine'),
     path('team/security/blocked/', security_views.security_blocked, name='security_blocked'),
     path('team/security/block/', security_views.security_block, name='security_block'),
     path('team/security/unblock/', security_views.security_unblock, name='security_unblock'),

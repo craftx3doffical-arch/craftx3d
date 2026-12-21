@@ -137,12 +137,15 @@ def dashboard(request):
     from .interest_views import dashboard_interest
     wanted = dashboard_interest(start) if me is None or access.level_for(me, 'customers') else None
 
+    from .unpaid_views import dashboard_unpaid
+    not_paid = dashboard_unpaid(start) if me is None or access.level_for(me, 'orders') else None
+
     hour = timezone.localtime().hour
     greeting = 'Good morning' if hour < 12 else 'Good afternoon' if hour < 17 else 'Good evening'
     return render(request, 'manage/dashboard.html', {
         'period': period, 'periods': PERIODS, 'cur': cur, 'series': series, 'actions': actions,
         'recent_orders': recent, 'top_products': top_products, 'max_units': max_units,
-        'stock_alerts': stock_alerts, 'traffic': traffic, 'on_duty': on_duty, 'activity': activity, 'wanted': wanted,
+        'stock_alerts': stock_alerts, 'traffic': traffic, 'on_duty': on_duty, 'activity': activity, 'wanted': wanted, 'not_paid': not_paid,
         'greeting': greeting, 'today': timezone.localtime(),
         'stats': {'total_products': Product.objects.filter(is_active=True).count()},
     })

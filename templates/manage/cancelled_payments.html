@@ -1,0 +1,47 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Cancelled payments — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Orders{% endblock %}
+{% block breadcrumb_current %}Cancelled payments{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Cancelled payments</h1>
+    <p class="page-sub">Customers who reached the payment step but did not pay. No order was placed.</p>
+  </div>
+  <div class="in-head-r">
+    <a href="{% url 'manage:export_cancelled_payments' %}{% if qs %}?{{ qs }}{% endif %}" class="m-btn m-btn-outline">Download CSV</a>
+    <nav class="in-periods" aria-label="Time range">{% for key, label in periods %}<a href="?d={{ key }}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  </div>
+</div>
+
+{% include 'manage/_orders_tabs.html' with here='unpaid' %}
+
+<div class="tm-kpis up-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Not completed</span><b class="tm-kpi-v">{{ kpi.tries }}</b><span class="tm-kpi-s">by {{ kpi.people }} customer{{ kpi.people|pluralize }}</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Still to order</span><b class="tm-kpi-v">{{ kpi.waiting }}</b><span class="tm-kpi-s">customer{{ kpi.waiting|pluralize }} you can contact</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Worth</span><b class="tm-kpi-v">₹{{ kpi.value|floatformat:"0g" }}</b><span class="tm-kpi-s">last try of each customer</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Ordered later</span><b class="tm-kpi-v">{{ kpi.back }}</b><span class="tm-kpi-s">customer{{ kpi.back|pluralize }} came back and paid</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Payments completed</span><b class="tm-kpi-v">{% if kpi.rate is not None %}{{ kpi.rate }}%{% else %}—{% endif %}</b><span class="tm-kpi-s">{{ kpi.paid }} paid{% if kpi.now %}, {{ kpi.now }} paying now{% endif %}</span></div>
+</div>
+
+<form method="get" class="m-card tm-filters">
+  <input type="hidden" name="d" value="{{ period }}">{% if why %}<input type="hidden" name="why" value="{{ why }}">{% endif %}
+  <label class="tm-fl tm-fl-q"><span>Search</span><input type="search" name="q" class="m-field" value="{{ search }}" placeholder="Customer, phone, product, reference…"></label>
+  <label class="tm-fl"><span>Since then</span><select name="who" class="m-field m-field-select"><option value="">Everyone</option><option value="waiting"{% if who == 'waiting' %} selected{% endif %}>Not ordered yet</option><option value="back"{% if who == 'back' %} selected{% endif %}>Ordered later</option></select></label>
+  <div class="tm-fl tm-fl-btns"><button type="submit" class="m-btn m-btn-primary">Apply</button><a href="{% url 'manage:cancelled_payments' %}" class="m-btn m-btn-outline">Reset</a></div>
+</form>
+
+<div class="m-card tm-card">
+  <nav class="up-whys" aria-label="Why it stopped">{% for key, label, n in why_tabs %}<a href="?{{ keep }}{% if keep %}&{% endif %}why={{ key }}"{% if why == key %} class="on" aria-current="true"{% endif %}>{{ label }} <b>{{ n }}</b></a>{% endfor %}</nav>
+  {% include 'manage/_unpaid_table.html' with none='No cancelled payments here.' %}
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.previous_page_number }}" class="m-btn m-btn-outline">‹ Newer</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ qs }}{% if qs %}&{% endif %}page={{ page.next_page_number }}" class="m-btn m-btn-outline">Older ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+<p class="in-since">The contact buttons open WhatsApp, your phone or your email with a message ready. Nothing is sent until you send it. If a customer leaves without paying, the order closes after 20 minutes, once Razorpay confirms no payment was made.</p>
+{% endblock %}

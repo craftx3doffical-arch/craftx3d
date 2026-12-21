@@ -1,0 +1,76 @@
+{% load store_extras %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipping label {{ order.order_id }}</title>
+<style>
+  /* For 4x6 in thermal printers: pure black and white, sizes in pt, thick rules */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #ECEEF1; color: #000; font: 8.5pt/1.3 Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bar { max-width: 720px; margin: 0 auto; padding: 16px 12px 0; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: center; font: 14px/1.4 "Segoe UI", Arial, sans-serif; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; border: 1px solid #C9CDD3; border-radius: 8px; background: #fff; color: #111; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .btn-main { background: #1C1C1E; border-color: #1C1C1E; color: #fff; } .bar select { min-height: 42px; padding: 0 10px; border: 1px solid #C9CDD3; border-radius: 8px; background: #fff; font: inherit; } .bar label { display: inline-flex; align-items: center; gap: 8px; }
+  .tip { max-width: 560px; margin: 10px auto 0; padding: 0 12px; text-align: center; font: 13px/1.5 "Segoe UI", Arial, sans-serif; color: #374151; } .tip.warn { padding: 9px 12px; border-radius: 6px; background: #FFF3D1; color: #7A4F00; }
+  .sheet { width: 4in; min-height: 6in; margin: 16px auto 40px; padding: .1in .1in .05in; background: #fff; box-shadow: 0 1px 8px rgba(0,0,0,.18); }
+  .label { border: 2px solid #000; } .row { display: flex; border-top: 1.5px solid #000; } .label > .row:first-child { border-top: 0; } .cell { flex: 1; min-width: 0; padding: 5px 7px; overflow-wrap: anywhere; } .cell + .cell { border-left: 1.5px solid #000; }
+  .h { font-size: 7.5pt; font-weight: 700; }
+  .brand { font-size: 13pt; font-weight: 700; line-height: 1.15; align-self: center; } .pay { flex: 0 0 1.35in; background: #000; color: #fff; text-align: center; display: grid; align-content: center; font-size: 8pt; } .pay b { font-size: 14pt; line-height: 1.1; }
+  .pay.no { background: #fff; color: #000; }
+  .to .name { font-size: 13pt; font-weight: 700; line-height: 1.2; } .to .addr { font-size: 10.5pt; line-height: 1.3; } .to .ph { margin-top: 2px; font-size: 10.5pt; font-weight: 700; }
+  .pin { flex: 0 0 1.05in; display: grid; align-content: center; justify-items: center; text-align: center; } .pin b { font-size: 16pt; line-height: 1.15; }
+  .ship { text-align: center; padding: 6px 7px; } .ship .barcode { display: block; width: 100%; height: .5in; } .ship .code { margin-top: 2px; font-size: 11pt; font-weight: 700; letter-spacing: .06em; } .ship .who { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; text-align: left; font-size: 9pt; } .write { display: inline-block; min-width: .95in; border-bottom: 1px solid #000; }
+  .small { font-size: 8pt; line-height: 1.3; } .small b { font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; } th { text-align: left; font-size: 7.5pt; } th, td { padding: .5px 0; vertical-align: top; } td { font-size: 8.5pt; } .n { text-align: right; white-space: nowrap; padding-left: 6px; }
+  .cut { margin: 7px 0 5px; border-top: 1.5px dashed #000; }
+  .bill { page-break-inside: avoid; } .bill-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 8pt; margin-bottom: 3px; } .bill-h b { font-size: 10pt; } .bill thead th { border-top: 1px solid #000; border-bottom: 1px solid #000; } .bill td, .bill th { padding: 1px 0; } .bill th.n, .bill td.n { padding-left: 7px; } .bill td { font-size: 8pt; } .one { position: relative; width: 60%; } .one span { position: absolute; left: 0; right: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .bill .sum td { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; font-size: 10pt; font-weight: 700; } .bill p { margin-top: 3px; font-size: 7.5pt; }
+  .nobill .bill, .pack { display: none; } .nobill .pack { display: flex; }
+  @media print { body { background: #fff; } .noprint { display: none !important; } .sheet { margin: 0; box-shadow: none; min-height: 0; } }
+</style>
+<style id="paper">@media print { @page { size: 4in 6in; margin: 0; } }</style>
+</head>
+<body{% if order.gift_wrap %} class="nobill"{% endif %}>
+<nav class="bar noprint">
+  <a class="btn" href="{% url 'manage:order_detail' order.order_id %}">Back to order</a>
+  <label>Paper <select id="size"><option value="4in 6in">4 × 6 in label printer</option><option value="A4">A4 paper</option></select></label>
+  <label><input type="checkbox" id="bill"{% if not order.gift_wrap %} checked{% endif %}> Print the bill below</label>
+  <button type="button" class="btn btn-main" onclick="window.print()">{% icon "printer" %} Print label</button>
+</nav>
+<p class="tip noprint">In the print window, choose no margins and 100% scale.{% if order.gift_wrap %} This is a gift order, so the bill with prices is left off.{% endif %}</p>
+{% if not inv.track %}<p class="tip warn noprint">No tracking number yet, so the barcode is your order number. Add the courier and tracking number on the order page to print the courier's barcode.</p>{% endif %}
+{% if not store_settings.invoice_enabled or not store_settings.company_address %}<p class="tip warn noprint">Your return address is not on this label. Add it, and turn on company details, in <a href="{% url 'manage:settings' %}#st-invoice">Store Settings</a>.</p>{% endif %}
+
+<main class="sheet">
+  <section class="label">
+    <div class="row"><div class="cell brand">{{ store_settings.store_name }}</div>
+      {% if inv.stamp %}<div class="cell pay no"><b>{{ inv.stamp|upper }}</b>Do not ship</div>{% else %}<div class="cell pay"><b>PREPAID</b>Do not collect cash</div>{% endif %}</div>
+    <div class="row to"><div class="cell"><div class="h">Deliver to</div><div class="name">{{ order.full_name }}</div><div class="addr">{{ order.address }}<br>{{ order.city }}, {{ order.state }}</div><div class="ph">Phone: {{ order.phone }}{% if order.alternate_phone %}, {{ order.alternate_phone }}{% endif %}</div></div>
+      <div class="cell pin"><span class="h">PIN code</span><b>{{ order.pincode }}</b></div></div>
+    <div class="row"><div class="cell ship">
+      <div class="who"><span>Courier: {% if order.courier %}<b>{{ order.courier }}</b>{% else %}<span class="write">&nbsp;</span>{% endif %}</span><span>{% if inv.track %}Tracking number{% else %}Tracking: <span class="write">&nbsp;</span>{% endif %}</span></div>
+      {% if inv.track %}{{ inv.track_bars }}<div class="code">{{ inv.track }}</div>{% else %}{{ inv.order_bars }}<div class="code">{{ order.order_id }}</div>{% endif %}
+    </div></div>
+    <div class="row small"><div class="cell"><div class="h">If not delivered, return to</div><b>{{ inv.seller }}</b>{% if store_settings.invoice_enabled %}{% if store_settings.company_address %}<br>{{ store_settings.company_address|linebreaksbr }}{% endif %}{% if store_settings.company_phone %}<br>Phone: {{ store_settings.company_phone }}{% endif %}{% endif %}</div>
+      <div class="cell" style="flex:0 0 1.5in"><div class="h">Order</div><b>{{ order.order_id }}</b><br>{{ order.created_at|date:"d M Y" }}<br>{{ inv.n_units }} item{{ inv.n_units|pluralize }}{% if order.gift_wrap %}<br><b>Gift wrap</b>{% endif %}</div></div>
+    <div class="row pack"><div class="cell"><table><thead><tr><th>Item</th><th class="n">Qty</th></tr></thead><tbody>{% for r in inv.items %}<tr><td>{{ r.name|truncatechars:70 }}{% for label, value in r.details %}{% if label == 'Size' %} ({{ value }}){% endif %}{% endfor %}</td><td class="n"><b>{{ r.qty }}</b></td></tr>{% endfor %}</tbody></table></div></div>
+  </section>
+
+  <section class="bill">
+    <div class="cut"></div>
+    <div class="bill-h"><b>{{ inv.title }}</b><span>{{ inv.number }}, {{ order.created_at|date:"d M Y" }}</span></div>
+    {% if inv.gstin %}<div class="small">{{ inv.seller }}, GSTIN: <b>{{ inv.gstin }}</b>{% if inv.hsn %}, HSN: {{ inv.hsn }}{% endif %}</div>{% endif %}
+    <table><thead><tr><th>Item</th><th class="n">Qty</th>{% if inv.gstin %}<th class="n">Taxable</th><th class="n">Tax</th>{% endif %}<th class="n">Amount</th></tr></thead><tbody>
+      {% for r in inv.rows %}<tr><td class="one"><span>{% for label, value in r.details %}{% if label == 'Size' %}({{ value }}) {% endif %}{% endfor %}{{ r.name }}</span></td><td class="n">{{ r.qty }}</td>{% if inv.gstin %}<td class="n">{{ r.taxable|floatformat:"2g" }}</td><td class="n">{{ r.tax|floatformat:"2g" }}</td><td class="n">{{ r.net|floatformat:"2g" }}</td>{% else %}<td class="n">{{ r.gross|floatformat:"2g" }}</td>{% endif %}</tr>{% endfor %}
+      {% if inv.discount and not inv.gstin %}<tr><td>Discount{% if order.coupon_code %} ({{ order.coupon_code }}){% endif %}</td><td></td><td class="n">−{{ inv.discount|floatformat:"2g" }}</td></tr>{% endif %}
+      <tr class="sum"><td colspan="{% if inv.gstin %}4{% else %}2{% endif %}">{% if order.is_confirmed %}Total paid{% else %}Total{% endif %}</td><td class="n">₹{{ inv.total|floatformat:"2g" }}</td></tr>
+    </tbody></table>
+    {% if inv.gstin %}<p>{% if inv.discount %}After ₹{{ inv.discount|floatformat:"2g" }} discount. {% endif %}Total includes {% for label, amount in inv.taxes %}{% if not forloop.first %} and {% endif %}{{ label }} ₹{{ amount|floatformat:"2g" }}{% endfor %}. Reverse charge: No. Computer-generated, no signature needed.</p>{% endif %}
+    {% if not inv.gstin %}<p>{{ inv.words }}. Computer-generated, no signature needed.</p>{% endif %}
+  </section>
+</main>
+<script>
+document.getElementById('size').addEventListener('change', function () { document.getElementById('paper').textContent = '@media print { @page { size: ' + this.value + '; margin: ' + (this.value === 'A4' ? '10mm' : '0') + '; } }'; });
+document.getElementById('bill').addEventListener('change', function () { document.body.classList.toggle('nobill', !this.checked); });
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+{% load store_extras static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice {{ inv.number }}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #ECEEF1; color: #111; font: 13px/1.5 Inter, "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  a { color: inherit; }
+  .bar { max-width: 210mm; margin: 0 auto; padding: 16px 12px; display: flex; gap: 10px; justify-content: space-between; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; border: 1px solid #C9CDD3; border-radius: 8px; background: #fff; color: #111; font: 600 14px/1 inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
+  .btn-main { background: #1C1C1E; border-color: #1C1C1E; color: #fff; }
+  .page { position: relative; max-width: 210mm; min-height: 270mm; margin: 0 auto 32px; padding: 12mm; background: #fff; box-shadow: 0 1px 8px rgba(0,0,0,.12); display: flex; flex-direction: column; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 14px; border-bottom: 2px solid #111; }
+  .top img { display: block; max-width: 170px; max-height: 52px; }
+  .top-r { text-align: right; } .top-r h1 { font-size: 21px; line-height: 1.2; font-weight: 700; } .top-r p { color: #4B5563; font-size: 12px; }
+  h2 { font-size: 12px; font-weight: 700; margin-bottom: 3px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; padding: 16px 0; }
+  .grid p { overflow-wrap: anywhere; } .grid b { font-weight: 600; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; padding: 12px 14px; margin-bottom: 16px; background: #F5F6F8; border-radius: 6px; }
+  .facts dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-content: start; } .facts dt { color: #4B5563; } .facts dd { font-weight: 600; overflow-wrap: anywhere; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { padding: 8px; background: #1C1C1E; color: #fff; font-size: 11.5px; font-weight: 600; text-align: right; white-space: nowrap; }
+  td { padding: 10px 8px; border-bottom: 1px solid #DfE2E6; text-align: right; vertical-align: top; white-space: nowrap; }
+  th.l, td.l { text-align: left; } td.l { white-space: normal; } td.l b { font-weight: 600; } td.l small { display: block; color: #4B5563; font-size: 11.5px; overflow-wrap: anywhere; }
+  tfoot td { font-weight: 700; border-bottom: 2px solid #111; }
+  .end { display: grid; grid-template-columns: 1fr 270px; gap: 28px; padding-top: 14px; page-break-inside: avoid; }
+  .sum div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 8px; } .sum dd { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sum .total { margin-top: 6px; padding: 10px 8px; border-top: 2px solid #111; border-bottom: 2px solid #111; font-size: 16px; font-weight: 700; } .sum .in { color: #4B5563; font-size: 12px; }
+  .words { margin-bottom: 12px; }
+  .foot { margin-top: auto; padding-top: 22px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; page-break-inside: avoid; }
+  .foot p { color: #4B5563; font-size: 11.5px; } .foot .ty { color: #111; font-size: 13px; font-weight: 600; }
+  .bars { width: 200px; flex: none; text-align: center; font-size: 11.5px; } .barcode { display: block; width: 100%; height: 38px; margin-bottom: 3px; }
+  .stamp { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 2px solid #B42318; border-radius: 4px; color: #B42318; font-weight: 700; }
+  .files { max-width: 210mm; margin: 0 auto 32px; padding: 18px; background: #fff; border-radius: 8px; } .files ul { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; list-style: none; } .files li { width: 120px; font-size: 12px; } .files img { display: block; width: 120px; height: 120px; object-fit: cover; border: 1px solid #DfE2E6; border-radius: 6px; margin-bottom: 4px; }
+  @media screen and (max-width: 640px) {
+    .page { padding: 18px 14px; min-height: 0; } .grid, .facts, .end { grid-template-columns: 1fr; } .end .sum { order: -1; } .foot { flex-direction: column; align-items: flex-start; }
+    .top img { max-width: 120px; } .top-r h1 { font-size: 18px; } td, th { padding-left: 6px; padding-right: 6px; } .btn { padding: 0 14px; }
+    .no, .tx { display: none; } .page { overflow: hidden; }
+  }
+  @media print {
+    @page { size: A4; margin: 11mm; }
+    body { background: #fff; } .noprint { display: none !important; } .page { max-width: none; min-height: 272mm; margin: 0; padding: 0; box-shadow: none; } .scroll { overflow: visible; }
+    thead { display: table-header-group; } tfoot { display: table-row-group; } tr { page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<nav class="bar noprint">
+  <a class="btn" href="{% if seller_copy %}{% url 'manage:order_detail' order.order_id %}{% else %}{% url 'store:order_detail' order.order_id %}{% endif %}">Back to order</a>
+  <button type="button" class="btn btn-main" onclick="window.print()">{% icon "printer" %} Print or save PDF</button>
+</nav>
+
+<main class="page">
+  <header class="top">
+    <img src="{% if store_settings.logo %}{{ store_settings.logo.url }}{% else %}{% static 'img/logo-navbar.png' %}{% endif %}" alt="{{ store_settings.store_name }}">
+    <div class="top-r"><h1>{{ inv.title }}</h1><p>Original for recipient</p>{% if inv.stamp %}<span class="stamp">{{ inv.stamp }}</span>{% endif %}</div>
+  </header>
+
+  <section class="grid">
+    <div><h2>Sold by</h2><p><b>{{ inv.seller }}</b>{% if store_settings.invoice_enabled %}{% if store_settings.company_address %}<br>{{ store_settings.company_address|linebreaksbr }}{% endif %}{% if store_settings.company_phone %}<br>Phone: {{ store_settings.company_phone }}{% endif %}{% if store_settings.company_email %}<br>{{ store_settings.company_email }}{% endif %}{% endif %}{% if inv.gstin %}<br><b>GSTIN: {{ inv.gstin }}</b>{% endif %}</p></div>
+    <div><h2>Billing and shipping address</h2><p><b>{{ order.full_name }}</b><br>{{ order.address }}<br>{{ order.city }}, {{ order.state }} {{ order.pincode }}<br>Phone: {{ order.phone }}{% if order.alternate_phone %}, {{ order.alternate_phone }}{% endif %}</p></div>
+  </section>
+
+  <section class="facts">
+    <dl><dt>Invoice number</dt><dd>{{ inv.number }}</dd><dt>Invoice date</dt><dd>{{ order.created_at|date:"d M Y" }}</dd><dt>Order number</dt><dd>{{ order.order_id }}</dd>{% if inv.gstin %}<dt>Place of supply</dt><dd>{{ order.state }}</dd>{% endif %}</dl>
+    <dl><dt>Payment</dt><dd>{{ order.get_payment_method_display }}, {{ order.get_payment_status_display|lower }}</dd>{% if order.razorpay_payment_id %}<dt>Payment ID</dt><dd>{{ order.razorpay_payment_id }}</dd>{% endif %}{% if order.courier %}<dt>Courier</dt><dd>{{ order.courier }}</dd>{% endif %}{% if inv.track %}<dt>Tracking number</dt><dd>{{ inv.track }}</dd>{% endif %}</dl>
+  </section>
+
+  <div class="scroll"><table>
+    <thead><tr><th class="no l">No.</th><th class="l">Item</th><th>Qty</th><th>Price</th>{% if inv.discount %}<th>Discount</th>{% endif %}{% if inv.gstin %}<th class="tx">Taxable</th><th class="tx">Tax</th>{% endif %}<th>Total</th></tr></thead>
+    <tbody>
+    {% for r in inv.rows %}
+      <tr><td class="no l">{{ r.no }}</td>
+        <td class="l"><b>{{ r.name }}</b>{% for label, value in r.details %}<small>{{ label }}: {{ value|truncatechars:160 }}</small>{% endfor %}{% if r.files %}<small>{{ r.files }} photo{{ r.files|pluralize }} from the customer</small>{% endif %}{% if inv.hsn and not r.extra %}<small>HSN: {{ inv.hsn }}</small>{% endif %}</td>
+        <td>{{ r.qty }}</td><td>₹{{ r.price|floatformat:"2g" }}</td>{% if inv.discount %}<td>{% if r.discount %}−₹{{ r.discount|floatformat:"2g" }}{% else %}–{% endif %}</td>{% endif %}{% if inv.gstin %}<td class="tx">₹{{ r.taxable|floatformat:"2g" }}</td><td class="tx">₹{{ r.tax|floatformat:"2g" }}</td>{% endif %}<td><b>₹{{ r.net|floatformat:"2g" }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+
+  <section class="end">
+    <div>
+      <div class="words"><h2>Amount in words</h2><p>{{ inv.words }}</p></div>
+      {% if inv.gstin %}<p>Reverse charge: No</p>{% endif %}
+      {% if seller_copy and order.notes %}<div class="noprint"><h2>Customer's note</h2><p>{{ order.notes }}</p></div>{% endif %}
+    </div>
+    <dl class="sum">
+      <div><dt>Price of {{ inv.n_units }} item{{ inv.n_units|pluralize }}{% if inv.sum_gross != order.subtotal %} and charges{% endif %}</dt><dd>₹{{ inv.sum_gross|floatformat:"2g" }}</dd></div>
+      {% if inv.discount %}<div><dt>Discount{% if order.coupon_code %} ({{ order.coupon_code }}){% endif %}</dt><dd>−₹{{ inv.discount|floatformat:"2g" }}</dd></div>{% endif %}
+      <div class="total"><dt>{% if order.is_confirmed %}Total paid{% else %}Total{% endif %}</dt><dd>₹{{ inv.total|floatformat:"2g" }}</dd></div>
+      {% if inv.gstin %}<div class="in"><dt>Taxable value</dt><dd>₹{{ inv.sum_taxable|floatformat:"2g" }}</dd></div>{% for label, amount in inv.taxes %}<div class="in"><dt>{{ label }} (included)</dt><dd>₹{{ amount|floatformat:"2g" }}</dd></div>{% endfor %}{% endif %}
+    </dl>
+  </section>
+
+  <footer class="foot">
+    <div>{% if store_settings.invoice_footer_note %}<p class="ty">{{ store_settings.invoice_footer_note }}</p>{% endif %}<p>This is a computer-generated invoice and needs no signature.</p></div>
+    <div class="bars">{{ inv.order_bars }}{{ order.order_id }}</div>
+  </footer>
+</main>
+
+{% if files %}
+<section class="files noprint"><h2>Customer's files</h2><ul>{% for name, img in files %}<li><img src="{{ img.image.url }}" alt="">{{ img.slot_label|default:name }}<br><a href="{{ img.image.url }}" download>Download</a></li>{% endfor %}</ul></section>
+{% endif %}
+{% if print_now %}<script>window.addEventListener('load', function () { window.print(); });</script>{% endif %}
+</body>
+</html>

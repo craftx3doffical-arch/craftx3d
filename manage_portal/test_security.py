@@ -107,7 +107,66 @@ class SecurityTests(TestCase):
         SecurityEvent.objects.all().delete()
         self.assertEqual(c.post('/admin/login/', {'username': 'root', 'password': 'pw'}).status_code, 302)
         self.assertEqual(c.get('/admin/store/order/').status_code, 200)
-        self.assertFalse(SecurityEvent.objects.exists())
+        self.assertEqual(self.one('opened').result['label'], 'Opened by your team')     # the owner signed in from here
+
+    def test_refused_attempts_say_not_opened(self):
+        c = Client(REMOTE_ADDR='9.9.9.9')
+        c.get('/admin/store/order/')
+        c.post('/admin/login/', {'username': 'x', 'password': 'y'})
+        c.get('/products/?q=1%27+OR+%271%27=%271')
+        c.get('/backup.sql')
+        c.get('/manage/orders/')
+        self.assertEqual(set(SecurityEvent.objects.values_list('outcome', flat=True)), {'no'})
+        self.assertEqual(sorted(e.result['label'] for e in SecurityEvent.objects.all()), ['Database not opened'] * 4 + ['Not opened'])
+        page = self.hub.get(URL)
+        self.assertContains(page, 'No unknown person opened your database')
+        self.assertContains(self.hub.get(URL + '?export=csv'), 'Database not opened')
+        rows = self.hub.get(URL + '?tab=database').context['rows']
+        self.assertEqual((len(rows), all(e.on_database for e in rows)), (4, True))
+        self.assertEqual(len(self.hub.get(URL + '?tab=opened').context['rows']), 0)
+
+    def test_stranger_in_the_database_admin_is_shouted_about(self):
+        User.objects.create_superuser('root', 'r@x.test', 'pw')
+        c = Client(REMOTE_ADDR='9.9.9.9')
+        c.post('/admin/login/', {'username': 'root', 'password': 'pw'})
+        c.get('/admin/store/order/')
+        c.get("/admin/store/order/?q=1%27+OR+%271%27=%271")         # attack text can't hide it
+        e = self.one('opened')
+        self.assertEqual((e.severity, e.count, e.username, e.method, e.needs_check), (3, 3, 'root', 'GET', True))
+        self.assertEqual(self.hub.get('/manage/').context['security_alerts'], 1)
+        page = self.hub.get(URL)
+        self.assertContains(page, 'Your database admin was opened from an unknown address')
+        self.assertNotContains(page, 'No unknown person')
+        c.post('/admin/auth/group/add/', {'name': 'g'})
+        self.assertEqual(SecurityEvent.objects.get().method, 'POST')
+        self.assertContains(self.hub.get(f'{URL}{e.pk}/'), 'saved a change')
+        # only the owner can say it was them; afterwards that address is familiar
+        staff = Client()
+        self.sign_in(staff, 'asha', 'pw123456')
+        self.assertEqual(staff.post(f'{URL}{e.pk}/mine/').status_code, 403)
+        self.assertEqual(self.hub.get(f'{URL}{e.pk}/mine/').status_code, 405)
+        self.hub.post(f'{URL}{e.pk}/mine/')
+        c.get('/admin/store/product/')
+        e.refresh_from_db()
+        self.assertEqual((e.severity, e.result['label']), (1, 'Opened by you'))
+        self.assertContains(self.hub.get(URL), 'No unknown person opened your database')
+
+    def test_a_page_that_answers_is_never_called_refused(self):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+        from manage_portal import security
+        def ask(path, status):
+            security.watch(RequestFactory().get(path, REMOTE_ADDR='9.9.9.9'), HttpResponse(status=status))
+        ask('/a.php', 404), ask('/.env', 200), ask('/b.php', 404)
+        ask("/products/?q=1'+OR+'1'='1", 500)
+        got = sorted((e.path[:6], e.result['label'], e.needs_check) for e in SecurityEvent.objects.all())
+        self.assertEqual(got, [('/.env', 'Page opened', True), ('/a.php', 'Not opened', False), ('/produ', 'Page failed', True)])
+        self.assertContains(self.hub.get(URL), 'Something needs a check')
+
+    def test_older_scans_are_not_given_a_made_up_result(self):
+        e = SecurityEvent.objects.create(kind='scan', path='/.env', ip_address='9.9.9.9')
+        self.assertEqual(e.result['label'], 'Older record')
+        self.assertContains(self.hub.get(f'{URL}{e.pk}/'), 'Older record')
 
     def test_a_flood_stays_small(self):
         c = Client()
