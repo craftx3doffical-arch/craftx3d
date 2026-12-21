@@ -1,0 +1,85 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Blocked addresses — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Security{% endblock %}
+{% block breadcrumb_current %}Blocked addresses{% endblock %}
+{% block content %}
+<a class="tm-link ap-back" href="{% url 'manage:team_security' %}">‹ Security</a>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Blocked addresses</h1>
+    <p class="page-sub">Internet addresses that can’t open your store or Seller Hub. They see a short “blocked” page instead. Payments already made are never affected.</p>
+  </div>
+</div>
+
+<div class="tm-kpis vi-kpis">
+  <div class="tm-kpi"><span class="tm-kpi-l">Blocked now</span><b class="tm-kpi-v">{{ kpi.live }}</b><span class="tm-kpi-s">internet addresses</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Blocked automatically</span><b class="tm-kpi-v">{{ kpi.auto }}</b><span class="tm-kpi-s">by the rule below</span></div>
+  <div class="tm-kpi"><span class="tm-kpi-l">Requests stopped</span><b class="tm-kpi-v">{{ kpi.hits }}</b><span class="tm-kpi-s">since they were blocked</span></div>
+</div>
+
+<div class="bk-grid">
+  <section class="m-card bk-card">
+    <h2>Block scanners automatically</h2>
+    <p>When an unknown address looks for secret files or attacks the database {{ auto_after }} times within an hour, block it by itself. Team members’ addresses are never blocked.</p>
+    <form method="post" class="bk-auto">{% csrf_token %}
+      <label class="bo-switch"><input type="checkbox" name="auto_block" value="1"{% if opts.auto_block %} checked{% endif %} onchange="this.form.submit()"><span></span><b>{% if opts.auto_block %}On{% else %}Off{% endif %}</b></label>
+      <label class="bk-for"><span>Block for</span><select name="auto_days" class="m-field m-field-select" onchange="this.form.submit()">{% for k, label in durations %}{% if k != '0' %}<option value="{{ k }}"{% if opts.auto_days|stringformat:"d" == k %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
+      <noscript><button type="submit" class="m-btn m-btn-outline">Save</button></noscript>
+    </form>
+    <p class="bk-note">Scanners change addresses often, so a time limit keeps the list short. A shared mobile or office connection can be blocked with them; such a customer can email you their address from the blocked page.</p>
+  </section>
+
+  <section class="m-card bk-card">
+    <h2>Block an address</h2>
+    <form method="post" action="{% url 'manage:security_block' %}" class="bk-form">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <label class="op-f"><span>IP address</span><input class="m-field" name="ip" required maxlength="45" placeholder="e.g. 130.131.217.153" autocomplete="off" spellcheck="false"></label>
+      <label class="op-f"><span>Block for</span><select name="days" class="m-field m-field-select">{% for k, label in durations %}<option value="{{ k }}"{% if k == '7' %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="op-f bk-wide"><span>Reason <small>optional, only you see it</small></span><input class="m-field" name="reason" maxlength="200" placeholder="e.g. Looked for secret files"></label>
+      <button type="submit" class="m-btn m-btn-danger">Block address</button>
+    </form>
+  </section>
+</div>
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">Blocked now</span><span class="tm-card-sub">{{ live|length }} address{{ live|length|pluralize:"es" }}</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table bk-tbl">
+      <thead><tr><th>IP address</th><th>Why</th><th>Blocked</th><th>Until</th><th class="it-n">Requests stopped</th><th></th></tr></thead>
+      <tbody>
+      {% for b in live %}
+        <tr>
+          <td class="tm-num"><a class="tm-link" href="{% url 'manage:team_security' %}?d=90&q={{ b.ip_address|urlencode }}">{{ b.ip_address }}</a></td>
+          <td>{{ b.reason|default:"—"|truncatechars:70 }}{% if b.auto %} <span class="ml-pill">Automatic</span>{% endif %}</td>
+          <td>{{ b.created_at|date:"j M Y, g:i A" }}{% if b.created_by and not b.auto %}<small>by {{ b.created_by }}</small>{% endif %}</td>
+          <td>{% if b.until %}{{ b.until|date:"j M Y, g:i A" }}{% else %}Until you unblock it{% endif %}</td>
+          <td class="it-n">{{ b.hits }}{% if b.last_hit_at %}<small>last {{ b.last_hit_at|ago }}</small>{% endif %}</td>
+          <td><form method="post" action="{% url 'manage:security_unblock' %}">{% csrf_token %}<input type="hidden" name="ip" value="{{ b.ip_address }}"><input type="hidden" name="next" value="{{ request.path }}"><button type="submit" class="m-btn m-btn-outline m-btn-sm">Unblock</button></form></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="tm-empty">No address is blocked. Block one from any record in Security, or above.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if ended %}
+<div class="m-card tm-card">
+  <div class="tm-card-head"><span class="m-card-title">Blocks that ended</span><span class="tm-card-sub">These addresses can open the store again</span></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table bk-tbl">
+      <thead><tr><th>IP address</th><th>Why</th><th>Ended</th><th class="it-n">Requests stopped</th><th></th></tr></thead>
+      <tbody>
+      {% for b in ended %}
+        <tr>
+          <td class="tm-num">{{ b.ip_address }}</td><td>{{ b.reason|default:"—"|truncatechars:70 }}</td><td>{{ b.until|date:"j M Y, g:i A" }}</td><td class="it-n">{{ b.hits }}</td>
+          <td><form method="post" action="{% url 'manage:security_block' %}">{% csrf_token %}<input type="hidden" name="ip" value="{{ b.ip_address }}"><input type="hidden" name="days" value="7"><input type="hidden" name="reason" value="{{ b.reason }}"><input type="hidden" name="next" value="{{ request.path }}"><button type="submit" class="m-btn m-btn-outline m-btn-sm">Block 7 more days</button></form></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

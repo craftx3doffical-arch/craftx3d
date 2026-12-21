@@ -88,14 +88,23 @@ def _record(request, kind, username, staff, section, detail, path):
             extra['detail'] = _add_page(row.detail, row.path, path)
         SecurityEvent.objects.filter(pk=row.pk).update(
             count=F('count') + 1, last_at=now, seen=False, severity=max(row.severity, _severity(kind, row.count + 1, post)), **extra)
+        _auto(ip, kind)
         return
     SecurityEvent.objects.create(
         kind=kind, severity=_severity(kind, 1, post), username=username, staff=staff,
         staff_name=staff.display_name if staff else '', section=section, detail=detail[:255], path=path,
         method=request.method[:8], ip_address=ip, device=_device(request),
         user_agent=request.META.get('HTTP_USER_AGENT', '')[:400], first_at=now, last_at=now)
+    _auto(ip, kind)
     if random.random() < 0.02:
         SecurityEvent.objects.filter(last_at__lt=now - timedelta(days=KEEP_DAYS)).delete()
+
+
+def _auto(ip, kind):
+    from .models import SecurityEvent
+    if kind in (SecurityEvent.SCAN, SecurityEvent.INJECT):
+        from .blocking import maybe_auto_block
+        maybe_auto_block(ip, dict(SecurityEvent.KIND_CHOICES)[kind])
 
 
 def watch(request, response):

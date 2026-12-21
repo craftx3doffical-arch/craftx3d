@@ -36,6 +36,27 @@
     </section>
   </div>
   <aside class="m-card ap-side">
+    <section class="bk-box{% if blk %} is-on{% endif %}" id="block">
+      {% if blk %}
+      <h2><span class="ml-pill is-bad">Blocked</span> This address is blocked</h2>
+      <p>{% if blk.until %}Until {{ blk.until|date:"j M Y, g:i A" }}{% else %}Until you unblock it{% endif %}{% if blk.hits %} · {{ blk.hits }} request{{ blk.hits|pluralize }} stopped{% endif %}{% if blk.created_by %} · by {{ blk.created_by }}{% endif %}</p>
+      <form method="post" action="{% url 'manage:security_unblock' %}">{% csrf_token %}<input type="hidden" name="ip" value="{{ ip }}"><input type="hidden" name="next" value="{{ request.path }}">
+        <button type="submit" class="m-btn m-btn-outline">Unblock {{ ip }}</button></form>
+      {% elif cant_block %}
+      <h2>Block this address</h2>
+      <p class="bk-no">{{ cant_block }}</p>
+      {% else %}
+      <h2>Block this address</h2>
+      <p>{{ ip }} will see a “blocked” page for every page of your store and Seller Hub. Payments already made are never affected.</p>
+      <form method="post" action="{% url 'manage:security_block' %}">{% csrf_token %}
+        <input type="hidden" name="ip" value="{{ ip }}"><input type="hidden" name="next" value="{{ request.path }}">
+        <input type="hidden" name="reason" value="{{ e.get_kind_display }}: {{ e.path|truncatechars:120 }}">
+        <label for="bkDays">Block for</label>
+        <select id="bkDays" name="days" class="m-field m-field-select">{% for k, label in durations %}<option value="{{ k }}"{% if k == '7' %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <button type="submit" class="m-btn m-btn-danger">Block {{ ip }}</button>
+      </form>
+      {% endif %}
+    </section>
     <h2>This address in total</h2>
     <dl class="se-dl se-dl-s">
       <div><dt>Attempts</dt><dd>{{ totals.n }}</dd></div>

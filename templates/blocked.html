@@ -1,0 +1,5 @@
+{% extends '_error_page.html' %}
+{% block title %}Access blocked{% endblock %}
+{% block heading %}Access from your connection is blocked{% endblock %}
+{% block text %}This website has blocked requests from your internet address ({{ ip }}) because of unusual activity. If you are a customer and think this is a mistake, {% if email %}email us at <a href="mailto:{{ email }}">{{ email }}</a> with this address and{% else %}contact us and{% endif %} we will look into it.{% endblock %}
+{% block links %}{% endblock %}

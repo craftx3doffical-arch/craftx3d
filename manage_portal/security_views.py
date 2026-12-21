@@ -2,15 +2,18 @@
 import csv
 from datetime import timedelta
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Max, Min, Q, Sum
 from django.http import HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
-from . import access
+from . import access, blocking
 from .decorators import owner_required
-from .models import SecurityEvent, StaffSession
+from .middleware import current_staff
+from .models import BlockedAddress, SecurityEvent, SecurityOptions, StaffSession
 
 PERIODS = [('1', 'Today'), ('7', '7 days'), ('30', '30 days'), ('90', '90 days')]
 TABS = [
@@ -74,8 +77,10 @@ def security_log(request):
     page = Paginator(qs, 30).get_page(request.GET.get('page'))
     rows = list(page.object_list)
     known = _known(e.ip_address for e in rows)
+    blocked = {b.ip_address for b in BlockedAddress.objects.filter(ip_address__in={e.ip_address for e in rows}) if b.is_live}
     for e in rows:
         e.known = known.get(e.ip_address, [])
+        e.blocked = e.ip_address in blocked
         e.is_new = not e.seen
     SecurityEvent.objects.filter(pk__in=[e.pk for e in rows if not e.seen]).update(seen=True)
     params = request.GET.copy()
@@ -85,6 +90,7 @@ def security_log(request):
     return render(request, 'manage/security.html', {
         'page': page, 'rows': rows, 'tabs': tabs, 'tab': tab, 'risk': risk, 'q': q, 'period': period, 'periods': PERIODS,
         'qs': params.urlencode(), 'risks': SecurityEvent.SEVERITY_CHOICES,
+        'n_blocked': sum(b.is_live for b in BlockedAddress.objects.all()),
         'kpi': {'all': base.aggregate(n=Sum('count'))['n'] or 0,
                 'addresses': base.order_by().values('ip_address').distinct().count(),
                 'passwords': total(SecurityEvent.PASSWORD, SecurityEvent.ADMIN),
@@ -98,10 +104,66 @@ def security_event(request, pk):
     if not e.seen:
         SecurityEvent.objects.filter(pk=pk).update(seen=True)
     same = SecurityEvent.objects.filter(ip_address=e.ip_address)
+    ip = blocking.clean_ip(e.ip_address)
+    block = BlockedAddress.objects.filter(ip_address=ip).first() if ip else None
     return render(request, 'manage/security_event.html', {
         'e': e, 'known': _known([e.ip_address]).get(e.ip_address, []),
+        'ip': ip, 'blk': block if block and block.is_live else None, 'cant_block': blocking.why_not(ip, request),
+        'durations': blocking.DURATIONS,
         'section_label': access.SECTION_LABELS.get(e.section, ''),
         'totals': same.aggregate(n=Sum('count'), first=Min('first_at'), last=Max('last_at')),
         'names': list(same.exclude(username='').order_by().values_list('username', flat=True).distinct()[:30]),
         'others': same.exclude(pk=pk).order_by('-last_at')[:50],
+    })
+
+
+# ── Blocked addresses ────────────────────────────────────────────────────────
+def _back(request):
+    nxt = request.POST.get('next', '')
+    return redirect(nxt if nxt.startswith('/manage/team/security/') and '//' not in nxt else 'manage:security_blocked')
+
+
+@owner_required
+@require_POST
+def security_block(request):
+    ip = blocking.clean_ip(request.POST.get('ip'))
+    why = blocking.why_not(ip, request)
+    if why:
+        messages.error(request, why)
+        return _back(request)
+    days = request.POST.get('days', '7')
+    days = int(days) if days in dict(blocking.DURATIONS) else 7
+    staff = current_staff(request)
+    blocking.block(ip, days, reason=request.POST.get('reason', '').strip()[:200], by=staff.display_name if staff else '')
+    messages.success(request, f'{ip} is blocked {"until you unblock it" if not days else "for " + dict(blocking.DURATIONS)[str(days)]}. '
+                              'It sees a “blocked” page from now on.')
+    return _back(request)
+
+
+@owner_required
+@require_POST
+def security_unblock(request):
+    ip = blocking.clean_ip(request.POST.get('ip'))
+    if ip and blocking.unblock(ip):
+        messages.success(request, f'{ip} is unblocked.')
+    return _back(request)
+
+
+@owner_required
+def security_blocked(request):
+    opts = SecurityOptions.current()
+    if request.method == 'POST':
+        opts.auto_block = request.POST.get('auto_block') == '1'
+        opts.auto_days = int(request.POST.get('auto_days')) if request.POST.get('auto_days') in ('1', '7', '30') else 7
+        opts.save()
+        blocking.changed()
+        messages.success(request, 'Automatic blocking is on.' if opts.auto_block else 'Automatic blocking is off.')
+        return redirect('manage:security_blocked')
+    now = timezone.now()
+    rows = list(BlockedAddress.objects.all())
+    live = [r for r in rows if r.is_live]
+    return render(request, 'manage/security_blocked.html', {
+        'live': live, 'ended': [r for r in rows if not r.is_live][:50], 'opts': opts, 'durations': blocking.DURATIONS,
+        'auto_after': blocking.AUTO_AFTER, 'now': now,
+        'kpi': {'live': len(live), 'auto': sum(r.auto for r in live), 'hits': sum(r.hits for r in live)},
     })

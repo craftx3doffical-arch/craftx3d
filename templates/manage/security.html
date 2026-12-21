@@ -10,6 +10,7 @@
     <p class="page-sub">People and programs that tried to open Seller Hub or your data without permission. Every attempt here was refused, unless it says they signed in.</p>
   </div>
   <div class="in-head-r">
+    <a href="{% url 'manage:security_blocked' %}" class="m-btn m-btn-outline">Blocked addresses{% if n_blocked %} <b class="bk-n">{{ n_blocked }}</b>{% endif %}</a>
     <a href="?{{ qs }}{% if qs %}&{% endif %}export=csv" class="m-btn m-btn-outline">Download CSV</a>
     <nav class="in-periods" aria-label="Time range">
       {% for key, label in periods %}<a href="?d={{ key }}{% if tab %}&tab={{ tab }}{% endif %}{% if risk %}&risk={{ risk }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if period == key %}on{% endif %}"{% if period == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
@@ -60,10 +61,10 @@
           <td class="se-what"><b>{{ e.get_kind_display }}</b><small>{{ e.path|truncatechars:60 }}{% with o=e.other_pages %}{% if o.0 %} and {{ o.0|length }}{% if o.1 %}+{% endif %} other page{{ o.0|length|pluralize }}{% endif %}{% endwith %}</small></td>
           <td><span class="se-risk se-r{{ e.severity }}">{{ e.get_severity_display }}</span>{% if e.count > 1 %}<small class="se-when-m">{{ e.count }} times</small>{% endif %}</td>
           <td class="it-n hide-mobile">{{ e.count }}</td>
-          <td class="hide-mobile tm-num">{{ e.ip_address|default:"Unknown" }}{% if e.known %}<small>also used by {{ e.known.0 }}{% if e.known|length > 1 %} +{{ e.known|length|add:"-1" }}{% endif %}</small>{% endif %}</td>
+          <td class="hide-mobile tm-num">{{ e.ip_address|default:"Unknown" }}{% if e.blocked %} <span class="ml-pill is-bad">Blocked</span>{% endif %}{% if e.known %}<small>also used by {{ e.known.0 }}{% if e.known|length > 1 %} +{{ e.known|length|add:"-1" }}{% endif %}</small>{% endif %}</td>
           <td class="hide-mobile">{{ e.device }}</td>
           <td class="hide-mobile tm-num" title="{{ e.last_at|date:'d M Y, g:i:s A' }}">{{ e.last_at|ago }}</td>
-          <td class="hide-mobile"><a class="tm-link" href="{% url 'manage:security_event' e.pk %}">Details</a></td>
+          <td class="hide-mobile"><a class="tm-link" href="{% url 'manage:security_event' e.pk %}{% if not e.known and not e.blocked %}#block{% endif %}">{% if e.known or e.blocked %}Details{% else %}Details · Block{% endif %}</a></td>
         </tr>
       {% empty %}
         <tr><td colspan="8" class="tm-empty">{% if q or risk or tab %}Nothing matches. <a class="tm-link" href="?d={{ period }}">Show all</a>{% else %}No attempts in this period. Wrong passwords, blocked pages and attacks show here.{% endif %}</td></tr>

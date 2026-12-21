@@ -113,8 +113,12 @@ class GuardMiddleware:
 
     def __call__(self, request):
         # A zero byte is never real text, and makes the database fail
+        from manage_portal import blocking
+        ip = client_ip(request)
         if '\x00' in request.path or '%00' in request.META.get('QUERY_STRING', ''):
             response = _refuse(request)
+        elif blocking.is_blocked(ip) and not request.path.startswith(blocking.NEVER):
+            response = blocking.refuse(request, ip)        # Seller Hub → Security → Blocked addresses
         elif request.method == 'POST' and request.path == '/admin/login/':
             response = self._admin_sign_in(request)
         else:

@@ -183,6 +183,9 @@ urlpatterns = [
     path('team/activity/', team_views.team_activity, name='team_activity'),
     path('team/security/', security_views.security_log, name='team_security'),
     path('team/security/<int:pk>/', security_views.security_event, name='security_event'),
+    path('team/security/blocked/', security_views.security_blocked, name='security_blocked'),
+    path('team/security/block/', security_views.security_block, name='security_block'),
+    path('team/security/unblock/', security_views.security_unblock, name='security_unblock'),
     path('logins/', views.manage_logins, name='manage_logins'),
     path('logins/<int:pk>/delete/', views.staff_delete, name='staff_delete'),
 

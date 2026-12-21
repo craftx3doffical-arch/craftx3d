@@ -307,9 +307,9 @@ class SecurityEvent(models.Model):
         ADMIN: ('Someone tried to sign in to the Django admin page, which can reach the database, and was refused.',
                 'If this was not you, use a long password for your admin account that is not used anywhere else.'),
         INJECT: ('The address they opened contained text used to attack databases or web pages. No normal customer sends this.',
-                 'The store treats this text as plain words, so it cannot run. If it keeps coming, ask your hosting company to block the address.'),
+                 'The store treats this text as plain words, so it cannot run. If it keeps coming, block the address with the button above.'),
         SCAN: ('They looked for backup, password or database files, or for other software such as WordPress. Automatic programs do this to most websites.',
-               'Nothing to do for a few tries. If it keeps coming, ask your hosting company to block the address.'),
+               'Nothing to do for a few tries. If it keeps coming, block the address with the button above.'),
     }
     kind = models.CharField(max_length=10, choices=KIND_CHOICES)
     severity = models.PositiveSmallIntegerField(choices=SEVERITY_CHOICES, default=LOW)
@@ -355,3 +355,35 @@ class SecurityEvent(models.Model):
 
     def __str__(self):
         return f'{self.get_kind_display()} from {self.ip_address}'
+
+
+class BlockedAddress(models.Model):
+    """An internet address the owner blocked in Seller Hub → Security (manage_portal/blocking.py)."""
+    ip_address = models.CharField(max_length=45, unique=True)
+    reason = models.CharField(max_length=200, blank=True)
+    auto = models.BooleanField(default=False)                     # blocked by the automatic rule
+    created_by = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    until = models.DateTimeField(null=True, blank=True)           # empty: until the owner unblocks it
+    hits = models.PositiveIntegerField(default=0)                 # requests stopped since
+    last_hit_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def is_live(self):
+        return self.until is None or self.until > timezone.now()
+
+    def __str__(self):
+        return self.ip_address
+
+
+class SecurityOptions(models.Model):
+    """One row: whether addresses that scan or attack are blocked automatically."""
+    auto_block = models.BooleanField(default=False)
+    auto_days = models.PositiveSmallIntegerField(default=7)
+
+    @classmethod
+    def current(cls):
+        return cls.objects.get_or_create(pk=1)[0]
