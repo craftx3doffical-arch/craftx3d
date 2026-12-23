@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from types import SimpleNamespace
 from unittest import mock
 
-import anthropic
+import openai
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
@@ -28,18 +28,20 @@ LISTING = {
 
 
 class Fake:
-    """Stands in for anthropic.Anthropic(): answers in turn, and remembers each request."""
+    """Stands in for openai.OpenAI(): answers in turn, and remembers each request."""
     def __init__(self, *answers):
         self.answers, self.calls = list(answers), []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
 
     def create(self, **kw):
         self.calls.append(kw)
         a = self.answers.pop(0)
         if isinstance(a, Exception):
             raise a
-        stop, data = a if isinstance(a, tuple) else ('end_turn', a)
-        return SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type='thinking', thinking=''), SimpleNamespace(type='text', text=json.dumps(data))])
+        stop, data = a if isinstance(a, tuple) else ('stop', a)
+        refusal = 'I cannot help with that.' if stop == 'refusal' else None
+        msg = SimpleNamespace(content=None if refusal else json.dumps(data), refusal=refusal)
+        return SimpleNamespace(choices=[SimpleNamespace(finish_reason='stop' if refusal else stop, message=msg)])
 
 
 class Form(HTMLParser):
@@ -90,7 +92,7 @@ def form_of(page, form_id='aiForm'):
     return out
 
 
-@override_settings(ANTHROPIC_API_KEY='test-key')
+@override_settings(OPENAI_API_KEY='test-key', OPENAI_MODEL='gpt-test')
 class AddWithAITests(TestCase):
     def setUp(self):
         cache.clear()
@@ -112,7 +114,7 @@ class AddWithAITests(TestCase):
 
     def start(self, fake, c=None, fname='cube.stl', data=None, **kw):
         post = {'model': SimpleUploadedFile(fname, data or stl()), 'name': 'Cube', 'licence_ok': 'on', 'notes': 'Matte  black', **kw}
-        with mock.patch('anthropic.Anthropic', return_value=fake):
+        with mock.patch('openai.OpenAI', return_value=fake):
             return (c or self.owner).post('/manage/products/ai/', post)
 
     def test_owner_file_to_listing_to_product(self):
@@ -124,12 +126,11 @@ class AddWithAITests(TestCase):
         self.assertEqual((d.estimate.name, d.estimate.weight_g), ('Cube', 4))
         # what the AI was asked
         kw = fake.calls[0]
-        self.assertEqual((kw['model'], kw['fallbacks'], kw['betas'], kw['max_tokens'], kw['output_config']['effort']),
-                         ('claude-opus-5-6', 'default', ['server-side-fallback-2026-07-01'], 16000, 'medium'))
-        self.assertNotIn('thinking', kw)
-        self.assertEqual(kw['output_config']['format']['schema']['properties']['category']['enum'], ['', 'Desk'])
-        parts = kw['messages'][0]['content']
-        self.assertEqual([p['source']['media_type'] for p in parts if p['type'] == 'image'], ['image/jpeg', 'image/jpeg'])
+        fmt = kw['response_format']
+        self.assertEqual((kw['model'], fmt['type'], fmt['json_schema']['strict'], kw['messages'][0]['role']), ('gpt-test', 'json_schema', True, 'system'))
+        self.assertEqual(fmt['json_schema']['schema']['properties']['category']['enum'], ['', 'Desk'])
+        parts = kw['messages'][1]['content']
+        self.assertEqual([p['image_url']['url'][:23] for p in parts if p['type'] == 'image_url'], ['data:image/jpeg;base64,'] * 2)
         text = parts[-1]['text']
         for bit in ('Product name from the seller: Cube', 'Seller notes: Matte black', 'Size: 2.0 x 2.0 x 2.0 cm', 'about 4 g', 'Material (filament): PLA', 'Store categories: Desk'):
             self.assertIn(bit, text)
@@ -192,30 +193,30 @@ class AddWithAITests(TestCase):
             data = {k: v for k, v in data.items() if v != ''}
             self.assertContains(self.owner.post('/manage/products/ai/', data, follow=True), why)
         self.assertContains(self.owner.post('/manage/products/ai/', {'name': 'Cube', 'licence_ok': 'on'}, follow=True), 'Choose the 3D file')
-        with override_settings(ANTHROPIC_API_KEY=''):
+        with override_settings(OPENAI_API_KEY=''):
             self.assertContains(self.owner.get('/manage/products/ai/'), 'not turned on yet')
             self.start(Fake())
         self.assertFalse(ProductDraft.objects.exists())
 
     def test_ai_problems_are_explained_and_can_be_retried(self):
-        resp = SimpleNamespace(status_code=429, headers={}, request=SimpleNamespace(method='POST', url='https://api.anthropic.com/v1/messages'))
-        self.start(Fake(anthropic.RateLimitError('busy', response=resp, body=None)))
+        busy = openai.RateLimitError.__new__(openai.RateLimitError)
+        Exception.__init__(busy, 'busy')
+        self.start(Fake(busy))
         d = ProductDraft.objects.get()
-        self.assertEqual((d.status, d.error), ('failed', 'The AI is busy right now. Try again in a minute.'))
+        self.assertEqual((d.status, d.error), ('failed', 'The AI is busy, or the OpenAI account is out of credit. Try again in a minute.'))
         self.assertTrue(d.can_retry)
         self.assertContains(self.owner.get(f'/manage/products/ai/{d.pk}/'), 'Try again')
-        for answer, why in ((('refusal', {}), 'would not write'), (('max_tokens', {}), 'did not finish'),
-                            (('schema_enforcement_failed', {}), 'did not fit'), ({'title': '', 'description': ''}, 'was empty')):
-            extra = [answer] * (2 if answer[0] == 'schema_enforcement_failed' else 1) if isinstance(answer, tuple) else [answer]
-            with mock.patch('anthropic.Anthropic', return_value=Fake(*extra)):
+        for answer, why in ((('refusal', {}), 'would not write'), (('content_filter', {}), 'would not write'), (('length', {}), 'did not finish'),
+                            ({'title': '', 'description': ''}, 'was empty')):
+            with mock.patch('openai.OpenAI', return_value=Fake(answer)):
                 self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
             d.refresh_from_db()
             self.assertIn(why, d.error)
-        fake = Fake(('schema_enforcement_failed', {}), LISTING)            # one bad answer is asked again
-        with mock.patch('anthropic.Anthropic', return_value=fake):
+        fake = Fake(LISTING)
+        with mock.patch('openai.OpenAI', return_value=fake):
             self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
         d.refresh_from_db()
-        self.assertEqual((d.status, len(fake.calls), ModelEstimate.objects.count()), ('ready', 2, 1))   # retry does not measure again
+        self.assertEqual((d.status, len(fake.calls), ModelEstimate.objects.count()), ('ready', 1, 1))   # retry does not measure again
 
     def test_bad_file_stuck_draft_and_discard(self):
         self.start(Fake(), data=b'junk junk')

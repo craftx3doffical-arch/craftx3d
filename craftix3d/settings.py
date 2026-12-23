@@ -336,8 +336,9 @@ BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'CraftX3D <supportcraftx3dstudio@gmail.com>')
 EMAIL_SENDING_ENABLED = bool(BREVO_API_KEY)
 
-# Seller Hub → Add with AI writes product listings with Claude. Without a key the page explains how to turn it on.
-ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY', '')
+# Seller Hub → Add with AI writes product listings with ChatGPT (OpenAI API). Without a key the page explains how to turn it on.
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+OPENAI_MODEL = os.environ.get('OPENAI_MODEL', '') or 'gpt-4o'      # any OpenAI model that can read images
 
 # Session settings
 SESSION_COOKIE_AGE = 86400 * 30  # 30 days

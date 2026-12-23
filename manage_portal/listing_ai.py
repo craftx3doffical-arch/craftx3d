@@ -2,7 +2,7 @@
 
 A person gives a 3D file (for example an STL downloaded from MakerWorld) and a name.
 In the background we measure the model (size, filament, print time, weight), draw two
-grey preview pictures of its shape, and ask Claude to write the product listing:
+grey preview pictures of its shape, and ask ChatGPT (OpenAI API) to write the product listing:
 title, category, short description, description, highlights, specifications,
 know-before-you-buy points and search words.
 
@@ -20,7 +20,6 @@ from django.utils import timezone
 
 log = logging.getLogger(__name__)
 
-MODEL = 'claude-opus-5-6'
 KEEP_TRIANGLES = 60000          # enough detail for the preview pictures
 RUN_IN_BACKGROUND = True        # tests run the work straight away
 _slots = threading.BoundedSemaphore(2)   # at most two models are worked on at once
@@ -52,7 +51,7 @@ class Failed(Exception):
 
 
 def enabled():
-    return bool(getattr(settings, 'ANTHROPIC_API_KEY', ''))
+    return bool(getattr(settings, 'OPENAI_API_KEY', ''))
 
 
 def _schema(categories, icons):
@@ -125,57 +124,55 @@ def clean(raw, categories, icons):
 
 
 def ask(draft, categories, icons, client=None):
-    """Ask Claude for the listing. Returns the cleaned listing or raises Failed."""
-    import anthropic
-    client = client or anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, timeout=180, max_retries=2)
+    """Ask ChatGPT for the listing. Returns the cleaned listing or raises Failed."""
+    import openai
+    client = client or openai.OpenAI(api_key=settings.OPENAI_API_KEY, timeout=180, max_retries=2)
     content = []
     for p in draft.previews:
         content.append({'type': 'text', 'text': f"{p['label']} view of the 3D model:"})
-        content.append({'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': p['jpg']}})
+        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + p['jpg'], 'detail': 'low'}})
     content.append({'type': 'text', 'text': facts(draft) + '\n\nStore categories: ' + (', '.join(categories) or 'none yet') +
                     '\n\nWrite the product listing.'})
-    schema = _schema(categories, icons)
-    for attempt in range(2):
-        try:
-            resp = client.beta.messages.create(
-                model=MODEL,
-                max_tokens=16000,
-                betas=['server-side-fallback-2026-07-01'],
-                fallbacks='default',
-                system=SYSTEM,
-                output_config={'effort': 'medium', 'format': {'type': 'json_schema', 'schema': schema}},
-                messages=[{'role': 'user', 'content': content}],
-            )
-        except anthropic.AuthenticationError:
-            raise Failed('The AI key is not valid. Ask the owner to check ANTHROPIC_API_KEY.')
-        except anthropic.PermissionDeniedError:
-            raise Failed('The AI account does not allow this. Ask the owner to check the Claude Console account.')
-        except anthropic.RateLimitError:
-            raise Failed('The AI is busy right now. Try again in a minute.')
-        except anthropic.BadRequestError as e:
-            log.warning('Add with AI: request refused: %s', e)
-            raise Failed('The AI could not read this request. Try again, or write the listing yourself.')
-        except anthropic.APIConnectionError:
-            raise Failed('The AI could not be reached. Check the internet connection and try again.')
-        except anthropic.APIStatusError as e:
-            log.warning('Add with AI: API error %s', e.status_code)
-            raise Failed('The AI had a problem. Try again in a minute.')
-        if resp.stop_reason == 'schema_enforcement_failed':
-            continue                       # the answer did not match the form: ask once more
-        if resp.stop_reason == 'refusal':
-            raise Failed('The AI would not write a listing for this. Please write it yourself.')
-        if resp.stop_reason != 'end_turn':
-            raise Failed('The AI did not finish the listing. Try again.')
-        text = ''.join(b.text for b in resp.content if getattr(b, 'type', '') == 'text')
-        try:
-            raw = json.loads(text)
-        except ValueError:
-            raise Failed('The AI answer could not be read. Try again.')
-        listing = clean(raw if isinstance(raw, dict) else {}, categories, icons)
-        if not listing['title'] or not listing['description']:
-            raise Failed('The AI answer was empty. Try again.')
-        return listing
-    raise Failed('The AI answer did not fit the form. Try again.')
+    try:
+        resp = client.chat.completions.create(
+            model=settings.OPENAI_MODEL,
+            max_completion_tokens=8000,
+            response_format={'type': 'json_schema', 'json_schema': {'name': 'product_listing', 'strict': True, 'schema': _schema(categories, icons)}},
+            messages=[{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': content}],
+        )
+    except openai.AuthenticationError:
+        raise Failed('The AI key is not valid. Ask the owner to check OPENAI_API_KEY.')
+    except openai.PermissionDeniedError:
+        raise Failed('The OpenAI account does not allow this. Ask the owner to check the account and its credit.')
+    except openai.NotFoundError:
+        raise Failed(f'The AI model “{settings.OPENAI_MODEL}” is not available on this OpenAI account. Ask the owner to set OPENAI_MODEL.')
+    except openai.RateLimitError:
+        raise Failed('The AI is busy, or the OpenAI account is out of credit. Try again in a minute.')
+    except openai.BadRequestError as e:
+        log.warning('Add with AI: request refused: %s', e)
+        raise Failed('The AI could not read this request. Try again, or write the listing yourself.')
+    except openai.APIConnectionError:
+        raise Failed('The AI could not be reached. Check the internet connection and try again.')
+    except openai.APIStatusError as e:
+        log.warning('Add with AI: API error %s', e.status_code)
+        raise Failed('The AI had a problem. Try again in a minute.')
+    choice = resp.choices[0] if resp.choices else None
+    if not choice:
+        raise Failed('The AI answer was empty. Try again.')
+    if choice.message.refusal:
+        raise Failed('The AI would not write a listing for this. Please write it yourself.')
+    if choice.finish_reason == 'content_filter':
+        raise Failed('The AI would not write a listing for this. Please write it yourself.')
+    if choice.finish_reason != 'stop':
+        raise Failed('The AI did not finish the listing. Try again.')
+    try:
+        raw = json.loads(choice.message.content or '')
+    except ValueError:
+        raise Failed('The AI answer could not be read. Try again.')
+    listing = clean(raw if isinstance(raw, dict) else {}, categories, icons)
+    if not listing['title'] or not listing['description']:
+        raise Failed('The AI answer was empty. Try again.')
+    return listing
 
 
 # ── The background work ──────────────────────────────────────────────────────
@@ -217,7 +214,7 @@ def _work(draft_id, file_name, data, filament_id):
                     raise Failed('This file has no 3D shape to look at (for example, G-code only). Upload the STL, 3MF or OBJ.')
                 _set(draft, previews=[{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics])
             if not enabled():
-                raise Failed('Add with AI is not turned on. The owner needs to add ANTHROPIC_API_KEY.')
+                raise Failed('Add with AI is not turned on. The owner needs to add OPENAI_API_KEY.')
             _set(draft, step='Writing the listing')
             categories = list(Category.objects.filter(is_active=True).order_by('name').values_list('name', flat=True))
             listing = ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS])
