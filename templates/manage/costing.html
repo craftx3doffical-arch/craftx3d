@@ -1,0 +1,103 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Print costs — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Catalogue{% endblock %}
+{% block breadcrumb_current %}Print costs{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Print costs</h1>
+    <p class="page-sub">Upload a 3D file. See its size, filament, print time, cost and a price that keeps your profit.</p>
+  </div>
+</div>
+
+{% include 'manage/_costing_tabs.html' %}
+
+<div class="pc-rates">
+  <span><small>Filament</small><b>{% if default_filament %}{{ default_filament.name }} ₹{{ default_filament.price_per_kg|floatformat:"0g" }}/kg{% else %}Not set{% endif %}</b></span>
+  <span><small>Electricity</small><b>₹{{ costs.electricity_rate|floatformat:"-2" }} per unit</b></span>
+  <span><small>Printer</small><b>{{ costs.printer_watts }} W</b></span>
+  <span><small>Profit margin</small><b>{{ costs.margin_percent|floatformat:"-2" }}%</b></span>
+  <a href="{% url 'manage:costing_settings' %}" class="m-btn m-btn-outline m-btn-sm">{% icon "pen" %} Change</a>
+</div>
+{% if default_filament and not default_filament.price_per_kg %}<div class="pg-alert" role="alert">{% icon "alert" %} Your filament price is ₹0, so prices will be too low. <a href="{% url 'manage:costing_settings' %}#filaments">Enter what you pay for 1 kg</a>.</div>{% endif %}
+
+{% if edit == 'edit' or edit == 'full' %}
+<form method="post" enctype="multipart/form-data" class="m-card pc-up" id="pcUp">
+  {% csrf_token %}
+  <label class="pc-drop" for="pcFile" id="pcDrop">
+    <span class="pc-drop-ico">{% icon "upload" %}</span>
+    <b id="pcFileName">Choose a 3D file, or drop it here</b>
+    <span>STL, 3MF, OBJ or sliced G-code · up to {{ max_mb }} MB</span>
+    <input type="file" name="model" id="pcFile" accept=".stl,.3mf,.obj,.gcode,.gco" required>
+  </label>
+  <div class="pc-up-f">
+    <label class="tm-fl"><span>Name <em>optional</em></span><input type="text" name="name" class="m-field" maxlength="200" placeholder="Taken from the file name"></label>
+    <label class="tm-fl"><span>Filament</span><select name="filament" class="m-field m-field-select">{% for f in filaments %}<option value="{{ f.pk }}"{% if f.pk == default_filament.pk %} selected{% endif %}>{{ f.name }} · ₹{{ f.price_per_kg|floatformat:"0g" }}/kg</option>{% empty %}<option value="">Add a filament in Cost settings</option>{% endfor %}</select></label>
+    <button type="submit" class="m-btn m-btn-primary" id="pcGo">{% icon "zap" %} Measure</button>
+  </div>
+  <p class="pc-tip">{% icon "sparkle" %} <span><b>Most accurate:</b> slice in Bambu Studio, Orca, PrusaSlicer or Cura and upload the sliced <b>3MF</b> or <b>G-code</b>. The real grams and time are read from it. A plain STL, OBJ or 3MF is estimated with {{ costs.infill_percent }}% infill and {{ costs.wall_mm|floatformat:"-2" }} mm walls.</span></p>
+</form>
+{% endif %}
+
+<div class="m-card tm-card">
+  <div class="tm-card-head">
+    <div><b>Your models</b> <span class="tm-card-sub">{{ total }} measured</span></div>
+    <form method="get" class="pc-search"><input type="search" name="q" class="m-field" value="{{ search }}" placeholder="Search models or products" aria-label="Search models"></form>
+  </div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table pc-table">
+      <thead><tr><th>Model</th><th>Size</th><th class="tm-num">Filament</th><th class="tm-num">Print time</th><th class="tm-num">Cost</th><th class="tm-num">Suggested price</th><th>Product</th></tr></thead>
+      <tbody>
+      {% for e in estimates %}
+        <tr>
+          <td><a href="{% url 'manage:costing_model' e.pk %}" class="oc-id">{{ e.name|truncatechars:42 }}</a><small class="pc-sub">{{ e.file_kind|upper }} · {% if e.source == 'sliced' %}from {{ e.slicer|default:"slicer" }}{% else %}estimated{% endif %} · {{ e.created_at|date:"d M" }}</small></td>
+          <td data-l="Size"><div>{{ e.size_text|default:"—" }}</div></td>
+          <td data-l="Filament" class="tm-num"><div>{{ e.grams|floatformat:"-1" }} g<small class="pc-sub">{{ e.filament_name|default:"—" }}</small></div></td>
+          <td data-l="Print time" class="tm-num"><div>{{ e.time_text }}</div></td>
+          <td data-l="Cost" class="tm-num"><div>₹{{ e.bill.cost|floatformat:"2g" }}</div></td>
+          <td data-l="Price" class="tm-num"><div><b>₹{{ e.bill.price|floatformat:"0g" }}</b><small class="pc-sub">profit ₹{{ e.bill.profit|floatformat:"0g" }}</small></div></td>
+          <td data-l="Product"><div>{% if e.product %}<a href="{% url 'manage:product_edit' e.product.pk %}">{{ e.product.name|truncatechars:28 }}</a>{% else %}<span class="tm-muted">Not linked</span>{% endif %}</div></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="tm-empty">{% if search %}No models match “{{ search }}”.{% else %}No models yet. Upload a 3D file above to see what it costs to print.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="al-pager" aria-label="Pages">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}{% if search %}&q={{ search|urlencode }}{% endif %}" class="m-btn m-btn-outline">‹ Newer</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}{% if search %}&q={{ search|urlencode }}{% endif %}" class="m-btn m-btn-outline">Older ›</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+<p class="in-since">The 3D file is measured and then thrown away. Only the numbers are kept.</p>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var form = document.getElementById('pcUp'); if (!form) return;
+  var input = document.getElementById('pcFile'), drop = document.getElementById('pcDrop'), label = document.getElementById('pcFileName'), go = document.getElementById('pcGo');
+  var MAX = {{ max_mb }} * 1024 * 1024;
+  function show() {
+    var f = input.files[0];
+    label.textContent = f ? f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB' : 'Choose a 3D file, or drop it here';
+    drop.classList.toggle('has-file', !!f);
+    drop.classList.toggle('is-bad', !!f && f.size > MAX);
+    if (f && f.size > MAX) label.textContent = f.name + ' is over {{ max_mb }} MB';
+  }
+  input.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('is-over'); }); });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+  form.addEventListener('submit', function (e) {
+    var f = input.files[0];
+    if (f && f.size > MAX) { e.preventDefault(); return; }
+    go.disabled = true; go.textContent = 'Measuring…';
+  });
+})();
+</script>
+{% endblock %}

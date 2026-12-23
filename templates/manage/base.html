@@ -93,6 +93,9 @@
 {% endif %}{% if can.inventory %}      <a href="{% url 'manage:inventory' %}" class="sidebar-link {% if 'inventor' in u %}active{% endif %}">
         <svg class="sidebar-icon"><use href="#mi-layers"/></svg> Inventory
       </a>
+{% endif %}{% if can.costing %}      <a href="{% url 'manage:costing' %}" class="sidebar-link {% if 'costing' in u %}active{% endif %}">
+        <svg class="sidebar-icon"><use href="#mi-tool"/></svg> Print costs
+      </a>
 {% endif %}
       {% if can.orders or can.coupons %}<div class="sidebar-section">Orders &amp; Sales</div>{% endif %}
 {% if can.orders %}      <a href="{% url 'manage:orders' %}" class="sidebar-link {% if u == 'orders' or u == 'order_detail' %}active{% endif %}">
@@ -191,7 +194,7 @@
       </a>
 {% endif %}
       {% if can.settings %}<div class="sidebar-section">Account</div>{% endif %}
-{% if can.settings %}      <a href="{% url 'manage:settings' %}" class="sidebar-link {% if 'setting' in u %}active{% endif %}">
+{% if can.settings %}      <a href="{% url 'manage:settings' %}" class="sidebar-link {% if 'setting' in u and 'costing' not in u %}active{% endif %}">
         <svg class="sidebar-icon"><use href="#mi-gear"/></svg> Store Settings
       </a>
 {% endif %}      {% if is_owner %}

@@ -23,6 +23,7 @@ SECTIONS = [
     ('products',   'Products',         'Add and edit products, photos, prices and details', 'box'),
     ('categories', 'Categories',       'Shop categories and their images',                  'folder'),
     ('inventory',  'Inventory',        'Stock levels and stock tracking',                   'layers'),
+    ('costing',    'Print costs',      '3D model estimates, filament prices, electricity and profit margin', 'tool'),
     ('orders',     'Orders',           'Orders, status updates, invoices, delivered and cancelled', 'cart'),
     ('coupons',    'Coupons',          'Discount codes',                                    'tag'),
     ('customers',  'Customers',        'Customer list, blocking and export',                'users'),
@@ -37,7 +38,7 @@ SECTIONS = [
 SECTION_KEYS = [s[0] for s in SECTIONS]
 # The pages each section opens, as named in the side menu (shown when giving access)
 SECTION_PAGES = {
-    'products': ['Products'], 'categories': ['Categories'], 'inventory': ['Inventory'],
+    'products': ['Products'], 'categories': ['Categories'], 'inventory': ['Inventory'], 'costing': ['Print costs'],
     'orders': ['Orders', 'Delivered', 'Cancelled', 'Cancelled payments'], 'coupons': ['Coupons'],
     'customers': ['Customers', 'Insights & graphs', 'Favourites & carts', 'Visitors'],
     'reviews': ['Reviews', 'Review emails'], 'boost': ['Boost products'], 'enquiries': ['Enquiries', 'Custom Requests'],
@@ -52,7 +53,7 @@ SECTION_LABELS['team'] = 'Team'
 # Starting points the owner can apply and then adjust per person
 PRESETS = {
     'manager': {
-        'products': 'full', 'categories': 'full', 'inventory': 'full', 'orders': 'full',
+        'products': 'full', 'categories': 'full', 'inventory': 'full', 'costing': 'view', 'orders': 'full',
         'coupons': 'edit', 'customers': 'edit', 'reviews': 'full', 'enquiries': 'full',
         'storefront': 'edit', 'pages': 'edit', 'policies': 'edit', 'settings': 'view',
     },
@@ -75,6 +76,7 @@ _PREFIXES = [
     ('delete_category_image', 'categories'),
     ('product', 'products'),
     ('categor', 'categories'),
+    ('costing', 'costing'),
     ('inventor', 'inventory'), ('export_inventory', 'inventory'),
     ('order', 'orders'), ('sync_payments', 'orders'), ('resend_order_email', 'orders'),
     ('printing_invoice', 'orders'), ('export_orders', 'orders'),

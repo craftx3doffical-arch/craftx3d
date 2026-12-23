@@ -1,0 +1,118 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{{ e.name }} — Print costs — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Print costs{% endblock %}
+{% block breadcrumb_current %}{{ e.name|truncatechars:40 }}{% endblock %}
+{% block content %}
+{% with can_edit=edit %}
+<a href="{% url 'manage:costing' %}" class="od-back">‹ Back to Print costs</a>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ e.name }}</h1>
+    <p class="page-sub">{{ e.file_name }} · {{ e.file_size|filesizeformat }} · measured {{ e.created_at|date:"d M Y, g:i A" }}{% if e.created_by %} by {{ e.created_by }}{% endif %}</p>
+  </div>
+  <span class="ml-pill{% if e.source == 'sliced' %} is-ok{% else %} is-wait{% endif %}">{% if e.source == 'sliced' %}Exact, from {{ e.slicer|default:"your slicer" }}{% else %}Estimated from the model{% endif %}</span>
+</div>
+
+{% if e.closed is False %}<div class="pg-alert" role="alert">{% icon "alert" %} This model has holes or loose faces. The volume may be wrong, and it may not print well. Repair it in your slicer, or upload the sliced file.</div>{% endif %}
+{% if not bill.has_filament %}<div class="pg-alert" role="alert">{% icon "alert" %} No filament is chosen, so the filament cost is ₹0. Choose one below.</div>{% endif %}
+
+<div class="pc-grid">
+  <div>
+    <section class="pg-card">
+      <header class="pg-card-h"><span class="pg-step">{% icon "ruler" %}</span><div><h2>The model</h2><p>Measured from the file.</p></div></header>
+      <dl class="pc-facts">
+        <div><dt>Size (L × W × H)</dt><dd>{{ e.size_text|default:"Not in this file" }}</dd></div>
+        <div><dt>Volume</dt><dd>{% if e.volume_cm3 is not None %}{{ e.volume_cm3|floatformat:"-1g" }} cm³{% else %}—{% endif %}</dd></div>
+        <div><dt>Surface</dt><dd>{% if e.area_cm2 is not None %}{{ e.area_cm2|floatformat:"0g" }} cm²{% else %}—{% endif %}</dd></div>
+        <div><dt>Triangles</dt><dd>{% if e.triangles %}{{ e.triangles }}{% else %}—{% endif %}</dd></div>
+        <div><dt>Closed shape</dt><dd>{% if e.closed %}Yes{% elif e.closed is False %}No, has holes{% else %}Not checked{% endif %}</dd></div>
+        <div><dt>File</dt><dd>{{ e.file_kind|upper }}</dd></div>
+      </dl>
+    </section>
+
+    <form method="post" class="pg-card" novalidate>
+      {% csrf_token %}
+      <header class="pg-card-h"><span class="pg-step">{% icon "printer" %}</span><div><h2>Print details</h2><p>{% if e.source == 'sliced' %}From your slicer. Change them if you print differently.{% else %}Estimated. For exact numbers, upload the sliced file, or type what your slicer says.{% endif %}</p></div></header>
+      <div class="pg-card-b">
+        {% include "manage/_pg_field.html" with name="name" label="Name" req=1 val=e.name err=errors.name mx=200 %}
+        <div class="pg-2">
+          <div class="ac-field pg-field{% if errors.grams %} has-err{% endif %}">
+            <div class="ac-lbl"><label for="pcGrams">Filament used (g) <span class="req">*</span></label></div>
+            <input type="number" name="grams" id="pcGrams" class="m-field" value="{{ e.grams|floatformat:'-2'|cut:',' }}" step="0.01" min="0.01" inputmode="decimal">
+            <p class="pg-help">{% if errors.grams %}<span class="pg-err">{{ errors.grams }}</span>{% else %}Everything the printer uses, with supports.{% endif %}</p>
+          </div>
+          <div class="ac-field pg-field">
+            <div class="ac-lbl"><label for="pcFil">Filament</label></div>
+            <select name="filament" id="pcFil" class="m-field m-field-select">{% if not e.filament %}<option value="">Choose…</option>{% endif %}{% for f in filaments %}<option value="{{ f.pk }}"{% if f.pk == e.filament_id %} selected{% endif %}>{{ f.name }} · ₹{{ f.price_per_kg|floatformat:"0g" }}/kg{% if not f.is_active %} (not in use){% endif %}</option>{% endfor %}</select>
+            <p class="pg-help">Prices are set in Cost settings.</p>
+          </div>
+        </div>
+        <div class="pg-2">
+          <div class="ac-field pg-field{% if errors.time %} has-err{% endif %}">
+            <div class="ac-lbl"><label for="pcH">Print time</label></div>
+            <div class="pc-time"><input type="number" name="hours" id="pcH" class="m-field" value="{{ hours }}" min="0" max="2000" aria-label="Hours"><span>h</span><input type="number" name="mins" class="m-field" value="{{ mins }}" min="0" max="59" aria-label="Minutes"><span>min</span></div>
+            <p class="pg-help">{% if errors.time %}<span class="pg-err">{{ errors.time }}</span>{% else %}Used for electricity and machine wear.{% endif %}</p>
+          </div>
+          <div class="ac-field pg-field{% if errors.weight_g %} has-err{% endif %}">
+            <div class="ac-lbl"><label for="pcW">Weight shown to customers (g)</label></div>
+            <input type="number" name="weight_g" id="pcW" class="m-field" value="{{ e.weight_g|default:'' }}" min="1" step="1" inputmode="numeric">
+            <p class="pg-help">{% if errors.weight_g %}<span class="pg-err">{{ errors.weight_g }}</span>{% else %}The finished piece, without supports. Shown as “about {{ e.weight_g|default:'0' }} g”.{% endif %}</p>
+          </div>
+        </div>
+        {% include "manage/_pg_field.html" with name="note" label="Note" val=e.note mx=300 ph="e.g. 0.2 mm layers, 3 walls, tree supports" %}
+      </div>
+      {% if can_edit == 'edit' or can_edit == 'full' %}<div class="pc-save"><button type="submit" class="m-btn m-btn-primary">{% icon "save" %} Save and update price</button></div>{% endif %}
+    </form>
+  </div>
+
+  <aside>
+    <section class="pg-card pc-bill" aria-labelledby="pcBillH">
+      <header class="pg-card-h"><span class="pg-step">{% icon "rupee" %}</span><div><h2 id="pcBillH">Price for one piece</h2><p>From your Cost settings.</p></div></header>
+      <div class="pc-price"><small>Suggested selling price</small><b>₹{{ bill.price|floatformat:"0g" }}</b><span>You keep ₹{{ bill.profit|floatformat:"2g" }} profit{% if bill.margin is not None %} ({{ bill.margin }}% on cost){% endif %}</span></div>
+      <table class="pc-lines">
+        <tr><th>Filament<small>{{ bill.used_grams|floatformat:"-2" }} g{% if costs.waste_percent %} incl. {{ costs.waste_percent|floatformat:"-2" }}% waste{% endif %} × ₹{{ bill.per_kg|floatformat:"-2g" }}/kg</small></th><td>₹{{ bill.filament|floatformat:"2g" }}</td></tr>
+        <tr><th>Electricity<small>{{ costs.printer_watts }} W × {{ bill.hours|floatformat:"-2" }} h × ₹{{ costs.electricity_rate|floatformat:"-2" }}/unit</small></th><td>₹{{ bill.power|floatformat:"2g" }}</td></tr>
+        {% if bill.machine %}<tr><th>Machine wear<small>₹{{ costs.machine_per_hour|floatformat:"-2" }} per hour</small></th><td>₹{{ bill.machine|floatformat:"2g" }}</td></tr>{% endif %}
+        <tr class="pc-sum"><th>Making cost</th><td>₹{{ bill.making|floatformat:"2g" }}</td></tr>
+        {% if bill.packaging %}<tr><th>Packaging</th><td>₹{{ bill.packaging|floatformat:"2g" }}</td></tr>{% endif %}
+        {% if bill.shipping %}<tr><th>Shipping</th><td>₹{{ bill.shipping|floatformat:"2g" }}</td></tr>{% endif %}
+        <tr class="pc-sum"><th>Total cost</th><td>₹{{ bill.cost|floatformat:"2g" }}</td></tr>
+        <tr><th>Payment fee<small>{{ costs.payment_fee_percent|floatformat:"-2" }}% of the price</small></th><td>₹{{ bill.fee|floatformat:"2g" }}</td></tr>
+        <tr><th>Your profit<small>{{ costs.margin_percent|floatformat:"-2" }}% margin, then rounded up</small></th><td>₹{{ bill.profit|floatformat:"2g" }}</td></tr>
+        <tr class="pc-total"><th>Selling price</th><td>₹{{ bill.price|floatformat:"0g" }}</td></tr>
+      </table>
+      {% if e.product and current %}
+      <div class="pc-now{% if current.profit < 0 %} is-bad{% endif %}">
+        <b>{{ e.product.name|truncatechars:40 }}</b> sells at <b>₹{{ e.product.base_price|floatformat:"-2g" }}</b>:
+        {% if current.profit < 0 %}you lose ₹{{ current.profit|floatformat:"2g"|cut:"-" }} on each one.{% else %}you keep ₹{{ current.profit|floatformat:"2g" }}{% if current.margin is not None %} ({{ current.margin }}% on cost){% endif %}.{% endif %}
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="pg-card">
+      <header class="pg-card-h"><span class="pg-step">{% icon "box" %}</span><div><h2>Use on a product</h2><p>Opens the product with the weight filled in. Nothing changes until you save it.</p></div></header>
+      <div class="pg-card-b pc-use">
+        {% if can_products == 'edit' or can_products == 'full' %}
+        <a href="{% url 'manage:product_add' %}?estimate={{ e.pk }}" class="m-btn m-btn-primary">{% icon "zap" %} New product from this model</a>
+        {% endif %}
+        {% if can_edit == 'edit' or can_edit == 'full' %}
+        <form method="post" action="{% url 'manage:costing_model_use' e.pk %}" class="pc-use-f">
+          {% csrf_token %}
+          <label for="pcProd">Or an existing product</label>
+          <div><select name="product" id="pcProd" class="m-field m-field-select"><option value="">Choose a product…</option>{% for p in products %}<option value="{{ p.pk }}"{% if p.pk == e.product_id %} selected{% endif %}>{{ p.name|truncatechars:60 }}</option>{% endfor %}</select>
+          <button type="submit" class="m-btn m-btn-outline">Use</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if can_edit == 'edit' or can_edit == 'full' %}
+    <form method="post" action="{% url 'manage:costing_model_delete' e.pk %}" class="pc-del" onsubmit="return confirm('Remove this model from Print costs? Products keep their weight and price.');">
+      {% csrf_token %}<button type="submit" class="m-btn m-btn-outline m-btn-sm">{% icon "trash" %} Remove model</button>
+    </form>
+    {% endif %}
+  </aside>
+</div>
+{% endwith %}
+{% endblock %}

@@ -149,6 +149,7 @@
         {% if product.track_inventory and product.stock <= product.low_stock_threshold %}<div class="pd-stock pd-stock-low">Only {{ product.stock }} left in stock</div>
         {% else %}<div class="pd-stock">In stock</div>{% endif %}
       {% else %}<div class="pd-stock pd-stock-none">Currently unavailable</div>{% endif %}
+      {% if product.weight_text %}<div class="pd-weight">{% icon "feather" %}<span>Estimated weight: <b>about {{ product.weight_text }}</b></span></div>{% endif %}
     </div>
 
     {% if product.sale_timer_active or product.sale_stock_message %}

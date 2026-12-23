@@ -1,0 +1,121 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Cost settings — Print costs — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Print costs{% endblock %}
+{% block breadcrumb_current %}Cost settings{% endblock %}
+{% block content %}
+{% with ok=edit %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Cost settings</h1>
+    <p class="page-sub">Your filament prices, electricity, packaging and profit margin. Every model price uses them{% if costs.updated_by %} · last saved by {{ costs.updated_by }} {{ costs.updated_at|ago }}{% endif %}.</p>
+  </div>
+</div>
+
+{% include 'manage/_costing_tabs.html' %}
+
+<section class="m-card tm-card" id="filaments" aria-labelledby="pcFilH">
+  <div class="tm-card-head"><div><b id="pcFilH">Filaments</b> <span class="tm-card-sub">What you pay for 1 kg. The default is chosen first when you upload.</span></div></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table pc-fil">
+      <thead><tr><th>Filament</th><th>Price per kg (₹)</th><th>Density (g/cm³)</th><th>Default</th><th>In use</th><th class="pc-c">Models</th><th></th></tr></thead>
+      <tbody>
+      {% for f in filaments %}
+        <tr>
+          <td data-l="Filament"><input form="pcF{{ f.pk }}" type="text" name="name" class="m-field" value="{{ f.name }}" maxlength="60" aria-label="Filament name"{% if ok != 'edit' and ok != 'full' %} readonly{% endif %}></td>
+          <td data-l="Price per kg"><input form="pcF{{ f.pk }}" type="number" name="price_per_kg" class="m-field{% if not f.price_per_kg %} ac-bad{% endif %}" value="{{ f.price_per_kg|floatformat:'-2' }}" min="0" step="0.01" inputmode="decimal" aria-label="{{ f.name }} price per kg"{% if ok != 'edit' and ok != 'full' %} readonly{% endif %}></td>
+          <td data-l="Density"><input form="pcF{{ f.pk }}" type="number" name="density" class="m-field" value="{{ f.density|floatformat:'-2' }}" min="0.5" max="5" step="0.01" aria-label="{{ f.name }} density"{% if ok != 'edit' and ok != 'full' %} readonly{% endif %}></td>
+          <td data-l="Default"><input form="pcF{{ f.pk }}" type="checkbox" name="is_default" value="1"{% if f.is_default %} checked{% endif %} aria-label="Make {{ f.name }} the default"{% if ok != 'edit' and ok != 'full' %} disabled{% endif %}></td>
+          <td data-l="In use"><select form="pcF{{ f.pk }}" name="is_active" class="m-field m-field-select" aria-label="{{ f.name }} in use"{% if ok != 'edit' and ok != 'full' %} disabled{% endif %}><option value="1"{% if f.is_active %} selected{% endif %}>Yes</option><option value="0"{% if not f.is_active %} selected{% endif %}>No</option></select></td>
+          <td data-l="Models" class="pc-c">{{ f.used }}</td>
+          <td class="pc-row-act">{% if ok == 'edit' or ok == 'full' %}
+            <form method="post" action="{% url 'manage:costing_filament_save' %}" id="pcF{{ f.pk }}">{% csrf_token %}<input type="hidden" name="pk" value="{{ f.pk }}"><button type="submit" class="m-btn m-btn-outline m-btn-sm">Save</button></form>
+            <form method="post" action="{% url 'manage:costing_filament_delete' f.pk %}" onsubmit="return confirm('Remove {{ f.name|escapejs }}?');">{% csrf_token %}<button type="submit" class="m-btn m-btn-outline m-btn-sm" aria-label="Remove {{ f.name }}">{% icon "trash" %}</button></form>
+          {% endif %}</td>
+        </tr>
+      {% endfor %}
+      {% if ok == 'edit' or ok == 'full' %}
+        <tr class="pc-new">
+          <td data-l="New filament"><input form="pcFnew" type="text" name="name" class="m-field" maxlength="60" placeholder="e.g. PLA Silk" aria-label="New filament name"></td>
+          <td data-l="Price per kg"><input form="pcFnew" type="number" name="price_per_kg" class="m-field" min="0" step="0.01" placeholder="e.g. 1200" inputmode="decimal" aria-label="New filament price per kg"></td>
+          <td data-l="Density"><input form="pcFnew" type="number" name="density" class="m-field" value="1.24" min="0.5" max="5" step="0.01" aria-label="New filament density"></td>
+          <td data-l="Default"><input form="pcFnew" type="checkbox" name="is_default" value="1" aria-label="Make it the default"></td>
+          <td></td><td></td>
+          <td class="pc-row-act"><form method="post" action="{% url 'manage:costing_filament_save' %}" id="pcFnew">{% csrf_token %}<button type="submit" class="m-btn m-btn-primary m-btn-sm">+ Add</button></form></td>
+        </tr>
+      {% endif %}
+      </tbody>
+    </table>
+  </div>
+  <p class="pc-foot">Density: PLA 1.24 · PETG 1.27 · ABS 1.04 · ASA 1.07 · TPU 1.21. It is used to turn filament length or model volume into grams.</p>
+</section>
+
+<form method="post" class="pg-form" novalidate>
+  {% csrf_token %}
+  {% if errors %}<div class="pg-alert" role="alert">{% icon "alert" %} Nothing was saved. Fix the {{ errors|length }} field{{ errors|length|pluralize }} marked in red.</div>{% endif %}
+  <div class="pg-grid">
+    <div class="pg-main">
+      <section class="pg-card">
+        <header class="pg-card-h"><span class="pg-step">{% icon "plug" %}</span><div><h2>Electricity and machine</h2><p>The power bill and wear for every hour the printer runs.</p></div></header>
+        <div class="pg-card-b"><div class="pg-2">
+          {% include "manage/_pg_field.html" with name="electricity_rate" label="Electricity per unit (₹ per kWh)" req=1 type="number" val=costs.electricity_rate|stringformat:"s" err=errors.electricity_rate hint="From your power bill. 1 unit = 1 kWh." mode="decimal" %}
+          {% include "manage/_pg_field.html" with name="printer_watts" label="Printer power (watts)" req=1 type="number" val=costs.printer_watts|stringformat:"s" err=errors.printer_watts hint="Average while printing, with the bed heating. Bambu A1 about 95 W, Ender 3 about 150 W." mode="numeric" %}
+          {% include "manage/_pg_field.html" with name="machine_per_hour" label="Machine wear per hour (₹)" req=1 type="number" val=costs.machine_per_hour|stringformat:"s" err=errors.machine_per_hour hint="Nozzles, belts and the printer itself. 0 to leave it out." mode="decimal" %}
+          {% include "manage/_pg_field.html" with name="waste_percent" label="Extra filament for waste (%)" req=1 type="number" val=costs.waste_percent|stringformat:"s" err=errors.waste_percent hint="Purge, failed prints and test pieces." mode="decimal" %}
+        </div></div>
+      </section>
+
+      <section class="pg-card">
+        <header class="pg-card-h"><span class="pg-step">{% icon "truck" %}</span><div><h2>Per order</h2><p>Added once to every piece's cost.</p></div></header>
+        <div class="pg-card-b"><div class="pg-2">
+          {% include "manage/_pg_field.html" with name="packaging_cost" label="Packaging (₹)" req=1 type="number" val=costs.packaging_cost|stringformat:"s" err=errors.packaging_cost hint="Box, bubble wrap, tape, label." mode="decimal" %}
+          {% include "manage/_pg_field.html" with name="shipping_cost" label="Shipping you pay (₹)" req=1 type="number" val=costs.shipping_cost|stringformat:"s" err=errors.shipping_cost hint="0 if the customer pays shipping at checkout." mode="decimal" %}
+          {% include "manage/_pg_field.html" with name="payment_fee_percent" label="Payment fee (%)" req=1 type="number" val=costs.payment_fee_percent|stringformat:"s" err=errors.payment_fee_percent hint="Razorpay's fee with GST. The standard plan is 2% + 18% GST = 2.36%." mode="decimal" %}
+        </div></div>
+      </section>
+
+      <section class="pg-card">
+        <header class="pg-card-h"><span class="pg-step">{% icon "rupee" %}</span><div><h2>Profit</h2><p>How much you add on top of the cost.</p></div></header>
+        <div class="pg-card-b"><div class="pg-2">
+          {% include "manage/_pg_field.html" with name="margin_percent" label="Profit margin (%)" req=1 type="number" val=costs.margin_percent|stringformat:"s" err=errors.margin_percent hint="Added to the total cost. 40% on a ₹100 cost = ₹40 profit." mode="decimal" %}
+          <div class="ac-field pg-field"><div class="ac-lbl"><label for="pg-round_to">Round the price</label></div>
+            <select name="round_to" id="pg-round_to" class="m-field m-field-select">{% for v, label in round_choices %}<option value="{{ v }}"{% if v == costs.round_to %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            <p class="pg-help">Always rounded up, so you never get less than your margin.</p></div>
+        </div></div>
+      </section>
+
+      <section class="pg-card">
+        <header class="pg-card-h"><span class="pg-step">{% icon "layers" %}</span><div><h2>Estimating a plain model <small>STL, OBJ, unsliced 3MF</small></h2><p>Only used when the file has no slicer numbers.</p></div></header>
+        <div class="pg-card-b"><div class="pg-2">
+          {% include "manage/_pg_field.html" with name="infill_percent" label="Infill (%)" req=1 type="number" val=costs.infill_percent|stringformat:"s" err=errors.infill_percent hint="What you usually print with." mode="numeric" %}
+          {% include "manage/_pg_field.html" with name="wall_mm" label="Wall thickness (mm)" req=1 type="number" val=costs.wall_mm|stringformat:"s" err=errors.wall_mm hint="2 walls with a 0.4 mm nozzle = 0.8 mm." mode="decimal" %}
+          {% include "manage/_pg_field.html" with name="grams_per_hour" label="Printer speed (grams per hour)" req=1 type="number" val=costs.grams_per_hour|stringformat:"s" err=errors.grams_per_hour hint="Grams ÷ hours from a print you know. Used to guess print time." mode="decimal" %}
+        </div></div>
+      </section>
+    </div>
+
+    <aside class="pg-prev" aria-label="Example">
+      <div class="pg-prev-k"><span>{% icon "eye" %} Example: 100 g, 5 hours</span><small>saved settings</small></div>
+      {% if sample %}
+      <table class="pc-lines">
+        <tr><th>Filament</th><td>₹{{ sample.filament|floatformat:"2g" }}</td></tr>
+        <tr><th>Electricity</th><td>₹{{ sample.power|floatformat:"2g" }}</td></tr>
+        {% if sample.machine %}<tr><th>Machine wear</th><td>₹{{ sample.machine|floatformat:"2g" }}</td></tr>{% endif %}
+        {% if sample.packaging %}<tr><th>Packaging</th><td>₹{{ sample.packaging|floatformat:"2g" }}</td></tr>{% endif %}
+        {% if sample.shipping %}<tr><th>Shipping</th><td>₹{{ sample.shipping|floatformat:"2g" }}</td></tr>{% endif %}
+        <tr class="pc-sum"><th>Total cost</th><td>₹{{ sample.cost|floatformat:"2g" }}</td></tr>
+        <tr><th>Payment fee</th><td>₹{{ sample.fee|floatformat:"2g" }}</td></tr>
+        <tr><th>Your profit</th><td>₹{{ sample.profit|floatformat:"2g" }}</td></tr>
+        <tr class="pc-total"><th>Selling price</th><td>₹{{ sample.price|floatformat:"0g" }}</td></tr>
+      </table>
+      <p class="pg-prev-note">Uses your default filament. Save to see new numbers here.</p>
+      {% else %}<p class="pg-prev-note">Add a filament to see an example.</p>{% endif %}
+    </aside>
+  </div>
+  {% if ok == 'edit' or ok == 'full' %}
+  <div class="pg-save"><span class="pg-save-st">{% if errors %}<b class="is-bad">Not saved</b>{% else %}Changes apply to every model at once{% endif %}</span>
+    <button type="submit" class="m-btn m-btn-primary">{% icon "save" %} Save cost settings</button></div>
+  {% endif %}
+</form>
+{% endwith %}
+{% endblock %}

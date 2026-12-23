@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import models
 from django.contrib.auth.hashers import make_password, check_password
 from django.utils.crypto import salted_hmac
@@ -454,3 +456,88 @@ class SecurityOptions(models.Model):
     @classmethod
     def current(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+
+# ── Print costs: what a 3D print costs you, and the price that keeps your profit ──
+class PrintCosts(models.Model):
+    """One row, set by the owner on Print costs → Cost settings. Never shown to customers."""
+    ROUND_CHOICES = [(1, 'Nearest ₹1'), (5, 'Up to ₹5'), (10, 'Up to ₹10'), (9, 'End in 9 (₹249, ₹299)'), (50, 'Up to ₹50')]
+    electricity_rate = models.DecimalField('Electricity per unit (₹ per kWh)', max_digits=6, decimal_places=2, default=8)
+    printer_watts = models.PositiveIntegerField('Printer power (watts)', default=150)
+    machine_per_hour = models.DecimalField('Machine wear per hour (₹)', max_digits=7, decimal_places=2, default=0)
+    waste_percent = models.DecimalField('Extra filament for waste (%)', max_digits=5, decimal_places=2, default=5)
+    packaging_cost = models.DecimalField('Packaging per order (₹)', max_digits=8, decimal_places=2, default=0)
+    shipping_cost = models.DecimalField('Shipping you pay per order (₹)', max_digits=8, decimal_places=2, default=0)
+    payment_fee_percent = models.DecimalField('Payment fee (%)', max_digits=5, decimal_places=2, default=Decimal('2.36'))
+    margin_percent = models.DecimalField('Profit margin (%)', max_digits=6, decimal_places=2, default=40)
+    round_to = models.PositiveSmallIntegerField('Round the price', choices=ROUND_CHOICES, default=9)
+    # Used only when a plain model (not a sliced file) is uploaded
+    wall_mm = models.DecimalField('Wall thickness (mm)', max_digits=4, decimal_places=2, default=Decimal('0.80'))
+    infill_percent = models.PositiveSmallIntegerField('Infill (%)', default=15)
+    grams_per_hour = models.DecimalField('Printer speed (grams per hour)', max_digits=6, decimal_places=1, default=15)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.CharField(max_length=200, blank=True)
+
+    @classmethod
+    def current(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class Filament(models.Model):
+    name = models.CharField(max_length=60)                      # e.g. PLA, PLA Silk, PETG
+    price_per_kg = models.DecimalField(max_digits=8, decimal_places=2)
+    density = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1.24'))   # g/cm³
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-is_default', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class ModelEstimate(models.Model):
+    """One uploaded 3D file and what it takes to print. The file itself is not kept."""
+    SOURCE_CHOICES = [('sliced', 'From your slicer'), ('model', 'Estimated from the model')]
+    name = models.CharField(max_length=200)
+    file_name = models.CharField(max_length=255)
+    file_kind = models.CharField(max_length=10)                 # stl, 3mf, obj, gcode
+    file_size = models.PositiveIntegerField(default=0)
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES)
+    slicer = models.CharField(max_length=40, blank=True)
+    size_x = models.FloatField(null=True, blank=True)           # mm
+    size_y = models.FloatField(null=True, blank=True)
+    size_z = models.FloatField(null=True, blank=True)
+    volume_cm3 = models.FloatField(null=True, blank=True)
+    area_cm2 = models.FloatField(null=True, blank=True)
+    triangles = models.PositiveIntegerField(default=0)
+    closed = models.BooleanField(null=True, blank=True)         # every edge shared by two faces
+    filament = models.ForeignKey(Filament, null=True, blank=True, on_delete=models.SET_NULL, related_name='estimates')
+    filament_name = models.CharField(max_length=60, blank=True)
+    grams = models.DecimalField(max_digits=9, decimal_places=2)            # filament used
+    minutes = models.PositiveIntegerField(default=0)                       # print time
+    weight_g = models.PositiveIntegerField(null=True, blank=True)          # finished piece, shown to customers
+    note = models.CharField(max_length=300, blank=True)
+    product = models.ForeignKey('store.Product', null=True, blank=True, on_delete=models.SET_NULL, related_name='print_estimates')
+    created_by = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def size_text(self):
+        if self.size_x is None:
+            return ''
+        return ' × '.join(f'{v:g}' for v in (round(self.size_x, 1), round(self.size_y, 1), round(self.size_z, 1))) + ' mm'
+
+    @property
+    def time_text(self):
+        h, m = divmod(self.minutes or 0, 60)
+        return (f'{h} h {m} min' if m else f'{h} h') if h else f'{m} min'

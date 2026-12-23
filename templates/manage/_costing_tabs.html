@@ -1,0 +1,5 @@
+{% load store_extras %}<nav class="op-tabs" aria-label="Print costs">
+  <a href="{% url 'manage:costing' %}" class="op-tab{% if here == 'models' %} on{% endif %}"{% if here == 'models' %} aria-current="page"{% endif %}><span>3D models</span></a>
+  <a href="{% url 'manage:costing_settings' %}" class="op-tab{% if here == 'settings' %} on{% endif %}"{% if here == 'settings' %} aria-current="page"{% endif %}><span>Cost settings</span></a>
+</nav>
+<p class="pc-private">{% icon "lock" %} Only Seller Hub sees this. Customers see just the product's estimated weight.</p>

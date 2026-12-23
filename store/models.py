@@ -196,6 +196,7 @@ class Product(models.Model):
     stock = models.IntegerField(default=100)
     track_inventory = models.BooleanField(default=True, help_text='Turn off for made-to-order items with no fixed stock count — always shown as available.')
     low_stock_threshold = models.IntegerField(default=10)
+    estimated_weight_g = models.PositiveIntegerField(null=True, blank=True, help_text='Finished piece in grams. Shown as "Estimated weight: about 120 g". Empty hides it.')
     max_order_quantity = models.PositiveIntegerField(default=10, help_text='Most units one customer can order at a time (per order / in the cart). 0 = no limit.')
     
     # Flags
@@ -254,6 +255,14 @@ class Product(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def weight_text(self):
+        """'120 g' or '1.25 kg', for the product page; '' when no weight is set."""
+        g = self.estimated_weight_g
+        if not g:
+            return ''
+        return f'{g:,} g' if g < 1000 else (f'{g / 1000:.2f}'.rstrip('0').rstrip('.') + ' kg')
 
     @property
     def extra_off(self):

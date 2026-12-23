@@ -81,6 +81,7 @@ def product_add(request):
         'highlight_icons': HIGHLIGHT_ICONS,
         'store_brand': _store_brand(),
         'video_max_mb': _video_max_mb(),
+        'prefill': _from_estimate(request),
     })
 
 
@@ -110,7 +111,23 @@ def product_edit(request, pk):
         'store_brand': _store_brand(),
         'video_max_mb': _video_max_mb(),
         'customization_data_json': customization_data_json,
+        'prefill': _from_estimate(request),
     })
+
+
+def _from_estimate(request):
+    """Print costs → 'Use on a product': the model's name, weight and suggested price, for people who may see Print costs."""
+    from . import access, costing
+    from .middleware import current_staff
+    from .models import ModelEstimate, PrintCosts
+    raw = request.GET.get('estimate', '')
+    if not raw.isdigit() or not access.level_for(current_staff(request), 'costing'):
+        return None
+    e = ModelEstimate.objects.select_related('filament').filter(pk=int(raw)).first()
+    if not e:
+        return None
+    bill = costing.price(e, PrintCosts.current())
+    return {'pk': e.pk, 'name': e.name, 'weight': e.weight_g, 'price': bill['price'], 'cost': bill['cost'], 'profit': bill['profit'], 'size': e.size_text}
 
 
 HIDDEN_CUSTOMIZATION_TYPES = ('photo', 'miniature')   # no longer offered when adding a product
@@ -332,6 +349,9 @@ def _save_product(request, product=None):
     product.stock = checks.whole(data.get('stock'), 0)
     product.track_inventory = 'track_inventory' in data
     # Per-order limit (e.g. 10): the most units one customer can buy at a time. 0 = no limit.
+    if 'estimated_weight_g' in data:
+        raw = data.get('estimated_weight_g', '').strip()
+        product.estimated_weight_g = checks.whole(raw, None, 1, 1000000) if raw else None
     product.max_order_quantity = checks.whole(data.get('max_order_quantity', 10) or 0, 10, 0, 10000)
     if 'standard_delivery_days' in data:
         product.show_standard_delivery = 'show_standard_delivery' in data

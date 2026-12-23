@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, team_views, customer_views, approval_views, interest_views, security_views, mail_views, unpaid_views
+from . import views, team_views, customer_views, approval_views, interest_views, security_views, mail_views, unpaid_views, costing_views
 
 app_name = 'manage'
 
@@ -37,6 +37,13 @@ urlpatterns = [
     path('categories/image/<int:pk>/cover/', views.category_image_cover, name='category_image_cover'),
 
     # Inventory
+    path('print-costs/', costing_views.costing, name='costing'),
+    path('print-costs/settings/', costing_views.costing_settings, name='costing_settings'),
+    path('print-costs/filaments/save/', costing_views.costing_filament_save, name='costing_filament_save'),
+    path('print-costs/filaments/<int:pk>/delete/', costing_views.costing_filament_delete, name='costing_filament_delete'),
+    path('print-costs/<int:pk>/', costing_views.costing_model, name='costing_model'),
+    path('print-costs/<int:pk>/use/', costing_views.costing_model_use, name='costing_model_use'),
+    path('print-costs/<int:pk>/delete/', costing_views.costing_model_delete, name='costing_model_delete'),
     path('inventory/', views.inventory, name='inventory'),
     path('inventory/<int:pk>/update/', views.inventory_update, name='inventory_update'),
     path('inventory/<int:pk>/toggle-tracking/', views.inventory_toggle_tracking, name='inventory_toggle_tracking'),

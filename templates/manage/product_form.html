@@ -53,7 +53,7 @@
   <div class="pf-body">
     <div class="m-form-group-light">
       <label class="m-form-label-light" for="name">Product name <span class="req">*</span></label>
-      <input type="text" id="name" name="name" class="m-field" value="{{ product.name|default:'' }}" required maxlength="200" placeholder="e.g. Moon Lamp 3D Printed" aria-required="true">
+      <input type="text" id="name" name="name" class="m-field" value="{% if product %}{{ product.name }}{% else %}{{ prefill.name|default:'' }}{% endif %}" required maxlength="200" placeholder="e.g. Moon Lamp 3D Printed" aria-required="true">
       <p class="m-form-hint"><span id="nameCount">{{ product.name|length }}</span>/200 · Keep it clear: what it is, then its key detail (size, colour, pack).</p>
     </div>
     <div class="m-form-row">
@@ -123,7 +123,7 @@
     <div class="m-form-row">
       <div class="m-form-group-light">
         <label class="m-form-label-light" for="pfPrice">Selling price (₹) <span class="req">*</span></label>
-        <input type="number" id="pfPrice" name="base_price" class="m-field" value="{{ product.base_price|default:'' }}" required step="0.01" min="0.01" placeholder="0.00" aria-required="true">
+        <input type="number" id="pfPrice" name="base_price" class="m-field" value="{% if product %}{{ product.base_price }}{% elif prefill %}{{ prefill.price }}{% endif %}" required step="0.01" min="0.01" placeholder="0.00" aria-required="true">
       </div>
       <div class="m-form-group-light">
         <label class="m-form-label-light" for="pfMrp">M.R.P. (₹)</label>
@@ -135,6 +135,7 @@
       <span class="pf-pv-off" id="pvOff"></span><s id="pvMrp"></s><b id="pvPrice">₹0</b>
       <span class="pf-pv-warn" id="pvWarn" hidden>M.R.P. must be higher than the selling price to show a discount.</span>
     </div>
+    {% if prefill %}<div class="pf-suggest">{% icon "tool" %}<span>From Print costs: suggested <b>₹{{ prefill.price|floatformat:"0g" }}</b>. It costs you ₹{{ prefill.cost|floatformat:"2g" }} and you keep ₹{{ prefill.profit|floatformat:"0g" }}. <a href="{% url 'manage:costing_model' prefill.pk %}" target="_blank" rel="noopener">See the bill</a></span>{% if product %}<button type="button" class="m-btn m-btn-outline m-btn-sm" data-use-price="{{ prefill.price }}">Use ₹{{ prefill.price|floatformat:"0g" }}</button>{% endif %}</div>{% endif %}
   </div>
 </section>
 
@@ -156,6 +157,13 @@
         <label class="m-form-label-light" for="pfMaxQty">Max quantity per order</label>
         <input type="number" name="max_order_quantity" id="pfMaxQty" class="m-field" value="{% if product.pk %}{{ product.max_order_quantity }}{% else %}10{% endif %}" min="0" placeholder="10">
         <p class="m-form-hint">0 = no limit.</p>
+      </div>
+    </div>
+    <div class="m-form-row">
+      <div class="m-form-group-light">
+        <label class="m-form-label-light" for="pfWeight">Estimated weight (g)</label>
+        <input type="number" name="estimated_weight_g" id="pfWeight" class="m-field{% if prefill.weight %} pf-filled{% endif %}" value="{% if prefill.weight %}{{ prefill.weight }}{% else %}{{ product.estimated_weight_g|default:'' }}{% endif %}" min="1" step="1" inputmode="numeric" placeholder="e.g. 120">
+        <p class="m-form-hint">{% if prefill.weight %}Filled in from Print costs{% if prefill.size %} ({{ prefill.size }}){% endif %}. {% endif %}Customers see “Estimated weight: about 120 g”. Leave empty to hide it.</p>
       </div>
     </div>
   </div>
@@ -632,6 +640,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('pvWarn').hidden = !(m > 0 && !off && p > 0);
   }
   pP.addEventListener('input', pricePv); pM.addEventListener('input', pricePv); pricePv();
+  document.querySelectorAll('[data-use-price]').forEach(function (b) { b.addEventListener('click', function () { pP.value = b.dataset.usePrice; pP.dispatchEvent(new Event('input', { bubbles: true })); pP.focus(); }); });
 
   // ── Name counter ──
   var nm = document.getElementById('name'), nc = document.getElementById('nameCount');

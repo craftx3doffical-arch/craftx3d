@@ -5547,3 +5547,6 @@ body.lightbox-open .pd-sticky-bar { display: none; }
 .err-search button:hover { background: var(--gold-dark); }
 .err-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; }
 .err-links a { color: #1d4ed8; font-weight: 600; }
+
+/* Estimated weight on the product page */
+.pd-weight { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: .9rem; color: #4B5563; } .pd-weight svg { width: 16px; height: 16px; flex: none; color: #6B7280; } .pd-weight b { font-weight: 600; color: #111827; }

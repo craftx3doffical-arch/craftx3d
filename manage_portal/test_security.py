@@ -4,6 +4,7 @@ from django.core.cache import cache
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
+from manage_portal import access
 from manage_portal.models import SecurityEvent, StaffUser
 from manage_portal.security import attack_kind
 from manage_portal.security_views import _safe
@@ -201,5 +202,5 @@ class SecurityTests(TestCase):
 
     def test_every_section_lists_its_pages(self):
         page = self.hub.get('/manage/team/add/')
-        self.assertContains(page, 'data-sec="', count=13)
+        self.assertContains(page, 'data-sec="', count=len(access.SECTIONS))
         self.assertContains(page, 'Deal Sections')
