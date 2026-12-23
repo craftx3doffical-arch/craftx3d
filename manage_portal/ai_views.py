@@ -152,7 +152,7 @@ def ai_listing_fill(request):
         est = ModelEstimate.objects.filter(pk=checks.pk(p.get('estimate'))).first()
     problem = ''
     if not listing_ai.enabled():
-        problem = 'Fill with AI is not turned on yet. The owner adds OPENAI_API_KEY.'
+        problem = 'Fill with AI is not turned on yet. The owner adds a free GEMINI_API_KEY.'
     elif f and not f.name.lower().endswith(SHAPE_FILES):
         problem = 'Use an STL, 3MF or OBJ file. The AI needs the 3D shape to look at.'
     elif f and f.size > model3d.MAX_BYTES:

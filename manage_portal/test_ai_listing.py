@@ -63,11 +63,11 @@ class Fake:
             raise a
         stop, data = a if isinstance(a, tuple) else ('stop', a)
         refusal = 'I cannot help with that.' if stop == 'refusal' else None
-        msg = SimpleNamespace(content=None if refusal else json.dumps(data), refusal=refusal)
+        msg = SimpleNamespace(content=None if refusal else getattr(self, 'text', None) or json.dumps(data), refusal=refusal)
         return SimpleNamespace(choices=[SimpleNamespace(finish_reason='stop' if refusal else stop, message=msg)])
 
 
-@override_settings(OPENAI_API_KEY='test-key', OPENAI_MODEL='gpt-test')
+@override_settings(AI_API_KEY='test-key', AI_MODEL='gpt-test', AI_PROVIDER='OpenAI', AI_BASE_URL=None)
 class AddWithAITests(TestCase):
     def setUp(self):
         cache.clear()
@@ -215,17 +215,25 @@ class AddWithAITests(TestCase):
             data = {k: v for k, v in data.items() if v != ''}
             self.assertContains(self.owner.post('/manage/products/ai/', data, follow=True), why)
         self.assertContains(self.owner.post('/manage/products/ai/', {'name': 'Cube', 'licence_ok': 'on'}, follow=True), 'Choose the 3D file')
-        with override_settings(OPENAI_API_KEY=''):
+        with override_settings(AI_API_KEY=''):
             self.assertContains(self.owner.get('/manage/products/ai/'), 'not turned on yet')
             self.start(Fake())
         self.assertFalse(ProductDraft.objects.exists())
 
     def test_ai_problems_are_explained_and_can_be_retried(self):
-        busy = openai.RateLimitError.__new__(openai.RateLimitError)
-        Exception.__init__(busy, 'busy')
-        self.start(Fake(busy))
+        def limit(code):
+            e = openai.RateLimitError.__new__(openai.RateLimitError)
+            Exception.__init__(e, 'limit')
+            e.code, e.type = code, code
+            return e
+        self.start(Fake(limit('insufficient_quota')))
         d = ProductDraft.objects.get()
-        self.assertEqual((d.status, d.error), ('failed', 'The AI is busy, or the OpenAI account is out of credit. Try again in a minute.'))
+        self.assertEqual(d.status, 'failed')
+        self.assertIn('has no credit', d.error)
+        with mock.patch('openai.OpenAI', return_value=Fake(limit('rate_limit_exceeded'))):
+            self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
+        d.refresh_from_db()
+        self.assertIn('too many requests', d.error)
         self.assertTrue(d.can_retry)
         self.assertContains(self.owner.get(f'/manage/products/ai/{d.pk}/'), 'Try again')
         for answer, why in ((('refusal', {}), 'would not write'), (('content_filter', {}), 'would not write'), (('length', {}), 'did not finish'),
@@ -239,6 +247,26 @@ class AddWithAITests(TestCase):
             self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
         d.refresh_from_db()
         self.assertEqual((d.status, len(fake.calls), ModelEstimate.objects.count()), ('ready', 1, 1))   # retry does not measure again
+
+    def test_services_that_do_not_take_strict_json(self):
+        def refused():
+            e = openai.BadRequestError.__new__(openai.BadRequestError)
+            Exception.__init__(e, 'response_format not supported')
+            return e
+        fake = Fake(refused(), refused(), LISTING)
+        fake.text = '```json\n' + json.dumps(LISTING) + '\n```'
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            self.start(fake)
+        d = ProductDraft.objects.get()
+        self.assertEqual((d.status, d.result['title']), ('ready', 'Cube Desk Organiser'))
+        first, second, third = fake.calls
+        self.assertEqual((first['response_format']['type'], second['response_format']['type'], 'response_format' in third), ('json_schema', 'json_object', False))
+        self.assertEqual((third['model'], third['max_tokens']), ('gemini-test', 8000))
+        self.assertIn('follows this JSON Schema', third['messages'][1]['content'][-1]['text'])
+        with mock.patch('openai.OpenAI', return_value=Fake(refused(), refused(), refused())):
+            self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
+        d.refresh_from_db()
+        self.assertIn('could not read this request', d.error)
 
     def test_bad_file_stuck_draft_and_discard(self):
         self.start(Fake(), data=b'junk junk')

@@ -58,7 +58,7 @@ class Failed(Exception):
 
 
 def enabled():
-    return bool(getattr(settings, 'OPENAI_API_KEY', ''))
+    return bool(getattr(settings, 'AI_API_KEY', ''))
 
 
 def _schema(categories, icons):
@@ -180,50 +180,72 @@ def with_store_facts(listing, estimate, brand):
     return dict(listing, spec_groups=groups)
 
 
+def _json(text):
+    """The listing from the answer, also when it came wrapped in ```json fences."""
+    t = (text or '').strip()
+    if t.startswith('```'):
+        t = t.split('\n', 1)[1] if '\n' in t else ''
+        t = t.rsplit('```', 1)[0]
+    return json.loads(t)
+
+
 def ask(draft, categories, icons, client=None):
-    """Ask ChatGPT for the listing. Returns the cleaned listing or raises Failed."""
+    """Ask the AI (Gemini, OpenAI…) for the listing. Returns the cleaned listing or raises Failed."""
     import openai
-    client = client or openai.OpenAI(api_key=settings.OPENAI_API_KEY, timeout=180, max_retries=2)
+    who, model = settings.AI_PROVIDER, settings.AI_MODEL
+    client = client or openai.OpenAI(api_key=settings.AI_API_KEY, base_url=settings.AI_BASE_URL, timeout=180, max_retries=2)
     content = []
     for p in draft.previews:
         content.append({'type': 'text', 'text': f"{p['label']} view of the 3D model:"})
-        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + p['jpg'], 'detail': 'low'}})
-    content.append({'type': 'text', 'text': facts(draft) + '\n\nStore categories: ' + (', '.join(categories) or 'none yet') +
-                    '\n\nWrite the product listing.'})
-    try:
-        resp = client.chat.completions.create(
-            model=settings.OPENAI_MODEL,
-            max_completion_tokens=8000,
-            response_format={'type': 'json_schema', 'json_schema': {'name': 'product_listing', 'strict': True, 'schema': _schema(categories, icons)}},
-            messages=[{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': content}],
-        )
-    except openai.AuthenticationError:
-        raise Failed('The AI key is not valid. Ask the owner to check OPENAI_API_KEY.')
-    except openai.PermissionDeniedError:
-        raise Failed('The OpenAI account does not allow this. Ask the owner to check the account and its credit.')
-    except openai.NotFoundError:
-        raise Failed(f'The AI model “{settings.OPENAI_MODEL}” is not available on this OpenAI account. Ask the owner to set OPENAI_MODEL.')
-    except openai.RateLimitError:
-        raise Failed('The AI is busy, or the OpenAI account is out of credit. Try again in a minute.')
-    except openai.BadRequestError as e:
-        log.warning('Add with AI: request refused: %s', e)
-        raise Failed('The AI could not read this request. Try again, or write the listing yourself.')
-    except openai.APIConnectionError:
-        raise Failed('The AI could not be reached. Check the internet connection and try again.')
-    except openai.APIStatusError as e:
-        log.warning('Add with AI: API error %s', e.status_code)
-        raise Failed('The AI had a problem. Try again in a minute.')
+        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + p['jpg']}})
+    schema = _schema(categories, icons)
+    ask_text = facts(draft) + '\n\nStore categories: ' + (', '.join(categories) or 'none yet') + '\n\nWrite the product listing.'
+    # Strict JSON first; a service that does not take it gets plain JSON, then the schema as words.
+    formats = [{'type': 'json_schema', 'json_schema': {'name': 'product_listing', 'strict': True, 'schema': schema}},
+               {'type': 'json_object'}, None]
+    limit = {'max_completion_tokens': 8000} if who == 'OpenAI' else {'max_tokens': 8000}
+    resp = None
+    for fmt in formats:
+        text = ask_text if fmt and fmt['type'] == 'json_schema' else (
+            ask_text + '\n\nAnswer with only one JSON object, no other text, that follows this JSON Schema:\n' + json.dumps(schema))
+        extra = {'response_format': fmt} if fmt else {}
+        try:
+            resp = client.chat.completions.create(
+                model=model, **limit, **extra,
+                messages=[{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': content + [{'type': 'text', 'text': text}]}],
+            )
+            break
+        except openai.BadRequestError as e:
+            log.warning('Add with AI: %s refused the request (%s): %s', who, fmt and fmt['type'], e)
+            if fmt is None:
+                raise Failed('The AI could not read this request. Try again, or write the listing yourself.')
+        except openai.AuthenticationError:
+            raise Failed(f'The {who} key is not valid. Ask the owner to check the AI key in the server settings.')
+        except openai.PermissionDeniedError:
+            raise Failed(f'The {who} account does not allow this. Ask the owner to check the account.')
+        except openai.NotFoundError:
+            raise Failed(f'The AI model “{model}” is not available on {who}. Ask the owner to set AI_MODEL to a model the account has.')
+        except openai.RateLimitError as e:
+            if getattr(e, 'code', None) == 'insufficient_quota' or getattr(e, 'type', None) == 'insufficient_quota':
+                raise Failed(f'The {who} account has no credit. Add credit, or use a free Gemini key (GEMINI_API_KEY), then click Try again.')
+            raise Failed(f'The AI is busy right now (too many requests{", free plan limit" if who == "Gemini" else ""}). Wait a minute, then click Try again.')
+        except openai.APIConnectionError:
+            raise Failed('The AI could not be reached. Check the internet connection and try again.')
+        except openai.APIStatusError as e:
+            log.warning('Add with AI: API error %s', e.status_code)
+            raise Failed('The AI had a problem. Try again in a minute.')
     choice = resp.choices[0] if resp.choices else None
     if not choice:
         raise Failed('The AI answer was empty. Try again.')
-    if choice.message.refusal:
+    if getattr(choice.message, 'refusal', None):
         raise Failed('The AI would not write a listing for this. Please write it yourself.')
-    if choice.finish_reason == 'content_filter':
+    end = (choice.finish_reason or 'stop').lower()
+    if end == 'content_filter':
         raise Failed('The AI would not write a listing for this. Please write it yourself.')
-    if choice.finish_reason != 'stop':
+    if end != 'stop':
         raise Failed('The AI did not finish the listing. Try again.')
     try:
-        raw = json.loads(choice.message.content or '')
+        raw = _json(choice.message.content)
     except ValueError:
         raise Failed('The AI answer could not be read. Try again.')
     listing = clean(raw if isinstance(raw, dict) else {}, categories, icons)
@@ -300,7 +322,7 @@ def _work(draft_id, file_name, data, filament_id):
             elif not draft.previews and draft.estimate and draft.estimate.previews:
                 _set(draft, previews=draft.estimate.previews)          # drawn when it was measured in Print costs
             if not enabled():
-                raise Failed('Add with AI is not turned on. The owner needs to add OPENAI_API_KEY.')
+                raise Failed('Add with AI is not turned on. The owner needs to add GEMINI_API_KEY (free) or OPENAI_API_KEY.')
             _set(draft, step='Writing the listing')
             categories = list(Category.objects.filter(is_active=True).order_by('name').values_list('name', flat=True))
             from .views import _store_brand

@@ -336,9 +336,18 @@ BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'CraftX3D <supportcraftx3dstudio@gmail.com>')
 EMAIL_SENDING_ENABLED = bool(BREVO_API_KEY)
 
-# Seller Hub → Add with AI writes product listings with ChatGPT (OpenAI API). Without a key the page explains how to turn it on.
+# Seller Hub → Add with AI writes product listings. Free: a Google Gemini key (aistudio.google.com) in GEMINI_API_KEY.
+# Paid: an OpenAI key in OPENAI_API_KEY. Any other service that speaks the OpenAI API: AI_API_KEY + AI_BASE_URL + AI_MODEL.
+# Without a key the page explains how to turn it on.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
-OPENAI_MODEL = os.environ.get('OPENAI_MODEL', '') or 'gpt-4o'      # any OpenAI model that can read images
+if os.environ.get('AI_API_KEY'):
+    AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'AI service', os.environ['AI_API_KEY'], os.environ.get('AI_BASE_URL') or None, ''
+elif GEMINI_API_KEY:
+    AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'Gemini', GEMINI_API_KEY, 'https://generativelanguage.googleapis.com/v1beta/openai/', 'gemini-2.5-flash'
+else:
+    AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'OpenAI', OPENAI_API_KEY, None, 'gpt-4o'
+AI_MODEL = os.environ.get('AI_MODEL') or os.environ.get('OPENAI_MODEL') or _model
 
 # Session settings
 SESSION_COOKIE_AGE = 86400 * 30  # 30 days

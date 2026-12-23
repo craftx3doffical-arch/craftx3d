@@ -54,7 +54,7 @@
   <header class="pf-card-h"><span class="pf-ico pf-ai-ico">{% icon "sparkle" %}</span><div><h2>Fill with AI</h2><p>Give the 3D file and the name. The AI writes every section below: title, highlights, specifications, details and search words.</p></div></header>
   <div class="pf-body">
     {% if not ai.enabled %}
-    <p class="pf-ai-off">{% icon "alert" %} <span>Not turned on yet. The owner adds <code>OPENAI_API_KEY</code> to the server, then restarts it.</span></p>
+    <p class="pf-ai-off">{% icon "alert" %} <span>Not turned on yet. The owner adds a free Google Gemini key as <code>GEMINI_API_KEY</code> to the server, then restarts it.</span></p>
     {% else %}
     <div class="pf-ai-grid">
       <label class="pf-ai-file" id="aiDrop">
