@@ -196,6 +196,7 @@ class Product(models.Model):
     stock = models.IntegerField(default=100)
     track_inventory = models.BooleanField(default=True, help_text='Turn off for made-to-order items with no fixed stock count — always shown as available.')
     low_stock_threshold = models.IntegerField(default=10)
+    search_keywords = models.CharField(max_length=300, blank=True, help_text='Extra words customers may search for, separated by commas. Not shown on the page.')
     estimated_weight_g = models.PositiveIntegerField(null=True, blank=True, help_text='Finished piece in grams. Shown as "Estimated weight: about 120 g". Empty hides it.')
     max_order_quantity = models.PositiveIntegerField(default=10, help_text='Most units one customer can order at a time (per order / in the cart). 0 = no limit.')
     

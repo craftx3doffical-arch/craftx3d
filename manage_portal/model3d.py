@@ -34,8 +34,11 @@ def kind_of(name):
 class _Mesh:
     """Adds triangles one by one, keeping only running totals (so memory stays small)."""
 
-    def __init__(self, check_edges=True):
+    def __init__(self, check_edges=True, keep=0):
         self.n = 0
+        # For pictures: corners snapped to a grid that grows coarser as needed, so a big model
+        # becomes a smaller one with the same shape and no holes.
+        self.keep, self.cell, self.kept = keep, 0.05, {}
         self.vol = self.area = 0.0
         self.lo = [math.inf] * 3
         self.hi = [-math.inf] * 3
@@ -59,6 +62,13 @@ class _Mesh:
                     lo[i] = p[i]
                 if p[i] > hi[i]:
                     hi[i] = p[i]
+        if self.keep:
+            q = 1 / self.cell
+            t = tuple((round(p[0] * q), round(p[1] * q), round(p[2] * q)) for p in (a, b, c))
+            if t[0] != t[1] and t[1] != t[2] and t[0] != t[2]:
+                self.kept[tuple(sorted(t))] = t          # the same face twice is kept once, facing its first way
+                if len(self.kept) > self.keep:
+                    self._coarser()
         e = self.edges
         if e is not None and tri > 1e-9:          # a zero-size sliver has no real edges
             if self.n > CHECK_CLOSED_UP_TO:
@@ -68,6 +78,20 @@ class _Mesh:
             for k in ((ka, kb) if ka < kb else (kb, ka), (kb, kc) if kb < kc else (kc, kb), (kc, ka) if kc < ka else (ka, kc)):
                 e[k] = e.get(k, 0) + 1
 
+    def _coarser(self):
+        while len(self.kept) > self.keep:
+            self.cell *= 2
+            again = {}
+            for t in self.kept.values():
+                n = tuple(tuple(round(v / 2) for v in p) for p in t)
+                if n[0] != n[1] and n[1] != n[2] and n[0] != n[2]:
+                    again.setdefault(tuple(sorted(n)), n)
+            self.kept = again
+
+    def triangles(self):
+        c = self.cell
+        return [tuple(tuple(v * c for v in p) for p in t) for t in self.kept.values()]
+
     def result(self, kind, scale=1.0):
         if not self.n or self.lo[0] == math.inf:
             raise Unreadable('No 3D shape was found in this file.')
@@ -76,21 +100,21 @@ class _Mesh:
         if max(size) <= 0 or abs(self.vol) / 6 * scale ** 3 < 0.001:
             raise Unreadable('This model is flat or has no inside, so there is nothing to print. Export it again as a solid.')
         return {'kind': kind, 'triangles': self.n, 'size': size, 'volume': abs(self.vol) / 6 * scale ** 3,
-                'area': self.area * scale ** 2, 'closed': closed, 'sliced': None}
+                'area': self.area * scale ** 2, 'closed': closed, 'sliced': None, 'tris': self.triangles()}
 
 
-def _stl(data):
+def _stl(data, keep=0):
     if len(data) >= 84:
         n = struct.unpack_from('<I', data, 80)[0]
         if 84 + 50 * n == len(data):
-            m = _Mesh()
+            m = _Mesh(keep=keep)
             for t in struct.iter_unpack('<12fH', memoryview(data)[84:84 + 50 * n]):
                 m.add(t[3:6], t[6:9], t[9:12])
             return m.result('stl')
     text = data[:200].lstrip().lower()
     if not text.startswith(b'solid'):
         raise Unreadable('This STL file is damaged or is not an STL file.')
-    m = _Mesh()
+    m = _Mesh(keep=keep)
     pts = []
     for line in io.TextIOWrapper(io.BytesIO(data), encoding='ascii', errors='replace'):
         line = line.strip()
@@ -105,8 +129,8 @@ def _stl(data):
     return m.result('stl')
 
 
-def _obj(data):
-    verts, m = [], _Mesh()
+def _obj(data, keep=0):
+    verts, m = [], _Mesh(keep=keep)
     for line in io.TextIOWrapper(io.BytesIO(data), encoding='utf-8', errors='replace'):
         if line.startswith('v '):
             try:
@@ -157,7 +181,7 @@ def _apply(p, t):
     return (x * t[0] + y * t[3] + z * t[6] + t[9], x * t[1] + y * t[4] + z * t[7] + t[10], x * t[2] + y * t[5] + z * t[8] + t[11])
 
 
-def _3mf(data):
+def _3mf(data, keep=0):
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
         infos = z.infolist()
@@ -199,12 +223,12 @@ def _3mf(data):
     main = next((p for p in names if p.lower() == '3d/3dmodel.model'), None) or next((p for p in names if p.lower().endswith('.model')), None)
     if not main:
         if sliced:
-            return {'kind': '3mf', 'triangles': 0, 'size': None, 'volume': None, 'area': None, 'closed': None, 'sliced': sliced}
+            return {'kind': '3mf', 'triangles': 0, 'size': None, 'volume': None, 'area': None, 'closed': None, 'sliced': sliced, 'tris': []}
         raise Unreadable('No 3D model was found inside this 3MF file.')
     try:
         root, _objs, build = load(main)
         scale = UNITS.get(root.get('unit', 'millimeter'), 1.0)
-        m = _Mesh()
+        m = _Mesh(keep=keep)
 
         def draw(oid, path, t, depth=0):
             if depth > 20:
@@ -318,7 +342,8 @@ def _gcode(data):
     return {'grams': round(grams, 2) if grams else None, 'seconds': secs, 'metres': round(metres, 3) if metres else None, 'slicer': slicer or 'Slicer'}
 
 
-def read(name, data):
+def read(name, data, keep=0):
+    """keep: also return up to this many triangles in 'tris', evenly sampled, for drawing previews."""
     kind = kind_of(name)
     if not kind:
         raise Unreadable('Upload an STL, 3MF, OBJ or G-code file.')
@@ -327,12 +352,12 @@ def read(name, data):
     if not data:
         raise Unreadable('This file is empty.')
     if kind == 'stl':
-        return _stl(data)
+        return _stl(data, keep)
     if kind == 'obj':
-        return _obj(data)
+        return _obj(data, keep)
     if kind == '3mf':
-        return _3mf(data)
-    return {'kind': 'gcode', 'triangles': 0, 'size': None, 'volume': None, 'area': None, 'closed': None, 'sliced': _gcode(_ends(data))}
+        return _3mf(data, keep)
+    return {'kind': 'gcode', 'triangles': 0, 'size': None, 'volume': None, 'area': None, 'closed': None, 'sliced': _gcode(_ends(data)), 'tris': []}
 
 
 def grams_from_metres(metres, density, diameter=1.75):

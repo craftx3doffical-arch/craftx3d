@@ -40,6 +40,16 @@
 </form>
 {% endif %}
 
+{% if edit == 'edit' or edit == 'full' %}
+<form id="cmBulk" method="post" action="{% url 'manage:costing_model_bulk_delete' %}">{% csrf_token %}</form>
+<form id="cmOne" method="post">{% csrf_token %}</form>
+<div class="pc-bulk" id="cmBar" hidden>
+  <b><span id="cmN">0</span> selected</b>
+  <button type="button" class="m-btn m-btn-sm pc-bulk-del" id="cmBulkDel">{% icon "trash" %} {% if needs_ok %}Ask owner to remove{% else %}Remove{% endif %}</button>
+  <button type="button" class="pc-bulk-x" id="cmClear" aria-label="Clear selection">✕</button>
+</div>
+{% endif %}
+
 <div class="m-card tm-card">
   <div class="tm-card-head">
     <div><b>Your models</b> <span class="tm-card-sub">{{ total }} measured</span></div>
@@ -47,10 +57,11 @@
   </div>
   <div class="m-table-wrap">
     <table class="m-table tm-table pc-table">
-      <thead><tr><th>Model</th><th>Size</th><th class="tm-num">Filament</th><th class="tm-num">Print time</th><th class="tm-num">Cost</th><th class="tm-num">Suggested price</th><th>Product</th></tr></thead>
+      <thead><tr>{% if edit == 'edit' or edit == 'full' %}<th class="pc-chk"><input type="checkbox" id="cmAll" aria-label="Select all on this page"></th>{% endif %}<th>Model</th><th>Size</th><th class="tm-num">Filament</th><th class="tm-num">Print time</th><th class="tm-num">Cost</th><th class="tm-num">Suggested price</th><th>Product</th>{% if edit == 'edit' or edit == 'full' %}<th class="cm-act-h"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
       <tbody>
       {% for e in estimates %}
-        <tr>
+        <tr data-row>
+          {% if edit == 'edit' or edit == 'full' %}<td class="pc-chk"><input type="checkbox" name="pk" value="{{ e.pk }}" form="cmBulk" class="cm-sel" aria-label="Select {{ e.name }}"></td>{% endif %}
           <td><a href="{% url 'manage:costing_model' e.pk %}" class="oc-id">{{ e.name|truncatechars:42 }}</a><small class="pc-sub">{{ e.file_kind|upper }} · {% if e.source == 'sliced' %}from {{ e.slicer|default:"slicer" }}{% else %}estimated{% endif %} · {{ e.created_at|date:"d M" }}</small></td>
           <td data-l="Size"><div>{{ e.size_text|default:"—" }}</div></td>
           <td data-l="Filament" class="tm-num"><div>{{ e.grams|floatformat:"-1" }} g<small class="pc-sub">{{ e.filament_name|default:"—" }}</small></div></td>
@@ -58,9 +69,13 @@
           <td data-l="Cost" class="tm-num"><div>₹{{ e.bill.cost|floatformat:"2g" }}</div></td>
           <td data-l="Price" class="tm-num"><div><b>₹{{ e.bill.price|floatformat:"0g" }}</b><small class="pc-sub">profit ₹{{ e.bill.profit|floatformat:"0g" }}</small></div></td>
           <td data-l="Product"><div>{% if e.product %}<a href="{% url 'manage:product_edit' e.product.pk %}">{{ e.product.name|truncatechars:28 }}</a>{% else %}<span class="tm-muted">Not linked</span>{% endif %}</div></td>
+          {% if edit == 'edit' or edit == 'full' %}<td class="cm-act"><div>
+            <a href="{% url 'manage:costing_model' e.pk %}" class="m-btn m-btn-outline m-btn-sm" title="Edit {{ e.name }}">{% icon "pen" %} Edit</a>
+            <button type="button" class="m-btn m-btn-outline m-btn-sm cm-del" data-url="{% url 'manage:costing_model_delete' e.pk %}" data-name="{{ e.name }}" title="Remove {{ e.name }}">{% icon "trash" %}<span class="sr-only">Remove</span></button>
+          </div></td>{% endif %}
         </tr>
       {% empty %}
-        <tr><td colspan="7" class="tm-empty">{% if search %}No models match “{{ search }}”.{% else %}No models yet. Upload a 3D file above to see what it costs to print.{% endif %}</td></tr>
+        <tr><td colspan="9" class="tm-empty">{% if search %}No models match “{{ search }}”.{% else %}No models yet. Upload a 3D file above to see what it costs to print.{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -74,10 +89,47 @@
   {% endif %}
 </div>
 <p class="in-since">The 3D file is measured and then thrown away. Only the numbers are kept.</p>
+
+<div class="m-modal-overlay" id="cmModal" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+  <div class="m-modal" style="max-width:420px;">
+    <div class="m-modal-header"><span class="m-modal-title" id="cmTitle">Remove this model?</span><button type="button" class="m-modal-close" data-close aria-label="Close">✕</button></div>
+    <div class="m-modal-body"><p id="cmText"></p><p class="m-form-hint">Products that used it keep their weight and price.{% if needs_ok %} The owner approves the removal first.{% endif %}</p></div>
+    <div class="m-modal-footer"><button type="button" class="m-btn m-btn-outline" data-close>Cancel</button><button type="button" class="m-btn m-btn-danger" id="cmGo">{% if needs_ok %}Ask owner{% else %}Remove{% endif %}</button></div>
+  </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+(function () {
+  var bar = document.getElementById('cmBar'); if (!bar) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var sels = [].slice.call(document.querySelectorAll('.cm-sel')), all = $('cmAll'), modal = $('cmModal'), target = null;
+  function sync() {
+    var n = sels.filter(function (s) { return s.checked; }).length;
+    $('cmN').textContent = n; bar.hidden = !n;
+    sels.forEach(function (s) { s.closest('[data-row]').classList.toggle('pc-picked', s.checked); });
+    if (all) { all.checked = n && n === sels.length; all.indeterminate = n > 0 && n < sels.length; }
+  }
+  sels.forEach(function (s) { s.addEventListener('change', sync); });
+  if (all) all.addEventListener('change', function () { sels.forEach(function (s) { s.checked = all.checked; }); sync(); });
+  $('cmClear').addEventListener('click', function () { sels.forEach(function (s) { s.checked = false; }); sync(); });
+  function ask(title, text, t) { target = t; $('cmTitle').textContent = title; $('cmText').textContent = text; modal.classList.add('show'); $('cmGo').focus(); }
+  $('cmBulkDel').addEventListener('click', function () {
+    var n = $('cmN').textContent;
+    ask('Remove ' + n + ' model' + (n === '1' ? '' : 's') + '?', 'The ticked models leave this list. Their numbers can\'t be brought back.', 'bulk');
+  });
+  document.querySelectorAll('.cm-del').forEach(function (b) {
+    b.addEventListener('click', function () { ask('Remove this model?', '“' + b.dataset.name + '” leaves this list.', b.dataset.url); });
+  });
+  modal.addEventListener('click', function (e) { if (e.target === modal || e.target.closest('[data-close]')) modal.classList.remove('show'); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') modal.classList.remove('show'); });
+  $('cmGo').addEventListener('click', function () {
+    $('cmGo').disabled = true;
+    if (target === 'bulk') { $('cmBulk').submit(); } else { var f = $('cmOne'); f.action = target; f.submit(); }
+  });
+  sync();
+})();
 (function () {
   var form = document.getElementById('pcUp'); if (!form) return;
   var input = document.getElementById('pcFile'), drop = document.getElementById('pcDrop'), label = document.getElementById('pcFileName'), go = document.getElementById('pcGo');

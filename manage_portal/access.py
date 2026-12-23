@@ -74,6 +74,7 @@ _PREFIXES = [
     ('home_products', 'storefront'),
     ('delete_product_image', 'products'),
     ('delete_category_image', 'categories'),
+    ('ai_listing', 'products'),
     ('product', 'products'),
     ('categor', 'categories'),
     ('costing', 'costing'),

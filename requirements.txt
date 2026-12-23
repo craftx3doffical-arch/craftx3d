@@ -33,3 +33,4 @@ gunicorn==23.0.0
 # ── TLS trust store (eMudhra CA compromise, Oct 2026) ───
 # Must be >= 2026.10.19. requests/razorpay/cloudinary use certifi's own bundle.
 certifi>=2026.10.19
+anthropic==2.17.0

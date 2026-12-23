@@ -307,6 +307,12 @@
     </div>
 
     <div class="pf-sub">
+      <div class="pf-sub-h"><b>{% icon "search" %} Search words</b><span class="pf-opt">Not shown on the page</span></div>
+      <input type="text" name="search_keywords" class="m-field" maxlength="300" value="{{ product.search_keywords|default:'' }}" placeholder="e.g. flower vase, table decor, gift for mom">
+      <p class="m-form-hint">Other words shoppers may type to find this product. Separate them with commas.</p>
+    </div>
+
+    <div class="pf-sub">
       <div class="pf-sub-h"><b>{% icon "book" %} Fold-out info sections</b><span class="pf-opt" id="foldCount">Up to 5</span></div>
       <p class="m-form-hint">Shown on the product page as sections that open and close, like "Care instructions" or "Size guide". A section shows only when it has a title and details.</p>
       <div class="pf-folds">

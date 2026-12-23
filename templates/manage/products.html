@@ -12,7 +12,7 @@
   </div>
   <div class="page-header-actions">
     {% if can.inventory %}<a href="{% url 'manage:export_inventory' %}" class="m-btn m-btn-outline">{% icon "download" %} Export CSV</a>{% endif %}
-    {% if edit == 'edit' or edit == 'full' %}<a href="{% url 'manage:product_add' %}" class="m-btn m-btn-primary">+ Add product</a>{% endif %}
+    {% if edit == 'edit' or edit == 'full' %}<a href="{% url 'manage:ai_listing' %}" class="m-btn m-btn-outline">{% icon "sparkle" %} Add with AI</a><a href="{% url 'manage:product_add' %}" class="m-btn m-btn-primary">+ Add product</a>{% endif %}
   </div>
 </div>
 

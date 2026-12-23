@@ -1,0 +1,251 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}{{ draft.given_name }} — Add with AI — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Add with AI{% endblock %}
+{% block breadcrumb_current %}{{ draft.given_name|truncatechars:40 }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{% if draft.status == 'ready' %}Check the listing{% else %}{{ draft.given_name }}{% endif %}</h1>
+    <p class="page-sub">{{ draft.file_name }} · started by {{ draft.created_by|default:"—" }} · {{ draft.created_at|date:"d M Y, h:i A" }}</p>
+  </div>
+  <a href="{% url 'manage:ai_listing' %}" class="m-btn m-btn-outline">← All drafts</a>
+</div>
+
+{% if draft.status == 'working' and not stuck %}
+<div class="m-card ai-wait" id="aiWait" data-state-url="{% url 'manage:ai_listing_detail' draft.pk %}?state=1">
+  <span class="ai-spin" aria-hidden="true"></span>
+  <div>
+    <b>The AI is working on “{{ draft.given_name }}”</b>
+    <p id="aiStep">{{ draft.step|default:"Starting" }}…</p>
+    <ol class="ai-progress">
+      <li data-step="Measuring the model">Measure the model</li>
+      <li data-step="Drawing the model">Draw preview pictures</li>
+      <li data-step="Writing the listing">Write the listing</li>
+    </ol>
+    <small>This usually takes about a minute. You can leave and come back; the draft is saved.</small>
+  </div>
+</div>
+
+{% elif draft.status == 'failed' or stuck %}
+<div class="m-card ai-fail" role="alert">
+  <span class="ai-off-ico">{% icon "alert" %}</span>
+  <div>
+    <b>The listing could not be written</b>
+    <p>{% if stuck %}This stopped before it finished. Try again.{% else %}{{ draft.error|default:"Something went wrong. Try again." }}{% endif %}</p>
+    {% if can_edit %}
+    <div class="ai-fail-go">
+      {% if draft.can_retry and enabled %}<form method="post" action="{% url 'manage:ai_listing_retry' draft.pk %}">{% csrf_token %}<button class="m-btn m-btn-primary">{% icon "refresh" %} Try again</button></form>
+      {% else %}<a href="{% url 'manage:ai_listing' %}" class="m-btn m-btn-primary">{% icon "upload" %} Upload again</a>{% endif %}
+      <form method="post" action="{% url 'manage:ai_listing_discard' draft.pk %}">{% csrf_token %}<button class="m-btn m-btn-outline">{% icon "trash" %} Remove draft</button></form>
+      {% if e %}<a href="{% url 'manage:product_add' %}" class="m-btn m-btn-outline">Write it myself</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% elif draft.status == 'used' %}
+<div class="m-card ai-done">
+  <span class="ai-off-ico">{% icon "check-circle" %}</span>
+  <div>
+    <b>Added as a product</b>
+    <p>{% if draft.product %}“{{ draft.product.name }}” is in your products. Add photos any time from its page.{% else %}The product was later deleted.{% endif %}</p>
+    {% if draft.product %}<div class="ai-fail-go"><a href="{% url 'manage:product_edit' draft.product.pk %}" class="m-btn m-btn-primary">{% icon "pen" %} Open product</a><a href="{% url 'store:product_detail' draft.product.slug %}" class="m-btn m-btn-outline" target="_blank" rel="noopener">{% icon "external" %} See on store</a></div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if draft.status == 'ready' %}
+{% if sent %}
+<div class="pg-alert ai-sent" role="status">{% icon "hourglass" %} <span>Sent to the owner{% if sent.status == 'ready' %} and <b>approved</b>. Open <a href="{% url 'manage:approval_detail' sent.pk %}">the request</a> and click OK to make it live.{% else %}. It goes live after they approve it. <a href="{% url 'manage:approval_detail' sent.pk %}">See the request</a>.{% endif %}</span></div>
+{% endif %}
+
+<form method="post" action="{% url 'manage:product_add' %}" class="ai-grid" id="aiForm">
+  {% csrf_token %}
+  <input type="hidden" name="info_blocks" value="1">
+  <input type="hidden" name="ai_draft" value="{{ draft.pk }}">
+  <input type="hidden" name="customization_type" value="none">
+  <input type="hidden" name="max_order_quantity" value="10">
+  <input type="hidden" name="highlights_title" value="Product highlights">
+  <input type="hidden" name="highlights_subtitle" value="">
+  <input type="hidden" name="show_highlights" value="on">
+  <input type="hidden" name="show_specs" value="on">
+  <input type="hidden" name="show_know" value="on">
+  <input type="hidden" name="show_short_description" value="on">
+  <input type="hidden" name="spec_group[]" value="g1">
+  <input type="hidden" name="spec_gtitle_g1" value="">
+  {% if e.weight_g %}<input type="hidden" name="estimated_weight_g" value="{{ e.weight_g }}">{% endif %}
+
+  <aside class="ai-side">
+    <div class="m-card ai-pics">
+      <div class="ai-pic-main"><img id="aiPicMain" src="data:image/jpeg;base64,{{ draft.previews.0.jpg }}" alt="{{ draft.previews.0.label }} view of the 3D model"></div>
+      {% if draft.previews|length > 1 %}<div class="ai-thumbs">{% for p in draft.previews %}<button type="button" class="ai-thumb{% if forloop.first %} on{% endif %}" data-src="data:image/jpeg;base64,{{ p.jpg }}" aria-label="{{ p.label }} view"><img src="data:image/jpeg;base64,{{ p.jpg }}" alt=""><span>{{ p.label }}</span></button>{% endfor %}</div>{% endif %}
+      <p class="ai-pic-note">{% icon "image" %} 3D preview only. Customers see no picture until you add product photos.</p>
+    </div>
+    {% if r.looks_like %}<div class="m-card ai-sees"><small>The AI sees</small><p>{{ r.looks_like }}</p><span>Not right? Fix the title and details, or remove the draft.</span></div>{% endif %}
+    {% if e %}
+    <div class="m-card ai-facts">
+      <b>Measured from the file</b>
+      <dl>
+        {% if e.size_text %}<div><dt>Size</dt><dd>{{ e.size_text }}</dd></div>{% endif %}
+        <div><dt>Weight</dt><dd>about {{ e.weight_g }} g</dd></div>
+        <div><dt>Filament</dt><dd>{{ e.grams|floatformat:"-1" }} g {{ e.filament_name }}</dd></div>
+        <div><dt>Print time</dt><dd>{{ e.time_text }}</dd></div>
+      </dl>
+      {% if price %}<a href="{% url 'manage:costing_model' e.pk %}" class="ai-facts-link">See the full cost bill →</a>{% endif %}
+    </div>
+    {% endif %}
+  </aside>
+
+  <div class="ai-main">
+    <section class="m-card ai-sec">
+      <h2>{% icon "tag" %} Title and category</h2>
+      <label class="tm-fl"><span>Product title</span><input type="text" name="name" id="aiTitle" class="m-field ai-title-in" maxlength="200" required value="{{ r.title|default:draft.given_name }}"></label>
+      <div class="ai-row2">
+        <label class="tm-fl"><span>Category</span><select name="category" class="m-field m-field-select"><option value="">No category</option>{% for c in categories %}<option value="{{ c.pk }}"{% if c.name == r.category %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+        <label class="tm-fl"><span>Search words <em>not shown</em></span><input type="text" name="search_keywords" class="m-field" maxlength="300" value="{{ r.keywords }}"></label>
+      </div>
+    </section>
+
+    <section class="m-card ai-sec">
+      <h2>{% icon "rupee" %} Price and stock</h2>
+      <div class="ai-row3">
+        <label class="tm-fl"><span>Selling price (₹)</span><input type="number" name="base_price" id="aiPrice" class="m-field" min="1" step="0.01" required value="{% if price %}{{ price.price }}{% endif %}" placeholder="e.g. 499"></label>
+        <label class="tm-fl"><span>M.R.P. (₹) <em>optional</em></span><input type="number" name="compare_price" id="aiMrp" class="m-field" min="0" step="0.01" placeholder="Leave empty for no discount"></label>
+        <label class="tm-fl"><span>Stock</span><span class="ai-stock"><label><input type="checkbox" name="track_inventory" id="aiTrack"> Count stock</label><input type="number" name="stock" id="aiStock" class="m-field" min="0" value="0" disabled aria-label="Units in stock"></span></label>
+      </div>
+      {% if price %}<p class="pf-suggest">{% icon "tool" %}<span>Suggested from Print costs: <b>₹{{ price.price|floatformat:"0g" }}</b>. It costs you ₹{{ price.cost|floatformat:"2g" }} and you keep ₹{{ price.profit|floatformat:"0g" }}.</span></p>
+      {% else %}<p class="m-form-hint">Enter the price you sell it at. The owner checks it before it goes live.</p>{% endif %}
+      <p class="m-form-hint">Without “Count stock” it is sold as made to order and never shows out of stock.</p>
+    </section>
+
+    <section class="m-card ai-sec">
+      <h2>{% icon "check-circle" %} About this item <small>Product highlights, shown next to the price</small></h2>
+      <ol class="ai-rows" id="aiHl">
+        {% for h in r.highlights %}
+        <li class="ai-r ai-r-hl"><select name="hl_icon[]" class="m-field m-field-select" aria-label="Icon">{% for k, lbl in highlight_icons %}<option value="{{ k }}"{% if h.icon == k %} selected{% endif %}>{{ lbl }}</option>{% endfor %}</select><input type="text" name="hl_text[]" class="m-field" maxlength="160" value="{{ h.text }}" aria-label="Highlight"><button type="button" class="ai-x" data-x aria-label="Remove line">✕</button></li>
+        {% endfor %}
+      </ol>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm" data-add="tplHl" data-to="aiHl">+ Add line</button>
+    </section>
+
+    <section class="m-card ai-sec">
+      <h2>{% icon "file" %} Description</h2>
+      <label class="tm-fl"><span>Short intro <em>top of the page</em></span><textarea name="short_description" class="m-field m-field-textarea" rows="3" maxlength="600">{{ r.short_description }}</textarea></label>
+      <label class="tm-fl"><span>Product description</span><textarea name="description" class="m-field m-field-textarea" rows="8">{{ r.description }}</textarea></label>
+    </section>
+
+    <section class="m-card ai-sec">
+      <h2>{% icon "list" %} Specifications</h2>
+      <ol class="ai-rows" id="aiSpec">
+        {% for s in r.specs %}
+        <li class="ai-r ai-r-kv"><input type="text" name="spec_label_g1[]" class="m-field" maxlength="80" value="{{ s.label }}" aria-label="Name"><input type="text" name="spec_value_g1[]" class="m-field" maxlength="300" value="{{ s.value }}" aria-label="Value"><button type="button" class="ai-x" data-x aria-label="Remove row">✕</button></li>
+        {% endfor %}
+      </ol>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm" data-add="tplSpec" data-to="aiSpec">+ Add row</button>
+    </section>
+
+    <section class="m-card ai-sec">
+      <h2>{% icon "alert" %} Know before you buy</h2>
+      <ol class="ai-rows" id="aiKb">
+        {% for k in r.know_points %}
+        <li class="ai-r ai-r-kv"><input type="text" name="kb_title[]" class="m-field" maxlength="80" value="{{ k.title }}" aria-label="Point title"><input type="text" name="kb_text[]" class="m-field" maxlength="300" value="{{ k.text }}" aria-label="Point text"><button type="button" class="ai-x" data-x aria-label="Remove point">✕</button></li>
+        {% endfor %}
+      </ol>
+      <button type="button" class="m-btn m-btn-outline m-btn-sm" data-add="tplKb" data-to="aiKb">+ Add point</button>
+    </section>
+
+    <section class="m-card ai-sec ai-pv-sec">
+      <h2>{% icon "eye" %} How customers see it</h2>
+      <div class="ai-pv">
+        <b class="ai-pv-t" id="pvTitle"></b>
+        <div class="ai-pv-price"><span id="pvPrice"></span><s id="pvMrp"></s><em id="pvOff"></em></div>
+        {% if e.weight_g %}<p class="ai-pv-w">Estimated weight: <b>about {{ e.weight_g }} g</b></p>{% endif %}
+        <b class="ai-pv-h">About this item</b>
+        <ul id="pvHl"></ul>
+      </div>
+    </section>
+
+    <div class="ai-bar">
+      <label class="ai-live"><input type="checkbox" name="is_active" checked> <span>Show on the store once added</span></label>
+      <span class="ai-bar-go">
+        <button type="button" class="m-btn m-btn-outline" id="aiDiscard">{% icon "trash" %} Remove draft</button>
+        {% if can_edit %}<button type="submit" class="m-btn m-btn-primary" id="aiAdd"{% if sent %} disabled{% endif %}>{% if is_owner %}{% icon "check-circle" %} Add product{% else %}{% icon "check-circle" %} Send to owner for approval{% endif %}</button>{% endif %}
+      </span>
+    </div>
+  </div>
+</form>
+<form method="post" action="{% url 'manage:ai_listing_discard' draft.pk %}" id="aiDiscardForm">{% csrf_token %}</form>
+
+<template id="tplHl"><li class="ai-r ai-r-hl"><select name="hl_icon[]" class="m-field m-field-select" aria-label="Icon">{% for k, lbl in highlight_icons %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select><input type="text" name="hl_text[]" class="m-field" maxlength="160" aria-label="Highlight"><button type="button" class="ai-x" data-x aria-label="Remove line">✕</button></li></template>
+<template id="tplSpec"><li class="ai-r ai-r-kv"><input type="text" name="spec_label_g1[]" class="m-field" maxlength="80" placeholder="e.g. Material" aria-label="Name"><input type="text" name="spec_value_g1[]" class="m-field" maxlength="300" aria-label="Value"><button type="button" class="ai-x" data-x aria-label="Remove row">✕</button></li></template>
+<template id="tplKb"><li class="ai-r ai-r-kv"><input type="text" name="kb_title[]" class="m-field" maxlength="80" placeholder="e.g. Size" aria-label="Point title"><input type="text" name="kb_text[]" class="m-field" maxlength="300" aria-label="Point text"><button type="button" class="ai-x" data-x aria-label="Remove point">✕</button></li></template>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var wait = document.getElementById('aiWait');
+  if (wait) {
+    var steps = [].slice.call(wait.querySelectorAll('[data-step]')), tries = 0;
+    function mark(step) {
+      var hit = -1;
+      steps.forEach(function (li, i) { if (li.dataset.step === step) hit = i; });
+      steps.forEach(function (li, i) { li.className = i < hit ? 'done' : (i === hit ? 'now' : ''); });
+    }
+    mark('{{ draft.step|escapejs }}');
+    (function poll() {
+      setTimeout(function () {
+        fetch(wait.dataset.stateUrl, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d.status !== 'working') { location.reload(); return; }
+          document.getElementById('aiStep').textContent = (d.step || 'Working') + '…'; mark(d.step);
+          tries++; poll();
+        }).catch(function () { tries++; poll(); });
+      }, tries < 10 ? 2500 : 5000);
+    })();
+    return;
+  }
+  var form = document.getElementById('aiForm'); if (!form) return;
+  var $ = function (id) { return document.getElementById(id); };
+  document.querySelectorAll('.ai-thumb').forEach(function (b) {
+    b.addEventListener('click', function () {
+      $('aiPicMain').src = b.dataset.src;
+      document.querySelectorAll('.ai-thumb').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+  });
+  form.addEventListener('click', function (e) {
+    var x = e.target.closest('[data-x]'); if (x) { x.closest('li').remove(); preview(); return; }
+    var add = e.target.closest('[data-add]');
+    if (add) {
+      var li = $(add.dataset.add).content.firstElementChild.cloneNode(true);
+      $(add.dataset.to).appendChild(li); li.querySelector('input').focus();
+    }
+  });
+  $('aiTrack').addEventListener('change', function () { $('aiStock').disabled = !this.checked; if (this.checked) $('aiStock').focus(); });
+  $('aiDiscard').addEventListener('click', function () { if (confirm('Remove this draft? The AI text is lost. Its measurements stay in Print costs.')) $('aiDiscardForm').submit(); });
+  function rupees(v) { return '₹' + Math.round(v).toLocaleString('en-IN'); }
+  function preview() {
+    $('pvTitle').textContent = $('aiTitle').value || 'Product title';
+    var p = parseFloat($('aiPrice').value), m = parseFloat($('aiMrp').value);
+    $('pvPrice').textContent = p > 0 ? rupees(p) : '₹ —';
+    var off = p > 0 && m > p;
+    $('pvMrp').textContent = off ? 'M.R.P. ' + rupees(m) : '';
+    $('pvOff').textContent = off ? Math.round((m - p) / m * 100) + '% off' : '';
+    var ul = $('pvHl'); ul.textContent = '';
+    form.querySelectorAll('input[name="hl_text[]"]').forEach(function (i) {
+      if (i.value.trim()) { var li = document.createElement('li'); li.textContent = i.value.trim(); ul.appendChild(li); }
+    });
+  }
+  form.addEventListener('input', preview);
+  preview();
+  form.addEventListener('submit', function (e) {
+    var p = parseFloat($('aiPrice').value);
+    if (!$('aiTitle').value.trim()) { e.preventDefault(); $('aiTitle').focus(); return; }
+    if (!(p > 0)) { e.preventDefault(); $('aiPrice').focus(); $('aiPrice').setCustomValidity('Enter a selling price of more than ₹0.'); $('aiPrice').reportValidity(); return; }
+    var go = $('aiAdd'); if (go) { go.disabled = true; go.textContent = 'Saving…'; }
+  });
+  $('aiPrice').addEventListener('input', function () { this.setCustomValidity(''); });
+})();
+</script>
+{% endblock %}

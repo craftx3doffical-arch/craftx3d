@@ -541,3 +541,40 @@ class ModelEstimate(models.Model):
     def time_text(self):
         h, m = divmod(self.minutes or 0, 60)
         return (f'{h} h {m} min' if m else f'{h} h') if h else f'{m} min'
+
+
+class ProductDraft(models.Model):
+    """Add with AI: a 3D file and a name become a ready-to-check product listing.
+    Nothing reaches the store until someone adds it as a product (staff: after the owner approves)."""
+    WORKING, READY, FAILED, USED = 'working', 'ready', 'failed', 'used'
+    STATUS_CHOICES = [(WORKING, 'Writing'), (READY, 'Ready to check'), (FAILED, 'Could not finish'), (USED, 'Added as product')]
+    given_name = models.CharField(max_length=200)
+    notes = models.CharField(max_length=600, blank=True)          # what the person told the AI (colour, use, size…)
+    file_name = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=WORKING, db_index=True)
+    step = models.CharField(max_length=80, blank=True)            # what it is doing now, for the waiting screen
+    error = models.CharField(max_length=400, blank=True)
+    result = models.JSONField(default=dict, blank=True)           # the listing the AI wrote
+    previews = models.JSONField(default=list, blank=True)         # [{"label": "Front", "jpg": base64}]
+    estimate = models.ForeignKey(ModelEstimate, null=True, blank=True, on_delete=models.SET_NULL, related_name='drafts')
+    product = models.ForeignKey('store.Product', null=True, blank=True, on_delete=models.SET_NULL, related_name='ai_drafts')
+    created_by = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.given_name
+
+    @property
+    def can_retry(self):
+        """The model was measured, so the listing can be written again without the file."""
+        return bool(self.estimate_id and self.previews)
+
+    @property
+    def stuck(self):
+        """Still 'writing' long after it should have finished (for example, the server restarted)."""
+        return self.status == self.WORKING and self.started_at < timezone.now() - timezone.timedelta(minutes=6)

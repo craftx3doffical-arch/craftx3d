@@ -1,0 +1,101 @@
+{% extends 'manage/base.html' %}
+{% load store_extras %}
+{% block title %}Add with AI — Seller Hub{% endblock %}
+{% block breadcrumb_parent %}Products{% endblock %}
+{% block breadcrumb_current %}Add with AI{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Add with AI</h1>
+    <p class="page-sub">Give a 3D file and a name. The AI looks at the model and writes the whole listing for you to check.</p>
+  </div>
+  <a href="{% url 'manage:products' %}" class="m-btn m-btn-outline">← Products</a>
+</div>
+
+<ol class="ai-steps">
+  <li><span>1</span><div><b>Upload</b><small>STL, 3MF or OBJ and a name</small></div></li>
+  <li><span>2</span><div><b>AI writes</b><small>Title, details, highlights, specs</small></div></li>
+  <li><span>3</span><div><b>You check</b><small>Edit anything, set the price</small></div></li>
+  <li><span>4</span><div><b>Owner approves</b><small>Then it goes live</small></div></li>
+</ol>
+
+{% if not enabled %}
+<div class="m-card ai-off">
+  <span class="ai-off-ico">{% icon "sparkle" %}</span>
+  <div>
+    <b>Add with AI is not turned on yet</b>
+    <p>The owner adds a Claude API key to the server as <code>ANTHROPIC_API_KEY</code>, then restarts it. On Render: Dashboard → your web service → Environment → Add variable.</p>
+  </div>
+</div>
+{% elif can_edit %}
+<form method="post" enctype="multipart/form-data" class="m-card ai-up" id="aiUp">
+  {% csrf_token %}
+  <label class="pc-drop" for="aiFile" id="aiDrop">
+    <span class="pc-drop-ico">{% icon "upload" %}</span>
+    <b id="aiFileName">Choose a 3D file, or drop it here</b>
+    <span>STL, 3MF or OBJ · up to {{ max_mb }} MB · no photos needed</span>
+    <input type="file" name="model" id="aiFile" accept=".stl,.3mf,.obj" required>
+  </label>
+  <div class="ai-up-f">
+    <label class="tm-fl"><span>Product name</span><input type="text" name="name" class="m-field" maxlength="200" required placeholder="e.g. Spiral flower vase"></label>
+    <label class="tm-fl"><span>Filament</span><select name="filament" class="m-field m-field-select">{% for f in filaments %}<option value="{{ f.pk }}"{% if f.pk == default_filament.pk %} selected{% endif %}>{{ f.name }}</option>{% empty %}<option value="">PLA</option>{% endfor %}</select></label>
+    <label class="tm-fl ai-notes"><span>Notes for the AI <em>optional</em></span><textarea name="notes" class="m-field m-field-textarea" rows="2" maxlength="600" placeholder="Colour, finish, who it is for, what it holds… e.g. Matte white, holds dry flowers, good for gifting"></textarea></label>
+  </div>
+  <label class="ai-licence"><input type="checkbox" name="licence_ok" required> <span>I may sell prints of this design. <small>Many MakerWorld and Printables models are for personal use only. Check the licence, or buy a commercial licence, before selling.</small></span></label>
+  <div class="ai-up-go">
+    <button type="submit" class="m-btn m-btn-primary" id="aiGo">{% icon "sparkle" %} Write the listing</button>
+    <span class="m-form-hint">Takes about a minute. You can leave this page; the draft waits below.</span>
+  </div>
+</form>
+{% endif %}
+
+<div class="m-card tm-card">
+  <div class="tm-card-head"><div><b>Drafts</b> <span class="tm-card-sub">Nothing here is on the store until it is added as a product</span></div></div>
+  <div class="m-table-wrap">
+    <table class="m-table tm-table ai-table">
+      <thead><tr><th>Product</th><th>Status</th><th>By</th><th>Started</th><th><span class="sr-only">Open</span></th></tr></thead>
+      <tbody>
+      {% for d in drafts %}
+        <tr>
+          <td><a href="{% url 'manage:ai_listing_detail' d.pk %}" class="oc-id">{{ d.given_name|truncatechars:48 }}</a><small class="pc-sub">{{ d.file_name|truncatechars:40 }}</small></td>
+          <td data-l="Status"><div>{% if d.stuck %}<span class="ai-badge ai-badge-bad">Stopped</span>{% else %}<span class="ai-badge ai-badge-{{ d.status }}">{{ d.get_status_display }}</span>{% endif %}{% if d.product %}<small class="pc-sub"><a href="{% url 'manage:product_edit' d.product.pk %}">{{ d.product.name|truncatechars:30 }}</a></small>{% endif %}</div></td>
+          <td data-l="By"><div>{{ d.created_by|default:"—" }}</div></td>
+          <td data-l="Started"><div>{{ d.created_at|date:"d M, h:i A" }}</div></td>
+          <td class="cm-act"><div><a href="{% url 'manage:ai_listing_detail' d.pk %}" class="m-btn m-btn-outline m-btn-sm">{% if d.status == 'ready' %}Check{% else %}Open{% endif %}</a></div></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="tm-empty">No drafts yet. Upload a 3D file above and the AI writes the listing.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="in-since">The 3D file is measured and then thrown away. Grey preview pictures and the numbers are kept with the draft.</p>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var form = document.getElementById('aiUp'); if (!form) return;
+  var input = document.getElementById('aiFile'), drop = document.getElementById('aiDrop'), label = document.getElementById('aiFileName'), go = document.getElementById('aiGo');
+  var name = form.querySelector('[name="name"]'), MAX = {{ max_mb }} * 1024 * 1024;
+  function show() {
+    var f = input.files[0];
+    label.textContent = f ? f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB' : 'Choose a 3D file, or drop it here';
+    drop.classList.toggle('has-file', !!f);
+    drop.classList.toggle('is-bad', !!f && f.size > MAX);
+    if (f && f.size > MAX) label.textContent = f.name + ' is over {{ max_mb }} MB';
+    if (f && !name.value.trim()) name.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200);
+  }
+  input.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('is-over'); }); });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+  form.addEventListener('submit', function (e) {
+    var f = input.files[0];
+    if (f && f.size > MAX) { e.preventDefault(); return; }
+    go.disabled = true; go.textContent = 'Uploading…';
+  });
+})();
+</script>
+{% endblock %}

@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from store.models import Product
 
-from . import access, model3d
+from . import access, checks, model3d
 from . import costing as calc
 from .decorators import staff_required
 from .middleware import current_staff
@@ -66,6 +66,7 @@ def costing(request):
         'page': page, 'estimates': page.object_list, 'costs': costs, 'filaments': _filaments(), 'search': q,
         'default_filament': _default_filament(), 'edit': _level(request), 'here': 'models', 'max_mb': model3d.MAX_BYTES // 1024 // 1024,
         'total': ModelEstimate.objects.count(),
+        'needs_ok': not (current_staff(request) and current_staff(request).is_owner),
     })
 
 
@@ -80,9 +81,16 @@ def _upload(request, costs):
     filament = Filament.objects.filter(pk=_num(request.POST.get('filament'), 1, 10 ** 9, 0) or 0, is_active=True).first() or _default_filament()
     try:
         info = model3d.read(f.name, f.read(model3d.MAX_BYTES + 1))
+        e = make_estimate(info, f.name, f.size, request.POST.get('name', ''), filament, costs, _who(request))
     except model3d.Unreadable as e:
         messages.error(request, f'“{f.name[:80]}” could not be read. {e}')
         return redirect('manage:costing')
+    messages.success(request, f'“{e.name}” measured. Check the numbers, then use the price on a product.')
+    return redirect('manage:costing_model', pk=e.pk)
+
+
+def make_estimate(info, file_name, file_size, name, filament, costs, who):
+    """Save what model3d.read() measured. Raises model3d.Unreadable when there is nothing to price."""
     density = filament.density if filament else Decimal('1.24')
     sliced = info['sliced']
     vol = info['volume'] / 1000 if info['volume'] is not None else None
@@ -95,17 +103,14 @@ def _upload(request, costs):
         grams = calc.grams_from_model(vol, area, density, costs)
         minutes, source, slicer = calc.minutes_from_grams(grams, costs), 'model', ''
     else:
-        messages.error(request, f'“{f.name[:80]}” has no filament weight or 3D shape to measure.')
-        return redirect('manage:costing')
+        raise model3d.Unreadable('It has no filament weight or 3D shape to measure.')
     size = info['size'] or (None, None, None)
-    name = request.POST.get('name', '').strip()[:200] or f.name.rsplit('.', 1)[0].replace('_', ' ').strip()[:200] or 'Untitled model'
-    e = ModelEstimate.objects.create(
-        name=name, file_name=f.name[:255], file_kind=info['kind'], file_size=f.size, source=source, slicer=slicer,
+    name = (name or '').strip()[:200] or file_name.rsplit('.', 1)[0].replace('_', ' ').strip()[:200] or 'Untitled model'
+    return ModelEstimate.objects.create(
+        name=name, file_name=file_name[:255], file_kind=info['kind'], file_size=file_size, source=source, slicer=slicer,
         size_x=size[0], size_y=size[1], size_z=size[2], volume_cm3=vol, area_cm2=area, triangles=info['triangles'], closed=info['closed'],
         filament=filament, filament_name=filament.name if filament else '', grams=grams, minutes=minutes,
-        weight_g=max(1, int(grams.to_integral_value())), created_by=_who(request))
-    messages.success(request, f'“{e.name}” measured. Check the numbers, then use the price on a product.')
-    return redirect('manage:costing_model', pk=e.pk)
+        weight_g=max(1, int(grams.to_integral_value())), created_by=who)
 
 
 @staff_required
@@ -167,6 +172,21 @@ def costing_model_delete(request, pk):
     e = get_object_or_404(ModelEstimate, pk=pk)
     e.delete()
     messages.success(request, f'“{e.name}” removed. Products that used it keep their weight and price.')
+    return redirect('manage:costing')
+
+
+@staff_required
+@require_POST
+def costing_model_bulk_delete(request):
+    """Remove the ticked models from the list."""
+    ids = {checks.pk(v) for v in request.POST.getlist('pk')[:500]} - {0}
+    gone = ModelEstimate.objects.filter(pk__in=ids)
+    n = gone.count()
+    if not n:
+        messages.error(request, 'Tick the models you want to remove.')
+        return redirect('manage:costing')
+    gone.delete()
+    messages.success(request, f'{n} model{"s" if n != 1 else ""} removed. Products that used them keep their weight and price.')
     return redirect('manage:costing')
 
 

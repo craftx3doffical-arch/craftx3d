@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, team_views, customer_views, approval_views, interest_views, security_views, mail_views, unpaid_views, costing_views
+from . import views, team_views, customer_views, approval_views, interest_views, security_views, mail_views, unpaid_views, costing_views, ai_views
 
 app_name = 'manage'
 
@@ -44,6 +44,11 @@ urlpatterns = [
     path('print-costs/<int:pk>/', costing_views.costing_model, name='costing_model'),
     path('print-costs/<int:pk>/use/', costing_views.costing_model_use, name='costing_model_use'),
     path('print-costs/<int:pk>/delete/', costing_views.costing_model_delete, name='costing_model_delete'),
+    path('print-costs/remove/', costing_views.costing_model_bulk_delete, name='costing_model_bulk_delete'),
+    path('products/ai/', ai_views.ai_listing, name='ai_listing'),
+    path('products/ai/<int:pk>/', ai_views.ai_listing_detail, name='ai_listing_detail'),
+    path('products/ai/<int:pk>/retry/', ai_views.ai_listing_retry, name='ai_listing_retry'),
+    path('products/ai/<int:pk>/discard/', ai_views.ai_listing_discard, name='ai_listing_discard'),
     path('inventory/', views.inventory, name='inventory'),
     path('inventory/<int:pk>/update/', views.inventory_update, name='inventory_update'),
     path('inventory/<int:pk>/toggle-tracking/', views.inventory_toggle_tracking, name='inventory_toggle_tracking'),

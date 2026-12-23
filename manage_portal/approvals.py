@@ -43,6 +43,8 @@ def needs_approval(url_name, post):
     section = access.section_for(n)
     if section in ('', 'team'):
         return False
+    if n.startswith('ai_listing'):
+        return False                      # only drafts; adding one as a product goes to the owner
     if section in ('products', 'categories') or 'delete' in n:
         return True
     if n == 'inventory_update' and 'price' in post:

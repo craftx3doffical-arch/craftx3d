@@ -297,7 +297,7 @@ def products(request):
     if bestseller:
         qs = qs.filter(is_bestseller=True)
     if search:
-        qs = qs.filter(Q(name__icontains=search) | Q(category__name__icontains=search))
+        qs = qs.filter(Q(name__icontains=search) | Q(category__name__icontains=search) | Q(search_keywords__icontains=search))
 
     def _price(name):
         try:

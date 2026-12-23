@@ -67,9 +67,12 @@ def product_add(request):
         problem = _product_problem(request)
         if problem:
             messages.error(request, f'Not saved. {problem}')
-            return redirect(request.path)
+            draft = checks.pk(request.POST.get('ai_draft'))
+            return redirect('manage:ai_listing_detail', pk=draft) if draft else redirect(request.path)
         product = _save_product(request, None)
         if product:
+            from .ai_views import link_draft
+            link_draft(request, product)
             messages.success(request, f'Product "{product.name}" added successfully.')
             return redirect('manage:products')
     from store.models import CUSTOMIZATION_TYPE_CHOICES, HIGHLIGHT_ICONS
@@ -121,9 +124,9 @@ def _from_estimate(request):
     from .middleware import current_staff
     from .models import ModelEstimate, PrintCosts
     raw = request.GET.get('estimate', '')
-    if not raw.isdigit() or not access.level_for(current_staff(request), 'costing'):
+    if not checks.pk(raw) or not access.level_for(current_staff(request), 'costing'):
         return None
-    e = ModelEstimate.objects.select_related('filament').filter(pk=int(raw)).first()
+    e = ModelEstimate.objects.select_related('filament').filter(pk=checks.pk(raw)).first()
     if not e:
         return None
     bill = costing.price(e, PrintCosts.current())
@@ -349,6 +352,8 @@ def _save_product(request, product=None):
     product.stock = checks.whole(data.get('stock'), 0)
     product.track_inventory = 'track_inventory' in data
     # Per-order limit (e.g. 10): the most units one customer can buy at a time. 0 = no limit.
+    if 'search_keywords' in data:
+        product.search_keywords = ' '.join(data.get('search_keywords', '').split())[:300]
     if 'estimated_weight_g' in data:
         raw = data.get('estimated_weight_g', '').strip()
         product.estimated_weight_g = checks.whole(raw, None, 1, 1000000) if raw else None
