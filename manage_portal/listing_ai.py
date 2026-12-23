@@ -189,10 +189,36 @@ def _json(text):
     return json.loads(t)
 
 
+_picked = {}          # model name the service said it does not have → the one used instead
+
+
+def pick_model(names, gone):
+    """The best model to use instead of one the service has retired: the newest plain "flash"
+    (fast, can see pictures) model, else any other usable chat model. None when nothing fits."""
+    import re
+    skip = ('embed', 'image', 'tts', 'audio', 'live', 'aqa', 'learnlm', 'gemma', 'veo', 'imagen', 'robotics', 'computer', 'native')
+    names = [n.split('/', 1)[-1] for n in names]
+    usable = [n for n in names if n != gone and 'gemini' in n and not any(k in n for k in skip)]
+
+    def version(n):
+        m = re.search(r'gemini-(\d+(?:\.\d+)?)', n)
+        return float(m.group(1)) if m else 0
+
+    for want in (lambda n: 'flash' in n and 'lite' not in n and 'preview' not in n and 'exp' not in n,
+                 lambda n: 'flash' in n and 'preview' not in n and 'exp' not in n,
+                 lambda n: 'flash' in n,
+                 lambda n: True):
+        hits = [n for n in usable if want(n)]
+        if hits:
+            return max(hits, key=lambda n: (version(n), 'latest' not in n, -len(n)))
+    return None
+
+
 def ask(draft, categories, icons, client=None):
     """Ask the AI (Gemini, OpenAI…) for the listing. Returns the cleaned listing or raises Failed."""
     import openai
     who, model = settings.AI_PROVIDER, settings.AI_MODEL
+    model = _picked.get(model, model)
     client = client or openai.OpenAI(api_key=settings.AI_API_KEY, base_url=settings.AI_BASE_URL, timeout=180, max_retries=2)
     content = []
     for p in draft.previews:
@@ -204,8 +230,9 @@ def ask(draft, categories, icons, client=None):
     formats = [{'type': 'json_schema', 'json_schema': {'name': 'product_listing', 'strict': True, 'schema': schema}},
                {'type': 'json_object'}, None]
     limit = {'max_completion_tokens': 8000} if who == 'OpenAI' else {'max_tokens': 8000}
-    resp = None
-    for fmt in formats:
+    resp, swapped, queue = None, False, list(formats)
+    while queue:
+        fmt = queue.pop(0)
         text = ask_text if fmt and fmt['type'] == 'json_schema' else (
             ask_text + '\n\nAnswer with only one JSON object, no other text, that follows this JSON Schema:\n' + json.dumps(schema))
         extra = {'response_format': fmt} if fmt else {}
@@ -224,7 +251,17 @@ def ask(draft, categories, icons, client=None):
         except openai.PermissionDeniedError:
             raise Failed(f'The {who} account does not allow this. Ask the owner to check the account.')
         except openai.NotFoundError:
-            raise Failed(f'The AI model “{model}” is not available on {who}. Ask the owner to set AI_MODEL to a model the account has.')
+            other = None
+            if not swapped:
+                try:
+                    other = pick_model([m.id for m in client.models.list()], model)
+                except Exception:
+                    log.warning('Add with AI: could not list the %s models', who)
+            if not other:
+                raise Failed(f'The AI model “{model}” is not available on {who}. Ask the owner to set AI_MODEL to a model the account has.')
+            log.warning('Add with AI: %s has no model %s, using %s instead. Set AI_MODEL to keep it.', who, model, other)
+            _picked[settings.AI_MODEL], model, swapped = other, other, True
+            queue.insert(0, fmt)                                 # ask again in the same way, with the new model
         except openai.RateLimitError as e:
             if getattr(e, 'code', None) == 'insufficient_quota' or getattr(e, 'type', None) == 'insufficient_quota':
                 raise Failed(f'The {who} account has no credit. Add credit, or use a free Gemini key (GEMINI_API_KEY), then click Try again.')

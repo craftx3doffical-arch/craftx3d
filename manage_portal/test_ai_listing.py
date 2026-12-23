@@ -268,6 +268,32 @@ class AddWithAITests(TestCase):
         d.refresh_from_db()
         self.assertIn('could not read this request', d.error)
 
+    def test_a_retired_model_is_swapped_for_one_the_account_has(self):
+        names = ['models/gemini-2.5-flash-preview-tts', 'models/gemini-3.0-flash', 'models/gemini-3.0-flash-lite', 'models/gemini-3.0-pro',
+                 'models/gemini-3.5-flash-preview', 'models/text-embedding-004', 'models/gemini-2.0-flash']
+        self.assertEqual(listing_ai.pick_model(names, 'gemini-2.5-flash'), 'gemini-3.0-flash')
+        self.assertEqual(listing_ai.pick_model(['models/gemini-3.0-pro', 'models/embedding-001'], 'x'), 'gemini-3.0-pro')
+        self.assertIsNone(listing_ai.pick_model(['models/text-embedding-004'], 'x'))
+        gone = openai.NotFoundError.__new__(openai.NotFoundError)
+        Exception.__init__(gone, 'model not found')
+        fake = Fake(gone, LISTING)
+        fake.models = SimpleNamespace(list=lambda: [SimpleNamespace(id=n) for n in names])
+        listing_ai._picked.clear()
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-2.5-flash'):
+            self.start(fake)
+            self.assertEqual(ProductDraft.objects.get().status, 'ready')
+            self.assertEqual([c['model'] for c in fake.calls], ['gemini-2.5-flash', 'gemini-3.0-flash'])
+            self.assertEqual(fake.calls[1]['response_format']['type'], 'json_schema')
+            fake2 = Fake(LISTING)
+            self.start(fake2)                                                   # remembered: no failed call first
+            self.assertEqual([c['model'] for c in fake2.calls], ['gemini-3.0-flash'])
+            fake3 = Fake(gone)
+            fake3.models = SimpleNamespace(list=lambda: [SimpleNamespace(id='models/text-embedding-004')])
+            listing_ai._picked.clear()
+            self.start(fake3)
+        self.assertIn('is not available on Gemini', ProductDraft.objects.order_by('-pk').first().error)
+        listing_ai._picked.clear()
+
     def test_bad_file_stuck_draft_and_discard(self):
         self.start(Fake(), data=b'junk junk')
         d = ProductDraft.objects.get()

@@ -344,7 +344,7 @@ OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 if os.environ.get('AI_API_KEY'):
     AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'AI service', os.environ['AI_API_KEY'], os.environ.get('AI_BASE_URL') or None, ''
 elif GEMINI_API_KEY:
-    AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'Gemini', GEMINI_API_KEY, 'https://generativelanguage.googleapis.com/v1beta/openai/', 'gemini-2.5-flash'
+    AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'Gemini', GEMINI_API_KEY, 'https://generativelanguage.googleapis.com/v1beta/openai/', 'gemini-3.8-flash'
 else:
     AI_PROVIDER, AI_API_KEY, AI_BASE_URL, _model = 'OpenAI', OPENAI_API_KEY, None, 'gpt-4o'
 AI_MODEL = os.environ.get('AI_MODEL') or os.environ.get('OPENAI_MODEL') or _model
