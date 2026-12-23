@@ -1,6 +1,7 @@
 """Seller Hub → Products → Add with AI. See listing_ai.py for how a listing is written."""
 from django.contrib import messages
 from django.http import JsonResponse
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -11,7 +12,7 @@ from . import access, checks, listing_ai, model3d
 from . import costing as calc
 from .decorators import staff_required
 from .middleware import current_staff
-from .models import ApprovalRequest, Filament, PrintCosts, ProductDraft
+from .models import ApprovalRequest, Filament, ModelEstimate, PrintCosts, ProductDraft
 
 SHAPE_FILES = ('.stl', '.3mf', '.obj')
 
@@ -52,7 +53,7 @@ def _upload(request):
         problem = f'This file is over {model3d.MAX_BYTES // 1024 // 1024} MB. Reduce the model and try again.'
     elif not name:
         problem = 'Give the product a name, e.g. “Spiral flower vase”.'
-    elif 'licence_ok' not in p:
+    elif not p.get('licence_ok'):
         problem = 'Tick the box to confirm you may sell prints of this design.'
     if problem:
         messages.error(request, problem)
@@ -75,8 +76,10 @@ def _sent_to_owner(draft):
 def ai_listing_detail(request, pk):
     draft = get_object_or_404(ProductDraft.objects.select_related('estimate', 'product'), pk=pk)
     if request.GET.get('state'):
-        return JsonResponse({'status': 'failed' if draft.stuck else draft.status, 'step': draft.step,
-                             'error': draft.error if not draft.stuck else 'This stopped before it finished. Try again.'})
+        status = 'failed' if draft.stuck else draft.status
+        return JsonResponse({'status': status, 'step': draft.step,
+                             'error': draft.error if not draft.stuck else 'This stopped before it finished. Try again.',
+                             'fill': fill_payload(request, draft) if status == ProductDraft.READY else None})
     e, price = draft.estimate, None
     see_costs = access.level_for(current_staff(request), 'costing')
     if e and see_costs:
@@ -112,6 +115,64 @@ def ai_listing_discard(request, pk):
     draft.delete()
     messages.success(request, f'Draft “{draft.given_name}” removed. Its measurements stay in Print costs.')
     return redirect('manage:ai_listing')
+
+
+def fill_payload(request, draft):
+    """What the product form fills in from a finished draft."""
+    e = draft.estimate
+    out = {'pk': draft.pk, 'listing': draft.result or {}, 'weight': e.weight_g if e else None, 'price': None}
+    if e and access.level_for(current_staff(request), 'costing'):
+        out['price'] = str(calc.price(e, PrintCosts.current())['price'])
+    return out
+
+
+def form_context(request, prefill, new):
+    """The Fill with AI box on the product form."""
+    ctx = {'enabled': listing_ai.enabled(), 'can': _can_edit(request), 'estimate': None, 'pictures': False, 'fill': None}
+    if prefill:
+        e = ModelEstimate.objects.filter(pk=prefill['pk']).only('pk', 'name', 'previews', 'file_kind').first()
+        if e:
+            ctx.update(estimate=e.pk, estimate_name=e.name, pictures=bool(e.previews))
+    pk = checks.pk(request.GET.get('draft'))
+    if new and pk:
+        d = ProductDraft.objects.select_related('estimate').filter(pk=pk, status=ProductDraft.READY).first()
+        if d:
+            ctx['fill'] = fill_payload(request, d)
+    return ctx
+
+
+@staff_required
+@require_POST
+def ai_listing_fill(request):
+    """Product form → Fill with AI. Starts a draft and answers with where to check on it."""
+    p, f = request.POST, request.FILES.get('model')
+    name = ' '.join(p.get('name', '').split())[:200]
+    est = None
+    if access.level_for(current_staff(request), 'costing'):
+        est = ModelEstimate.objects.filter(pk=checks.pk(p.get('estimate'))).first()
+    problem = ''
+    if not listing_ai.enabled():
+        problem = 'Fill with AI is not turned on yet. The owner adds OPENAI_API_KEY.'
+    elif f and not f.name.lower().endswith(SHAPE_FILES):
+        problem = 'Use an STL, 3MF or OBJ file. The AI needs the 3D shape to look at.'
+    elif f and f.size > model3d.MAX_BYTES:
+        problem = f'This file is over {model3d.MAX_BYTES // 1024 // 1024} MB. Reduce the model and try again.'
+    elif not f and not est:
+        problem = 'Add the 3D file (STL, 3MF or OBJ) so the AI can see the model.'
+    elif not name:
+        problem = 'Type the product name first, e.g. “Spiral flower vase”.'
+    elif not p.get('licence_ok'):
+        problem = 'Tick the box to confirm you may sell prints of this design.'
+    if problem:
+        return JsonResponse({'ok': False, 'error': problem}, status=400)
+    draft = ProductDraft.objects.create(given_name=name, notes=' '.join(p.get('notes', '').split())[:600],
+                                        file_name=(f.name if f else est.file_name)[:255], estimate=None if f else est,
+                                        step='Waiting to start', created_by=_who(request))
+    if f:
+        listing_ai.start(draft.pk, f.name, f.read(model3d.MAX_BYTES + 1), checks.pk(p.get('filament')) or None)
+    else:
+        listing_ai.start(draft.pk)
+    return JsonResponse({'ok': True, 'draft': draft.pk, 'state': reverse('manage:ai_listing_detail', args=[draft.pk]) + '?state=1'})
 
 
 def link_draft(request, product):

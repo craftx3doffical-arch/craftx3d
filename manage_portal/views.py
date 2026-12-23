@@ -61,6 +61,8 @@ from .order_views import (  # noqa: E402,F401
 
 @staff_required
 def product_add(request):
+    from . import ai_views
+    prefill = _from_estimate(request)
     categories = Category.objects.filter(is_active=True)
     packaging_types = PackagingType.objects.filter(is_active=True)
     if request.method == 'POST':
@@ -84,12 +86,15 @@ def product_add(request):
         'highlight_icons': HIGHLIGHT_ICONS,
         'store_brand': _store_brand(),
         'video_max_mb': _video_max_mb(),
-        'prefill': _from_estimate(request),
+        'prefill': prefill,
+        'ai': ai_views.form_context(request, prefill, new=True),
     })
 
 
 @staff_required
 def product_edit(request, pk):
+    from . import ai_views
+    prefill = _from_estimate(request)
     product = get_object_or_404(Product, pk=pk)
     categories = Category.objects.filter(is_active=True)
     packaging_types = PackagingType.objects.filter(is_active=True)
@@ -114,7 +119,8 @@ def product_edit(request, pk):
         'store_brand': _store_brand(),
         'video_max_mb': _video_max_mb(),
         'customization_data_json': customization_data_json,
-        'prefill': _from_estimate(request),
+        'prefill': prefill,
+        'ai': ai_views.form_context(request, prefill, new=False),
     })
 
 

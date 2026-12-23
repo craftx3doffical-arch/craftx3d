@@ -2,7 +2,6 @@
 import json
 from datetime import timedelta
 from decimal import Decimal
-from html.parser import HTMLParser
 from types import SimpleNamespace
 from unittest import mock
 
@@ -19,12 +18,36 @@ from store.models import Category, Product
 
 LISTING = {
     'title': 'Cube Desk Organiser', 'looks_like': 'A plain cube with flat sides.', 'category': 'Desk',
-    'short_description': 'A neat cube for your desk.', 'description': 'Holds small things.\n\nPrinted in PLA.',
+    'short_description': 'A neat cube for your desk.',
     'highlights': [{'icon': 'ruler', 'text': 'Compact 2 cm cube'}, {'icon': 'rocket', 'text': 'Unknown icon becomes a tick'}, {'icon': 'star', 'text': '  '}],
-    'specs': [{'label': 'Material', 'value': 'PLA'}, {'label': 'Dimensions', 'value': '2.0 x 2.0 x 2.0 cm'}, {'label': '', 'value': 'dropped'}],
+    'spec_groups': [{'title': 'General', 'rows': [{'label': 'Brand', 'value': 'Guessed'}, {'label': 'Model Name', 'value': 'Cube'}, {'label': 'Material', 'value': 'PLA'}, {'label': '', 'value': 'dropped'}]},
+                    {'title': 'Dimensions', 'rows': [{'label': 'Width', 'value': 'guessed 9 cm'}]},
+                    {'title': 'In the Box', 'rows': [{'label': 'Sales Package', 'value': '1 x Desk Organiser'}]}],
+    'generic_name': 'Desk Organiser',
     'know_points': [{'title': 'Made to order', 'text': 'Printed after you order.'}],
+    'sections': [{'title': 'Product description', 'text': 'Holds small things.\n\n\n\nPrinted in PLA.'}, {'title': 'Care instructions', 'text': 'Wipe with a dry cloth.'}],
     'keywords': ['Desk Organiser', 'desk organiser', 'pen stand', 'x' * 60],
 }
+
+
+def browser_post(fill, category_pk, price=None):
+    """What the product form sends after Fill with AI has filled it in (see pfFill in product_form.html)."""
+    r = fill['listing']
+    post = {'name': r['title'], 'category': str(category_pk), 'base_price': price or fill['price'] or '', 'info_blocks': '1', 'ai_draft': str(fill['pk']),
+            'estimated_weight_g': str(fill['weight'] or ''), 'short_description': r['short_description'], 'show_short_description': 'on',
+            'search_keywords': r['keywords'], 'show_highlights': 'on', 'show_specs': 'on', 'show_manufacturer': 'on', 'show_know': 'on',
+            'is_active': 'on', 'customization_type': 'none', 'max_order_quantity': '10',
+            'hl_icon[]': [h['icon'] for h in r['highlights']], 'hl_text[]': [h['text'] for h in r['highlights']],
+            'spec_group[]': [f'g{i}' for i, _ in enumerate(r['spec_groups'])],
+            'mf_label[]': ['Generic Name', 'Country of Origin'], 'mf_value[]': [r['generic_name'], 'India'],
+            'kb_title[]': [k['title'] for k in r['know_points']], 'kb_text[]': [k['text'] for k in r['know_points']]}
+    for i, g in enumerate(r['spec_groups']):
+        post[f'spec_gtitle_g{i}'] = g['title']
+        post[f'spec_label_g{i}[]'] = [x['label'] for x in g['rows']]
+        post[f'spec_value_g{i}[]'] = [x['value'] for x in g['rows']]
+    for i, x in enumerate(r['sections'], 1):
+        post[f'extra_title_{i}'], post[f'extra_content_{i}'] = x['title'], x['text']
+    return post
 
 
 class Fake:
@@ -42,54 +65,6 @@ class Fake:
         refusal = 'I cannot help with that.' if stop == 'refusal' else None
         msg = SimpleNamespace(content=None if refusal else json.dumps(data), refusal=refusal)
         return SimpleNamespace(choices=[SimpleNamespace(finish_reason='stop' if refusal else stop, message=msg)])
-
-
-class Form(HTMLParser):
-    """The fields of one form, as a browser would send them."""
-    def __init__(self, form_id):
-        super().__init__()
-        self.id, self.inside, self.data, self.select, self.textarea = form_id, False, [], None, None
-
-    def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        if tag == 'form':
-            self.inside = a.get('id') == self.id
-        if not self.inside or 'disabled' in a:
-            return
-        if tag == 'input' and a.get('name') and (a.get('type') not in ('checkbox', 'radio') or 'checked' in a):
-            self.data.append((a['name'], a.get('value', 'on' if a.get('type') == 'checkbox' else '')))
-        elif tag == 'select' and a.get('name'):
-            self.select = [a['name'], None, None]
-        elif tag == 'option' and self.select:
-            if self.select[2] is None:
-                self.select[2] = a.get('value', '')
-            if 'selected' in a:
-                self.select[1] = a.get('value', '')
-        elif tag == 'textarea' and a.get('name'):
-            self.textarea = [a['name'], '']
-
-    def handle_data(self, d):
-        if self.textarea:
-            self.textarea[1] += d
-
-    def handle_endtag(self, tag):
-        if tag == 'form':
-            self.inside = False
-        elif tag == 'select' and self.select:
-            self.data.append((self.select[0], self.select[1] if self.select[1] is not None else self.select[2]))
-            self.select = None
-        elif tag == 'textarea' and self.textarea:
-            self.data.append(tuple(self.textarea))
-            self.textarea = None
-
-
-def form_of(page, form_id='aiForm'):
-    f = Form(form_id)
-    f.feed(page.content.decode())
-    out = {}
-    for k, v in f.data:
-        out.setdefault(k, []).append(v)
-    return out
 
 
 @override_settings(OPENAI_API_KEY='test-key', OPENAI_MODEL='gpt-test')
@@ -134,45 +109,55 @@ class AddWithAITests(TestCase):
         text = parts[-1]['text']
         for bit in ('Product name from the seller: Cube', 'Seller notes: Matte black', 'Size: 2.0 x 2.0 x 2.0 cm', 'about 4 g', 'Material (filament): PLA', 'Store categories: Desk'):
             self.assertIn(bit, text)
-        # tidied answer
+        # tidied answer, with the store's brand and the measured size put in by us
         res = d.result
         self.assertEqual([h['icon'] for h in res['highlights']], ['ruler', 'check-circle'])
-        self.assertEqual(len(res['specs']), 2)
-        self.assertEqual(res['keywords'], 'desk organiser, pen stand, ' + 'x' * 40)
-        # the review page, posted exactly as drawn
+        self.assertEqual(res['spec_groups'], [
+            {'title': 'General', 'rows': [{'label': 'Brand', 'value': 'CraftX3D'}, {'label': 'Model Name', 'value': 'Cube'}, {'label': 'Material', 'value': 'PLA'}]},
+            {'title': 'Dimensions', 'rows': [{'label': 'Width', 'value': '2.0 cm'}, {'label': 'Depth', 'value': '2.0 cm'}, {'label': 'Height', 'value': '2.0 cm'}, {'label': 'Weight', 'value': 'About 4 g'}]},
+            {'title': 'In the Box', 'rows': [{'label': 'Sales Package', 'value': '1 x Desk Organiser'}]}])
+        self.assertEqual(res['sections'][0]['text'], 'Holds small things.\n\nPrinted in PLA.')
+        self.assertEqual((res['generic_name'], res['keywords']), ('Desk Organiser', 'desk organiser, pen stand, ' + 'x' * 40))
+        # the draft page sums it up and opens the full product form, which gets the listing to fill in
         page = self.owner.get(r.url)
-        for bit in ('Cube Desk Organiser', 'A plain cube with flat sides.', 'Suggested from Print costs', 'Add product', 'data:image/jpeg;base64,'):
+        for bit in ('Cube Desk Organiser', 'A plain cube with flat sides.', 'Open in product form', '1 x Desk Organiser', 'Care instructions', 'data:image/jpeg;base64,'):
             self.assertContains(page, bit)
-        form = form_of(page)
-        self.assertEqual(form['category'], [str(self.desk.pk)])
-        r = self.owner.post('/manage/products/add/', form)
+        form = self.owner.get(f'/manage/products/add/?draft={d.pk}&estimate={d.estimate.pk}')
+        fill = form.context['ai']['fill']
+        self.assertEqual((fill['pk'], fill['weight'], fill['listing']['title']), (d.pk, 4, 'Cube Desk Organiser'))
+        self.assertTrue(Decimal(fill['price']) > 0)
+        self.assertContains(form, 'id="pfAiFill"')
+        self.assertContains(form, 'Fill with AI')
+        r = self.owner.post('/manage/products/add/', browser_post(fill, self.desk.pk))
         self.assertRedirects(r, '/manage/products/', fetch_redirect_response=False)
         p = Product.objects.get()
-        self.assertEqual((p.name, p.category, p.estimated_weight_g, p.is_active, p.track_inventory, p.short_description, p.show_short_description),
-                         ('Cube Desk Organiser', self.desk, 4, True, False, 'A neat cube for your desk.', True))
+        self.assertEqual((p.name, p.category, p.estimated_weight_g, p.is_active, p.short_description, p.show_short_description),
+                         ('Cube Desk Organiser', self.desk, 4, True, 'A neat cube for your desk.', True))
         self.assertEqual(p.highlights, [{'icon': 'ruler', 'text': 'Compact 2 cm cube'}, {'icon': 'check-circle', 'text': 'Unknown icon becomes a tick'}])
-        self.assertEqual(p.spec_groups, [{'title': '', 'rows': [{'label': 'Material', 'value': 'PLA'}, {'label': 'Dimensions', 'value': '2.0 x 2.0 x 2.0 cm'}]}])
+        self.assertEqual([g['title'] for g in p.spec_groups], ['General', 'Dimensions', 'In the Box'])
+        self.assertEqual(p.manufacturer_rows[0], {'label': 'Generic Name', 'value': 'Desk Organiser'})
+        self.assertEqual((p.extra_title_1, p.extra_title_2), ('Product description', 'Care instructions'))
         self.assertEqual(p.know_points, [{'title': 'Made to order', 'text': 'Printed after you order.'}])
-        self.assertTrue(p.base_price > 0 and p.show_highlights and p.show_specs and p.show_know)
         self.assertFalse(p.images.exists())
         d.refresh_from_db()
         self.assertEqual((d.status, d.product, ModelEstimate.objects.get().product), ('used', p, p))
         self.assertContains(self.owner.get(f'/manage/products/ai/{d.pk}/'), 'Added as a product')
-        # customers find it by a search word and see the weight
+        self.assertIsNone(self.owner.get(f'/manage/products/add/?draft={d.pk}').context['ai']['fill'])     # used once only
+        # customers find it by a search word and see the details
         self.assertContains(Client().get('/products/?search=pen+stand'), 'Cube Desk Organiser')
-        self.assertContains(Client().get(f'/products/{p.slug}/'), 'Estimated weight')
+        page = Client().get(f'/products/{p.slug}/')
+        for bit in ('Estimated weight', 'Care instructions', '1 x Desk Organiser'):
+            self.assertContains(page, bit)
 
     def test_staff_listing_waits_for_the_owner(self):
         staff = self.sign_in('pat', 'staff', {'products': 'edit'})
         self.start(Fake(LISTING), c=staff)
         d = ProductDraft.objects.get()
         page = staff.get(f'/manage/products/ai/{d.pk}/')
-        self.assertNotContains(page, 'Suggested from Print costs')           # no Print costs access: no cost or profit shown
-        self.assertContains(page, 'Send to owner for approval')
-        form = form_of(page)
-        self.assertEqual(form['base_price'], [''])
-        form['base_price'] = ['499']
-        staff.post('/manage/products/add/', form, HTTP_REFERER=f'/manage/products/ai/{d.pk}/')
+        self.assertNotContains(page, 'Suggested price')                      # no Print costs access: no cost or profit shown
+        fill = staff.get(f'/manage/products/add/?draft={d.pk}').context['ai']['fill']
+        self.assertIsNone(fill['price'])
+        staff.post('/manage/products/add/', browser_post(fill, self.desk.pk, price='499'), HTTP_REFERER=f'/manage/products/add/?draft={d.pk}')
         self.assertFalse(Product.objects.exists())
         req = ApprovalRequest.objects.get()
         self.assertEqual((req.action, req.url_name), ('create', 'product_add'))
@@ -183,6 +168,43 @@ class AddWithAITests(TestCase):
         p = Product.objects.get()
         d.refresh_from_db()
         self.assertEqual((p.name, p.base_price, d.status, d.product), ('Cube Desk Organiser', Decimal('499.00'), 'used', p))
+
+    def fill(self, fake, c=None, **post):
+        with mock.patch('openai.OpenAI', return_value=fake):
+            return (c or self.owner).post('/manage/products/ai/fill/', {'name': 'Cube', 'licence_ok': 'on', **post})
+
+    def test_fill_from_the_product_form(self):
+        r = self.fill(Fake(LISTING), model=SimpleUploadedFile('cube.stl', stl()))
+        self.assertTrue(r.json()['ok'])
+        st = self.owner.get(r.json()['state']).json()
+        self.assertEqual((st['status'], st['fill']['listing']['title'], st['fill']['weight']), ('ready', 'Cube Desk Organiser', 4))
+        for post, why in (({'licence_ok': ''}, 'may sell prints'), ({'name': ''}, 'product name'), ({'model': None}, 'Add the 3D file'),
+                          ({'model': SimpleUploadedFile('a.gcode', b'x')}, 'STL, 3MF or OBJ')):
+            post = {'model': SimpleUploadedFile('cube.stl', stl()), **post}
+            r = self.fill(Fake(), **{k: v for k, v in post.items() if v is not None})
+            self.assertEqual((r.status_code, r.json()['ok']), (400, False))
+            self.assertIn(why, r.json()['error'])
+        self.assertEqual(ProductDraft.objects.count(), 1)
+
+    def test_fill_from_a_print_costs_model(self):
+        self.owner.post('/manage/print-costs/', {'model': SimpleUploadedFile('Cube.stl', stl())})
+        e = ModelEstimate.objects.get()
+        self.assertEqual(len(e.previews), 2)                                  # drawn after measuring, for later
+        page = self.owner.get(f'/manage/products/add/?estimate={e.pk}')
+        self.assertContains(page, 'Using “Cube” from Print costs')
+        fake = Fake(LISTING)
+        st = self.owner.get(self.fill(fake, estimate=e.pk).json()['state']).json()
+        self.assertEqual(st['status'], 'ready')
+        self.assertEqual(sum(p['type'] == 'image_url' for p in fake.calls[0]['messages'][1]['content']), 2)
+        self.assertEqual(ModelEstimate.objects.count(), 1)                    # not measured again
+        ModelEstimate.objects.update(previews=[])                             # e.g. made from G-code
+        fake = Fake(LISTING)
+        self.fill(fake, estimate=e.pk)
+        parts = fake.calls[0]['messages'][1]['content']
+        self.assertEqual([p['type'] for p in parts], ['text'])
+        self.assertIn('No pictures of the model', parts[0]['text'])
+        staff = self.sign_in('pat', 'staff', {'products': 'edit'})           # no Print costs access: needs the file
+        self.assertIn('Add the 3D file', self.fill(Fake(), c=staff, estimate=e.pk).json()['error'])
 
     def test_uploads_that_are_refused(self):
         for post, why in (({'licence_ok': ''}, 'may sell prints'), ({'name': ' '}, 'Give the product a name'),

@@ -46,6 +46,7 @@ urlpatterns = [
     path('print-costs/<int:pk>/delete/', costing_views.costing_model_delete, name='costing_model_delete'),
     path('print-costs/remove/', costing_views.costing_model_bulk_delete, name='costing_model_bulk_delete'),
     path('products/ai/', ai_views.ai_listing, name='ai_listing'),
+    path('products/ai/fill/', ai_views.ai_listing_fill, name='ai_listing_fill'),
     path('products/ai/<int:pk>/', ai_views.ai_listing_detail, name='ai_listing_detail'),
     path('products/ai/<int:pk>/retry/', ai_views.ai_listing_retry, name='ai_listing_retry'),
     path('products/ai/<int:pk>/discard/', ai_views.ai_listing_discard, name='ai_listing_discard'),

@@ -519,6 +519,7 @@ class ModelEstimate(models.Model):
     grams = models.DecimalField(max_digits=9, decimal_places=2)            # filament used
     minutes = models.PositiveIntegerField(default=0)                       # print time
     weight_g = models.PositiveIntegerField(null=True, blank=True)          # finished piece, shown to customers
+    previews = models.JSONField(default=list, blank=True)                  # grey pictures of the shape, for Fill with AI
     note = models.CharField(max_length=300, blank=True)
     product = models.ForeignKey('store.Product', null=True, blank=True, on_delete=models.SET_NULL, related_name='print_estimates')
     created_by = models.CharField(max_length=200, blank=True)
@@ -572,7 +573,7 @@ class ProductDraft(models.Model):
     @property
     def can_retry(self):
         """The model was measured, so the listing can be written again without the file."""
-        return bool(self.estimate_id and self.previews)
+        return bool(self.estimate_id)
 
     @property
     def stuck(self):

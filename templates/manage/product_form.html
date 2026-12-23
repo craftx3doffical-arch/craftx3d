@@ -47,6 +47,38 @@
 
 <div class="pf-main">
 
+{% if ai.can %}
+<!-- Fill with AI: the inputs have no names, so they are never sent with the product -->
+<section class="pf-card pf-ai" id="pf-ai">
+  <input type="hidden" name="ai_draft" id="pfAiDraft" value="">
+  <header class="pf-card-h"><span class="pf-ico pf-ai-ico">{% icon "sparkle" %}</span><div><h2>Fill with AI</h2><p>Give the 3D file and the name. The AI writes every section below: title, highlights, specifications, details and search words.</p></div></header>
+  <div class="pf-body">
+    {% if not ai.enabled %}
+    <p class="pf-ai-off">{% icon "alert" %} <span>Not turned on yet. The owner adds <code>OPENAI_API_KEY</code> to the server, then restarts it.</span></p>
+    {% else %}
+    <div class="pf-ai-grid">
+      <label class="pf-ai-file" id="aiDrop">
+        <span>{% icon "upload" %}</span>
+        <b id="aiFileName">{% if ai.estimate %}Using “{{ ai.estimate_name }}” from Print costs{% else %}Choose the 3D file{% endif %}</b>
+        <small>{% if ai.estimate %}{% if ai.pictures %}The AI sees the model's shape. Add the file again only to change it.{% else %}No pictures saved for this model. Add the STL, 3MF or OBJ so the AI can see it.{% endif %}{% else %}STL, 3MF or OBJ · no photos needed{% endif %}</small>
+        <input type="file" id="aiFile" accept=".stl,.3mf,.obj">
+      </label>
+      <div class="pf-ai-side">
+        <label class="m-form-label-light" for="aiNotes">Notes for the AI <span class="pf-opt">Optional</span></label>
+        <textarea id="aiNotes" class="m-field m-field-textarea" rows="2" maxlength="600" placeholder="Colour, finish, who it is for… e.g. Matte white, holds dry flowers"></textarea>
+        <label class="pf-ai-lic"><input type="checkbox" id="aiLicence"> <span>I may sell prints of this design. <small>Many MakerWorld models are for personal use only.</small></span></label>
+      </div>
+    </div>
+    <div class="pf-ai-go">
+      <button type="button" class="m-btn m-btn-primary" id="aiGo" data-url="{% url 'manage:ai_listing_fill' %}" data-estimate="{{ ai.estimate|default:'' }}">{% icon "sparkle" %} Fill with AI</button>
+      <span class="pf-ai-status" id="aiStatus" role="status" aria-live="polite">Uses the product name above. Takes about a minute.</span>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{{ ai.fill|json_script:"pfAiFill" }}
+
 <!-- 1 ─ Basic information -->
 <section class="pf-card" id="pf-basic">
   <header class="pf-card-h"><span class="pf-ico">{% icon "file" %}</span><div><h2>Basic information</h2><p>The name shoppers see and where the product is listed.</p></div></header>
@@ -594,6 +626,94 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
   empties();
+
+  // ── Fill with AI: put the AI's listing into every section ──
+  function setVal(el, v) { if (el && v != null) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } }
+  function liveOn(n) { var c = form.querySelector('[name="' + n + '"]'); if (c) { c.checked = true; liveLabel(c); } }
+  window.pfFill = function (d) {
+    var r = d.listing || {}, $ = function (id) { return document.getElementById(id); };
+    if (r.title) setVal($('name'), r.title);
+    if (r.category) [].forEach.call($('pfCategory').options, function (o) { if (o.text.trim() === r.category) $('pfCategory').value = o.value; });
+    if (d.price && !$('pfPrice').value) setVal($('pfPrice'), d.price);
+    if (d.weight && $('pfWeight')) setVal($('pfWeight'), d.weight);
+    if (r.highlights && r.highlights.length) {
+      $('hlRows').textContent = '';
+      r.highlights.forEach(function (h) {
+        var row = fromTpl('tplHl', ++seq); $('hlRows').appendChild(row);
+        row.querySelector('[data-icon-sel]').value = h.icon; row.querySelector('input[name="hl_text[]"]').value = h.text; iconPv(row);
+      });
+      liveOn('show_highlights');
+    }
+    if (r.spec_groups && r.spec_groups.length) {
+      $('specGroups').textContent = '';
+      r.spec_groups.forEach(function (g) {
+        var el = addGroup(''); el.querySelector('.pf-gtitle').value = g.title;
+        el.querySelector('[data-spec-rows]').textContent = '';
+        g.rows.forEach(function (x) { var li = addSpecRow(el, x.label); li.querySelectorAll('input')[1].value = x.value; });
+      });
+      liveOn('show_specs');
+    }
+    if (r.generic_name) {
+      var gn = [].find.call($('mfRows').querySelectorAll('li'), function (li) { return li.querySelector('input').value === 'Generic Name'; });
+      if (!gn) { gn = fromTpl('tplMf', ++seq); gn.querySelector('input').value = 'Generic Name'; $('mfRows').insertBefore(gn, $('mfRows').firstChild); }
+      gn.querySelector('textarea').value = r.generic_name; liveOn('show_manufacturer');
+    }
+    if (r.know_points && r.know_points.length) {
+      $('kbRows').textContent = '';
+      r.know_points.forEach(function (k) {
+        var row = fromTpl('tplKb', ++seq); $('kbRows').appendChild(row);
+        row.querySelector('input[name="kb_title[]"]').value = k.title; row.querySelector('input[name="kb_text[]"]').value = k.text;
+      });
+      liveOn('show_know');
+    }
+    if (r.short_description) { setVal(form.querySelector('[name="short_description"]'), r.short_description); var sd = $('showShortDesc'); if (sd) { sd.checked = true; liveLabel(sd); } }
+    if (r.keywords) setVal(form.querySelector('[name="search_keywords"]'), r.keywords);
+    (r.sections || []).slice(0, 5).forEach(function (x, i) { setVal($('fold_t' + (i + 1)), x.title); setVal($('fold_c' + (i + 1)), x.text); });
+    if ($('pfAiDraft') && {{ product|yesno:"false,true" }}) $('pfAiDraft').value = d.pk;
+    empties(); dirty();
+  };
+  var preFill = document.getElementById('pfAiFill');
+  if (preFill && preFill.textContent.trim() !== 'null') setTimeout(function () { try { window.pfFill(JSON.parse(preFill.textContent)); } catch (e) {} }, 0);
+  (function () {
+    var go = document.getElementById('aiGo'); if (!go) return;
+    var file = document.getElementById('aiFile'), status = document.getElementById('aiStatus'), drop = document.getElementById('aiDrop');
+    function say(t, bad) { status.textContent = t; status.classList.toggle('bad', !!bad); }
+    file.addEventListener('change', function () {
+      var f = file.files[0];
+      if (f) { document.getElementById('aiFileName').textContent = f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB'; drop.classList.add('has-file'); }
+    });
+    go.addEventListener('click', function () {
+      var name = document.getElementById('name').value.trim();
+      if (!name) { say('Type the product name first.', true); document.getElementById('name').focus(); return; }
+      if (!file.files[0] && !go.dataset.estimate) { say('Choose the 3D file first.', true); return; }
+      if (!document.getElementById('aiLicence').checked) { say('Tick the box to confirm you may sell prints of this design.', true); return; }
+      var fd = new FormData();
+      fd.append('csrfmiddlewaretoken', form.querySelector('[name=csrfmiddlewaretoken]').value);
+      fd.append('name', name); fd.append('notes', document.getElementById('aiNotes').value); fd.append('licence_ok', 'on');
+      if (go.dataset.estimate) fd.append('estimate', go.dataset.estimate);
+      if (file.files[0]) fd.append('model', file.files[0]);
+      go.disabled = true; go.classList.add('busy'); say('Uploading…');
+      fetch(go.dataset.url, { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok) throw new Error(d.error);
+          var tries = 0;
+          (function poll() {
+            setTimeout(function () {
+              fetch(d.state, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (st) {
+                if (st.status === 'ready') {
+                  window.pfFill(st.fill); go.disabled = false; go.classList.remove('busy');
+                  say('Done. Every section is filled in. Check them, add photos if you have them, then save.');
+                  document.getElementById('pf-basic').scrollIntoView({ behavior: 'smooth' });
+                } else if (st.status === 'failed') { throw new Error(st.error); }
+                else { say((st.step || 'Working') + '…'); tries++; poll(); }
+              }).catch(function (e) { go.disabled = false; go.classList.remove('busy'); say(e.message || 'Something went wrong. Try again.', true); });
+            }, tries < 10 ? 2500 : 5000);
+          })();
+        })
+        .catch(function (e) { go.disabled = false; go.classList.remove('busy'); say((e && e.message && e.message.indexOf('JSON') < 0) ? e.message : 'Could not start. Check your access and try again.', true); });
+    });
+  })();
 
   // ── Fold-out info sections: live name, status, image pick / remove, clear ──
   (function () {

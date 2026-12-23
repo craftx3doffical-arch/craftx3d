@@ -24,26 +24,33 @@ KEEP_TRIANGLES = 60000          # enough detail for the preview pictures
 RUN_IN_BACKGROUND = True        # tests run the work straight away
 _slots = threading.BoundedSemaphore(2)   # at most two models are worked on at once
 
-SYSTEM = """You write product listings for CraftX3D, an Indian online store that sells 3D-printed home decor, gifts and useful items.
+SYSTEM = """You write product listings for CraftX3D, an Indian online store that sells 3D-printed home decor, gifts and useful items. Listings follow the style of Amazon India and Flipkart: a clear title, short key highlights, grouped specifications and honest notes.
 
-You receive the seller's product name, their notes, facts measured from the 3D file, the store's categories, and two grey preview renders of the 3D model. The renders only show the shape. They do not show colour, finish or real size, and they are not product photos.
+You receive the seller's product name, their notes, facts measured from the 3D file, the store's categories and, when available, two grey preview renders of the 3D model. The renders only show the shape. They do not show colour, finish or real size, and they are not product photos.
 
 Write a listing that a shopper can trust:
 - State only what the name, the notes, the measured facts or the pictures support. If something is not known, leave it out.
 - Mention a colour only if the notes give one.
 - Never claim certifications, waterproof, food-safe, dishwasher-safe, microwave-safe, outdoor or UV resistance, load capacity, child-safe, eco-friendly or handmade unless the notes say so.
 - Do not mention prices, discounts, offers, delivery times, the designer, MakerWorld, STL files, slicing or AI.
-- Use the measured size (in cm, width x depth x height) and the estimated weight in the specifications. The material is the filament given.
+- The material is the filament given. Use the measured size and weight when you mention them.
 - Simple Indian English. Plain text only: no markdown, no emojis, no ALL CAPS, no exclamation marks.
-- title: a clear product name a shopper would search for, at most 80 characters.
-- looks_like: one short sentence on what you see in the renders, so the seller can confirm you recognised the object.
-- short_description: two or three sentences for the top of the product page.
-- description: two to four short paragraphs separated by a blank line.
+
+The fields:
+- title: what it is, then its key detail (size, use, pack), at most 80 characters, e.g. "Spiral Ribbed Flower Vase for Dry Flowers, 15 cm".
+- looks_like: one short sentence on what you see in the renders (or "No pictures" when there are none), so the seller can confirm you recognised the object.
+- category: the store category that fits best, or an empty string when none fits.
+- short_description: two or three sentences shown next to the price.
 - highlights: four to six lines, each under 110 characters, each with the best matching icon.
-- specs: five to ten rows such as Material, Dimensions, Weight, Finish, Colour (only when known), Ideal for, Care.
+- spec_groups: specification groups with label and value rows, in this order:
+  "General" with Model Name, Material, Colour (only when known), Finish, Shape or Type;
+  "In the Box" with Sales Package, e.g. "1 x Flower Vase";
+  "Product Details" with Suitable For, Ideal Usage, Care Instructions, and other useful facts.
+  Do not write Brand or a Dimensions group: they are added from the store and the measured file.
+- generic_name: the plain kind of product, e.g. "Flower Vase", for the manufacturer details.
 - know_points: two to four honest points, for example that it is printed layer by layer so fine lines can show, that it is made to order, and care that suits the material (PLA softens in strong heat, so keep it out of hot cars and long direct sun).
-- keywords: five to twelve lowercase words or short phrases shoppers in India might search for, not repeating the title.
-- category: the store category that fits best, or an empty string when none fits."""
+- sections: two or three fold-out sections for the product page, each with a title and text. Start with "Product description" (two or three short paragraphs separated by a blank line), then for example "Care instructions" or "Size guide". Lines in the text show as separate lines.
+- keywords: five to twelve lowercase words or short phrases shoppers in India might search for, not repeating the title."""
 
 
 class Failed(Exception):
@@ -59,22 +66,22 @@ def _schema(categories, icons):
                           'properties': {n: {'type': 'string'} for n in names}}
     highlight = {'type': 'object', 'additionalProperties': False, 'required': ['icon', 'text'],
                  'properties': {'icon': {'type': 'string', 'enum': icons}, 'text': {'type': 'string'}}}
+    group = {'type': 'object', 'additionalProperties': False, 'required': ['title', 'rows'],
+             'properties': {'title': {'type': 'string'}, 'rows': {'type': 'array', 'items': row('label', 'value')}}}
     category = {'type': 'string', 'enum': [''] + categories} if categories else {'type': 'string'}
-    return {
-        'type': 'object', 'additionalProperties': False,
-        'required': ['title', 'looks_like', 'category', 'short_description', 'description', 'highlights', 'specs', 'know_points', 'keywords'],
-        'properties': {
-            'title': {'type': 'string'},
-            'looks_like': {'type': 'string'},
-            'category': category,
-            'short_description': {'type': 'string'},
-            'description': {'type': 'string'},
-            'highlights': {'type': 'array', 'items': highlight},
-            'specs': {'type': 'array', 'items': row('label', 'value')},
-            'know_points': {'type': 'array', 'items': row('title', 'text')},
-            'keywords': {'type': 'array', 'items': {'type': 'string'}},
-        },
+    fields = {
+        'title': {'type': 'string'},
+        'looks_like': {'type': 'string'},
+        'category': category,
+        'short_description': {'type': 'string'},
+        'highlights': {'type': 'array', 'items': highlight},
+        'spec_groups': {'type': 'array', 'items': group},
+        'generic_name': {'type': 'string'},
+        'know_points': {'type': 'array', 'items': row('title', 'text')},
+        'sections': {'type': 'array', 'items': row('title', 'text')},
+        'keywords': {'type': 'array', 'items': {'type': 'string'}},
     }
+    return {'type': 'object', 'additionalProperties': False, 'required': list(fields), 'properties': fields}
 
 
 def facts(draft):
@@ -91,6 +98,8 @@ def facts(draft):
         if e.filament_name:
             lines.append(f'Material (filament): {e.filament_name}')
         lines.append(f'Print time: {e.time_text}')
+    if not draft.previews:
+        lines.append('No pictures of the model are available, so go by the name, the notes and the size.')
     return '\n'.join(lines)
 
 
@@ -99,7 +108,21 @@ def clean(raw, categories, icons):
     def text(v, n):
         return ' '.join(str(v or '').split())[:n]
 
-    paragraphs = [' '.join(p.split()) for p in str(raw.get('description') or '').replace('\r', '').split('\n\n')]
+    def lines(v, n):
+        out = '\n'.join(' '.join(l.split()) for l in str(v or '').replace('\r', '').split('\n'))
+        while '\n\n\n' in out:
+            out = out.replace('\n\n\n', '\n\n')
+        return out.strip()[:n]
+
+    def rows(items, a, b, la, lb, most, both=True):
+        out = []
+        for r in (items or [])[:most]:
+            if isinstance(r, dict):
+                x, y = text(r.get(a), la), text(r.get(b), lb)
+                if (x and y) if both else (x or y):
+                    out.append({a: x, b: y})
+        return out
+
     cat = text(raw.get('category'), 100)
     words, seen = [], set()
     for w in raw.get('keywords') or []:
@@ -107,20 +130,54 @@ def clean(raw, categories, icons):
         if w and w not in seen and len(', '.join(words + [w])) <= 300:
             seen.add(w)
             words.append(w)
+    groups = []
+    for g in (raw.get('spec_groups') or [])[:6]:
+        if not isinstance(g, dict):
+            continue
+        title = text(g.get('title'), 80)
+        if title.lower() in ('dimensions', 'brand'):
+            continue                                  # we add these from the measured file and the store
+        r = [x for x in rows(g.get('rows'), 'label', 'value', 80, 300, 15) if x['label'].lower() != 'brand']
+        if r:
+            groups.append({'title': title, 'rows': r})
+    sections = []
+    for x in (raw.get('sections') or [])[:5]:
+        if isinstance(x, dict) and text(x.get('title'), 100) and lines(x.get('text'), 2000):
+            sections.append({'title': text(x.get('title'), 100), 'text': lines(x.get('text'), 2000)})
     return {
         'title': text(raw.get('title'), 200),
         'looks_like': text(raw.get('looks_like'), 200),
         'category': cat if cat in categories else '',
         'short_description': text(raw.get('short_description'), 600),
-        'description': '\n\n'.join(p for p in paragraphs if p)[:4000],
         'highlights': [{'icon': h.get('icon') if h.get('icon') in icons else 'check-circle', 'text': text(h.get('text'), 160)}
                        for h in (raw.get('highlights') or [])[:8] if isinstance(h, dict) and text(h.get('text'), 160)],
-        'specs': [{'label': text(r.get('label'), 80), 'value': text(r.get('value'), 300)}
-                  for r in (raw.get('specs') or [])[:15] if isinstance(r, dict) and text(r.get('label'), 80) and text(r.get('value'), 300)],
-        'know_points': [{'title': text(k.get('title'), 80), 'text': text(k.get('text'), 300)}
-                        for k in (raw.get('know_points') or [])[:6] if isinstance(k, dict) and (text(k.get('title'), 80) or text(k.get('text'), 300))],
+        'spec_groups': groups,
+        'generic_name': text(raw.get('generic_name'), 100),
+        'know_points': rows(raw.get('know_points'), 'title', 'text', 80, 300, 6, both=False),
+        'sections': sections,
         'keywords': ', '.join(words),
     }
+
+
+def with_store_facts(listing, estimate, brand):
+    """Brand from the store and the measured size and weight, so these are never guessed."""
+    groups = [dict(g, rows=list(g['rows'])) for g in listing.get('spec_groups', [])]
+    general = next((g for g in groups if g['title'].lower() == 'general'), None)
+    if not general:
+        general = {'title': 'General', 'rows': []}
+        groups.insert(0, general)
+    general['rows'].insert(0, {'label': 'Brand', 'value': brand})
+    if estimate:
+        dims = []
+        if estimate.size_x is not None:
+            cm = lambda v: f'{v / 10:.1f} cm'
+            dims += [{'label': 'Width', 'value': cm(estimate.size_x)}, {'label': 'Depth', 'value': cm(estimate.size_y)},
+                     {'label': 'Height', 'value': cm(estimate.size_z)}]
+        if estimate.weight_g:
+            dims.append({'label': 'Weight', 'value': f'About {estimate.weight_g} g'})
+        if dims:
+            groups.insert(groups.index(general) + 1, {'title': 'Dimensions', 'rows': dims})
+    return dict(listing, spec_groups=groups)
 
 
 def ask(draft, categories, icons, client=None):
@@ -170,7 +227,7 @@ def ask(draft, categories, icons, client=None):
     except ValueError:
         raise Failed('The AI answer could not be read. Try again.')
     listing = clean(raw if isinstance(raw, dict) else {}, categories, icons)
-    if not listing['title'] or not listing['description']:
+    if not listing['title'] or not (listing['highlights'] or listing['sections']):
         raise Failed('The AI answer was empty. Try again.')
     return listing
 
@@ -188,6 +245,31 @@ def _set(draft, **fields):
     for k, v in fields.items():
         setattr(draft, k, v)
     draft.save(update_fields=list(fields))
+
+
+def start_previews(estimate_id, file_name, data):
+    """Print costs upload: draw the preview pictures afterwards, so Fill with AI can look at the model later."""
+    if file_name.lower().endswith(('.stl', '.3mf', '.obj')):
+        if RUN_IN_BACKGROUND:
+            threading.Thread(target=_previews, args=(estimate_id, file_name, data), daemon=True).start()
+        else:
+            _previews(estimate_id, file_name, data)
+
+
+def _previews(estimate_id, file_name, data):
+    from . import model3d, render3d
+    from .models import ModelEstimate
+    with _slots:
+        try:
+            pics = render3d.previews(model3d.read(file_name, data, keep=KEEP_TRIANGLES).get('tris') or [])
+            if pics:
+                ModelEstimate.objects.filter(pk=estimate_id).update(
+                    previews=[{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics])
+        except Exception:
+            log.exception('Preview pictures failed')
+        finally:
+            if RUN_IN_BACKGROUND:
+                connections.close_all()
 
 
 def _work(draft_id, file_name, data, filament_id):
@@ -212,12 +294,17 @@ def _work(draft_id, file_name, data, filament_id):
                 info = None
                 if not pics:
                     raise Failed('This file has no 3D shape to look at (for example, G-code only). Upload the STL, 3MF or OBJ.')
-                _set(draft, previews=[{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics])
+                shots = [{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics]
+                _set(draft, previews=shots)
+                type(estimate).objects.filter(pk=estimate.pk).update(previews=shots)
+            elif not draft.previews and draft.estimate and draft.estimate.previews:
+                _set(draft, previews=draft.estimate.previews)          # drawn when it was measured in Print costs
             if not enabled():
                 raise Failed('Add with AI is not turned on. The owner needs to add OPENAI_API_KEY.')
             _set(draft, step='Writing the listing')
             categories = list(Category.objects.filter(is_active=True).order_by('name').values_list('name', flat=True))
-            listing = ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS])
+            from .views import _store_brand
+            listing = with_store_facts(ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS]), draft.estimate, _store_brand())
             _set(draft, result=listing, status=ProductDraft.READY, step='', error='', finished_at=timezone.now())
         except Failed as e:
             ProductDraft.objects.filter(pk=draft_id).update(status=ProductDraft.FAILED, step='', error=str(e)[:400], finished_at=timezone.now())

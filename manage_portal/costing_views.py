@@ -56,7 +56,7 @@ def costing(request):
     if request.method == 'POST':
         return _upload(request, costs)
     q = request.GET.get('q', '').strip()
-    qs = ModelEstimate.objects.select_related('filament', 'product')
+    qs = ModelEstimate.objects.select_related('filament', 'product').defer('previews')
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(file_name__icontains=q) | Q(product__name__icontains=q))
     page = Paginator(qs, 25).get_page(request.GET.get('page'))
@@ -80,11 +80,14 @@ def _upload(request, costs):
         return redirect('manage:costing')
     filament = Filament.objects.filter(pk=_num(request.POST.get('filament'), 1, 10 ** 9, 0) or 0, is_active=True).first() or _default_filament()
     try:
-        info = model3d.read(f.name, f.read(model3d.MAX_BYTES + 1))
+        data = f.read(model3d.MAX_BYTES + 1)
+        info = model3d.read(f.name, data)
         e = make_estimate(info, f.name, f.size, request.POST.get('name', ''), filament, costs, _who(request))
     except model3d.Unreadable as e:
         messages.error(request, f'“{f.name[:80]}” could not be read. {e}')
         return redirect('manage:costing')
+    from . import listing_ai
+    listing_ai.start_previews(e.pk, f.name, data)
     messages.success(request, f'“{e.name}” measured. Check the numbers, then use the price on a product.')
     return redirect('manage:costing_model', pk=e.pk)
 
