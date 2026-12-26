@@ -557,6 +557,7 @@ class ProductDraft(models.Model):
     error = models.CharField(max_length=400, blank=True)
     result = models.JSONField(default=dict, blank=True)           # the listing the AI wrote
     previews = models.JSONField(default=list, blank=True)         # [{"label": "Front", "jpg": base64}]
+    parts = models.JSONField(default=list, blank=True)            # printed in parts: [{"name": "Base", "size": "9.6 x 9.6 x 4.0 cm"}]
     estimate = models.ForeignKey(ModelEstimate, null=True, blank=True, on_delete=models.SET_NULL, related_name='drafts')
     product = models.ForeignKey('store.Product', null=True, blank=True, on_delete=models.SET_NULL, related_name='ai_drafts')
     created_by = models.CharField(max_length=200, blank=True)

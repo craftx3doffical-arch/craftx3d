@@ -15,6 +15,34 @@ from .middleware import current_staff
 from .models import ApprovalRequest, Filament, ModelEstimate, PrintCosts, ProductDraft
 
 SHAPE_FILES = ('.stl', '.3mf', '.obj')
+MAX_FILES = 10                                   # files in one upload
+MAX_TOTAL = model3d.MAX_BYTES * 3 // 2           # all of them together (they are kept in memory while measured)
+
+
+def _mb(n):
+    return n // 1024 // 1024
+
+
+def files_problem(files):
+    """What is wrong with the chosen 3D files, or ''."""
+    if len(files) > MAX_FILES:
+        return f'Choose up to {MAX_FILES} files at a time.'
+    for f in files:
+        if not f.name.lower().endswith(SHAPE_FILES):
+            return f'“{f.name[:80]}” is not an STL, 3MF or OBJ file. The AI needs the 3D shape to look at.'
+        if f.size > model3d.MAX_BYTES:
+            return f'“{f.name[:80]}” is over {_mb(model3d.MAX_BYTES)} MB. Reduce the model and try again.'
+    if sum(f.size for f in files) > MAX_TOTAL:
+        return f'These files come to more than {_mb(MAX_TOTAL)} MB together. Upload fewer at a time.'
+    return ''
+
+
+def _read(files):
+    return [(f.name, f.read(model3d.MAX_BYTES + 1)) for f in files]
+
+
+def _file_label(files):
+    return (files[0].name if len(files) == 1 else f'{files[0].name} + {len(files) - 1} more')[:255]
 
 
 def _who(request):
@@ -35,33 +63,44 @@ def ai_listing(request):
     return render(request, 'manage/ai_listing.html', {
         'drafts': drafts, 'enabled': listing_ai.enabled(), 'can_edit': _can_edit(request),
         'filaments': Filament.objects.filter(is_active=True), 'default_filament': _default_filament(),
-        'max_mb': model3d.MAX_BYTES // 1024 // 1024,
+        'max_mb': _mb(model3d.MAX_BYTES), 'max_files': MAX_FILES, 'max_total_mb': _mb(MAX_TOTAL),
     })
 
 
 def _upload(request):
-    p, f = request.POST, request.FILES.get('model')
+    """One file, several products (one per file), or one product printed in several parts."""
+    p, files = request.POST, [f for f in request.FILES.getlist('model') if f]
     name = p.get('name', '').strip()[:200]
+    separate = len(files) > 1 and p.get('mode') == 'separate'
     problem = ''
     if not listing_ai.enabled():
         problem = 'Add with AI is not turned on yet.'
-    elif not f:
+    elif not files:
         problem = 'Choose the 3D file (STL, 3MF or OBJ).'
-    elif not f.name.lower().endswith(SHAPE_FILES):
-        problem = 'Use an STL, 3MF or OBJ file. The AI needs the 3D shape to look at.'
-    elif f.size > model3d.MAX_BYTES:
-        problem = f'This file is over {model3d.MAX_BYTES // 1024 // 1024} MB. Reduce the model and try again.'
-    elif not name:
+    elif files_problem(files):
+        problem = files_problem(files)
+    elif not name and not separate:
         problem = 'Give the product a name, e.g. “Spiral flower vase”.'
     elif not p.get('licence_ok'):
-        problem = 'Tick the box to confirm you may sell prints of this design.'
+        problem = 'Tick the box to confirm you may sell prints of this design.' if len(files) == 1 else \
+            'Tick the box to confirm you may sell prints of these designs.'
     if problem:
         messages.error(request, problem)
         return redirect('manage:ai_listing')
-    draft = ProductDraft.objects.create(given_name=name, notes=' '.join(p.get('notes', '').split())[:600], file_name=f.name[:255],
-                                        step='Waiting to start', created_by=_who(request))
-    listing_ai.start(draft.pk, f.name, f.read(model3d.MAX_BYTES + 1), checks.pk(p.get('filament')) or None)
-    return redirect('manage:ai_listing_detail', pk=draft.pk)
+    from .costing_views import part_name
+    notes, who, filament = ' '.join(p.get('notes', '').split())[:600], _who(request), checks.pk(p.get('filament')) or None
+    groups = [[f] for f in files] if separate else [files]
+    drafts = []
+    for group in groups:
+        draft = ProductDraft.objects.create(given_name=name if not separate else (part_name(group[0].name) or 'Untitled model'),
+                                            notes=notes, file_name=_file_label(group), step='Waiting to start', created_by=who)
+        listing_ai.start(draft.pk, _read(group), filament)
+        drafts.append(draft)
+    if len(drafts) == 1:
+        return redirect('manage:ai_listing_detail', pk=drafts[0].pk)
+    messages.success(request, f'{len(drafts)} drafts started, one for each file. Each is named from its file name; '
+                              f'you can change the name in the product form.')
+    return redirect('manage:ai_listing')
 
 
 def _sent_to_owner(draft):
@@ -128,7 +167,7 @@ def fill_payload(request, draft):
 
 def form_context(request, prefill, new):
     """The Fill with AI box on the product form."""
-    ctx = {'enabled': listing_ai.enabled(), 'can': _can_edit(request), 'estimate': None, 'pictures': False, 'fill': None}
+    ctx = {'enabled': listing_ai.enabled(), 'can': _can_edit(request), 'estimate': None, 'pictures': False, 'fill': None, 'max_files': MAX_FILES}
     if prefill:
         e = ModelEstimate.objects.filter(pk=prefill['pk']).only('pk', 'name', 'previews', 'file_kind').first()
         if e:
@@ -145,7 +184,7 @@ def form_context(request, prefill, new):
 @require_POST
 def ai_listing_fill(request):
     """Product form → Fill with AI. Starts a draft and answers with where to check on it."""
-    p, f = request.POST, request.FILES.get('model')
+    p, files = request.POST, [f for f in request.FILES.getlist('model') if f]
     name = ' '.join(p.get('name', '').split())[:200]
     est = None
     if access.level_for(current_staff(request), 'costing'):
@@ -153,11 +192,9 @@ def ai_listing_fill(request):
     problem = ''
     if not listing_ai.enabled():
         problem = 'Fill with AI is not turned on yet. The owner adds a free GEMINI_API_KEY.'
-    elif f and not f.name.lower().endswith(SHAPE_FILES):
-        problem = 'Use an STL, 3MF or OBJ file. The AI needs the 3D shape to look at.'
-    elif f and f.size > model3d.MAX_BYTES:
-        problem = f'This file is over {model3d.MAX_BYTES // 1024 // 1024} MB. Reduce the model and try again.'
-    elif not f and not est:
+    elif files and files_problem(files):
+        problem = files_problem(files)
+    elif not files and not est:
         problem = 'Add the 3D file (STL, 3MF or OBJ) so the AI can see the model.'
     elif not name:
         problem = 'Type the product name first, e.g. “Spiral flower vase”.'
@@ -166,10 +203,10 @@ def ai_listing_fill(request):
     if problem:
         return JsonResponse({'ok': False, 'error': problem}, status=400)
     draft = ProductDraft.objects.create(given_name=name, notes=' '.join(p.get('notes', '').split())[:600],
-                                        file_name=(f.name if f else est.file_name)[:255], estimate=None if f else est,
+                                        file_name=_file_label(files) if files else est.file_name[:255], estimate=None if files else est,
                                         step='Waiting to start', created_by=_who(request))
-    if f:
-        listing_ai.start(draft.pk, f.name, f.read(model3d.MAX_BYTES + 1), checks.pk(p.get('filament')) or None)
+    if files:
+        listing_ai.start(draft.pk, _read(files), checks.pk(p.get('filament')) or None)
     else:
         listing_ai.start(draft.pk)
     return JsonResponse({'ok': True, 'draft': draft.pk, 'state': reverse('manage:ai_listing_detail', args=[draft.pk]) + '?state=1'})

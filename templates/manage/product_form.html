@@ -59,9 +59,9 @@
     <div class="pf-ai-grid">
       <label class="pf-ai-file" id="aiDrop">
         <span>{% icon "upload" %}</span>
-        <b id="aiFileName">{% if ai.estimate %}Using “{{ ai.estimate_name }}” from Print costs{% else %}Choose the 3D file{% endif %}</b>
-        <small>{% if ai.estimate %}{% if ai.pictures %}The AI sees the model's shape. Add the file again only to change it.{% else %}No pictures saved for this model. Add the STL, 3MF or OBJ so the AI can see it.{% endif %}{% else %}STL, 3MF or OBJ · no photos needed{% endif %}</small>
-        <input type="file" id="aiFile" accept=".stl,.3mf,.obj">
+        <b id="aiFileName">{% if ai.estimate %}Using “{{ ai.estimate_name }}” from Print costs{% else %}Choose the 3D file or parts{% endif %}</b>
+        <small>{% if ai.estimate %}{% if ai.pictures %}The AI sees the model's shape. Add the file again only to change it.{% else %}No pictures saved for this model. Add the STL, 3MF or OBJ so the AI can see it.{% endif %}{% else %}STL, 3MF or OBJ · no photos needed · choose several files when it prints in parts{% endif %}</small>
+        <input type="file" id="aiFile" accept=".stl,.3mf,.obj" multiple>
       </label>
       <div class="pf-ai-side">
         <label class="m-form-label-light" for="aiNotes">Notes for the AI <span class="pf-opt">Optional</span></label>
@@ -679,8 +679,12 @@ document.addEventListener('DOMContentLoaded', function () {
     var file = document.getElementById('aiFile'), status = document.getElementById('aiStatus'), drop = document.getElementById('aiDrop');
     function say(t, bad) { status.textContent = t; status.classList.toggle('bad', !!bad); }
     file.addEventListener('change', function () {
-      var f = file.files[0];
-      if (f) { document.getElementById('aiFileName').textContent = f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB'; drop.classList.add('has-file'); }
+      var fs = Array.prototype.slice.call(file.files || []), mb = fs.reduce(function (t, f) { return t + f.size; }, 0) / 1048576;
+      if (!fs.length) return;
+      document.getElementById('aiFileName').textContent = fs.length === 1 ? fs[0].name + ' · ' + mb.toFixed(1) + ' MB'
+        : fs.length + ' parts of one product · ' + mb.toFixed(1) + ' MB';
+      drop.title = fs.map(function (f) { return f.name; }).join('\n');
+      drop.classList.add('has-file');
     });
     go.addEventListener('click', function () {
       var name = document.getElementById('name').value.trim();
@@ -691,7 +695,8 @@ document.addEventListener('DOMContentLoaded', function () {
       fd.append('csrfmiddlewaretoken', form.querySelector('[name=csrfmiddlewaretoken]').value);
       fd.append('name', name); fd.append('notes', document.getElementById('aiNotes').value); fd.append('licence_ok', 'on');
       if (go.dataset.estimate) fd.append('estimate', go.dataset.estimate);
-      if (file.files[0]) fd.append('model', file.files[0]);
+      if (file.files.length > {{ ai.max_files|default:10 }}) { say('Choose up to {{ ai.max_files|default:10 }} files at a time.', true); return; }
+      Array.prototype.forEach.call(file.files, function (f) { fd.append('model', f); });
       go.disabled = true; go.classList.add('busy'); say('Uploading…');
       fetch(go.dataset.url, { method: 'POST', body: fd, credentials: 'same-origin' })
         .then(function (r) { return r.json(); })

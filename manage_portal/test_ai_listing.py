@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from manage_portal import listing_ai, render3d
 from manage_portal.models import ApprovalRequest, Filament, ModelEstimate, ProductDraft, StaffUser
-from manage_portal.test_costing import stl
+from manage_portal.test_costing import CUBE_F, CUBE_V, stl
 from store.models import Category, Product
 
 LISTING = {
@@ -327,6 +327,73 @@ class AddWithAITests(TestCase):
         self.assertEqual(ProductDraft.objects.count(), 1)                    # view only: nothing changes
         self.assertEqual(Client().get('/manage/products/ai/').status_code, 302)
         self.assertContains(self.owner.get('/manage/products/'), 'Add with AI')
+
+    def several(self, fake, names, c=None, url='/manage/products/ai/', follow=False, **kw):
+        big = stl(verts=[tuple(v * 2 for v in p) for p in CUBE_V])        # a 4 cm cube
+        files = [SimpleUploadedFile(n, big if i else stl()) for i, n in enumerate(names)]
+        with mock.patch('openai.OpenAI', return_value=fake):
+            return (c or self.owner).post(url, {'model': files, 'licence_ok': 'on', **kw}, follow=follow)
+
+    def test_several_files_as_parts_of_one_product(self):
+        fake = Fake(LISTING)
+        r = self.several(fake, ['Lamp_base.stl', 'lamp-shade.stl'], name='Lamp', mode='parts')
+        d = ProductDraft.objects.get()
+        self.assertRedirects(r, f'/manage/products/ai/{d.pk}/')
+        e = d.estimate
+        self.assertEqual((d.status, d.given_name, d.file_name, e.file_name), ('ready', 'Lamp', 'Lamp_base.stl + 1 more', 'Lamp_base.stl + 1 more'))
+        self.assertEqual((e.note, e.size_x, e.weight_g, ModelEstimate.objects.count()), ('2 parts: Lamp base, Lamp shade', 40.0, 24, 1))
+        self.assertEqual(d.parts, [{'name': 'Lamp base', 'size': '2.0 x 2.0 x 2.0 cm'}, {'name': 'Lamp shade', 'size': '4.0 x 4.0 x 4.0 cm'}])
+        self.assertEqual([p['label'] for p in d.previews], ['Part 1: Lamp base (front)', 'Part 1: Lamp base (back)', 'Part 2: Lamp shade'])
+        self.assertEqual(e.previews, d.previews)
+        parts = fake.calls[0]['messages'][1]['content']
+        self.assertEqual(sum(p['type'] == 'image_url' for p in parts), 3)
+        for bit in ('made of 2 printed parts', '- Lamp base (2.0 x 2.0 x 2.0 cm)', '- Lamp shade (4.0 x 4.0 x 4.0 cm)', 'about 24 g'):
+            self.assertIn(bit, parts[-1]['text'])
+        dims = next(g for g in d.result['spec_groups'] if g['title'] == 'Dimensions')['rows']
+        self.assertEqual(dims, [{'label': 'Lamp base', 'value': '2.0 x 2.0 x 2.0 cm'}, {'label': 'Lamp shade', 'value': '4.0 x 4.0 x 4.0 cm'},
+                                {'label': 'Total weight', 'value': 'About 24 g'}])
+        page = self.owner.get(f'/manage/products/ai/{d.pk}/')
+        self.assertContains(page, '2 files, added up')
+        self.assertContains(page, 'Total weight')
+        # the same files as Fill with AI on the product form: always parts of one product
+        st = self.owner.get(self.several(Fake(LISTING), ['a.stl', 'b.obj.stl'], url='/manage/products/ai/fill/', name='Lamp').json()['state']).json()
+        self.assertEqual((st['status'], st['fill']['weight']), ('ready', 24))
+        self.assertEqual(len(ProductDraft.objects.latest('pk').parts), 2)
+
+    def test_several_files_as_separate_products(self):
+        r = self.several(Fake(LISTING, LISTING, LISTING), ['Owl.stl', 'Fox_planter.stl', 'Cat.stl'], mode='separate', follow=True)
+        self.assertEqual(r.redirect_chain, [('/manage/products/ai/', 302)])
+        self.assertContains(r, '3 drafts started')
+        ds = ProductDraft.objects.order_by('pk')
+        self.assertEqual([(d.given_name, d.file_name, d.status, d.parts) for d in ds],
+                         [('Owl', 'Owl.stl', 'ready', []), ('Fox planter', 'Fox_planter.stl', 'ready', []), ('Cat', 'Cat.stl', 'ready', [])])
+        self.assertEqual([d.estimate.weight_g for d in ds], [4, 20, 20])
+        self.assertEqual(len({d.estimate_id for d in ds}), 3)
+        self.assertEqual([len(d.previews) for d in ds], [2, 2, 2])
+
+    def test_several_files_that_are_refused(self):
+        from manage_portal import ai_views
+        for names, kw, why in ((['a.stl'] * 11, {'mode': 'separate'}, 'up to 10 files'),
+                               (['a.stl', 'b.gcode'], {'mode': 'separate'}, '“b.gcode” is not an STL'),
+                               (['a.stl', 'b.stl'], {'mode': 'parts'}, 'Give the product a name'),
+                               (['a.stl', 'b.stl'], {}, 'Give the product a name'),          # parts is the default
+                               (['a.stl', 'b.stl'], {'mode': 'separate', 'licence_ok': ''}, 'these designs')):
+            r = self.several(Fake(LISTING), names, follow=True, **kw)
+            self.assertContains(r, why)
+        with mock.patch.object(ai_views, 'MAX_TOTAL', 1000):
+            self.assertContains(self.several(Fake(LISTING), ['a.stl', 'b.stl'], name='X', follow=True), 'more than 0 MB together')
+            r = self.several(Fake(LISTING), ['a.stl', 'b.stl'], url='/manage/products/ai/fill/', name='X')
+            self.assertIn('together', r.json()['error'])
+        self.assertFalse(ProductDraft.objects.exists())
+
+    def test_a_bad_part_names_the_file(self):
+        with mock.patch('openai.OpenAI', return_value=Fake(LISTING)):
+            self.owner.post('/manage/products/ai/', {'model': [SimpleUploadedFile('good.stl', stl()), SimpleUploadedFile('broken.stl', b'solid x\nendsolid')],
+                                                     'name': 'Two', 'licence_ok': 'on'})
+        d = ProductDraft.objects.get()
+        self.assertEqual(d.status, 'failed')
+        self.assertIn('broken.stl', d.error)
+        self.assertFalse(ModelEstimate.objects.exists())
 
     def test_previews_are_small_jpegs(self):
         from manage_portal import model3d

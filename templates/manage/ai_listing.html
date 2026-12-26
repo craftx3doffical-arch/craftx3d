@@ -7,13 +7,13 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Add with AI</h1>
-    <p class="page-sub">Give a 3D file and a name. The AI looks at the model and writes the whole listing for you to check.</p>
+    <p class="page-sub">Give one or more 3D files and a name. The AI looks at the model and writes the whole listing for you to check.</p>
   </div>
   <a href="{% url 'manage:products' %}" class="m-btn m-btn-outline">← Products</a>
 </div>
 
 <ol class="ai-steps">
-  <li><span>1</span><div><b>Upload</b><small>STL, 3MF or OBJ and a name</small></div></li>
+  <li><span>1</span><div><b>Upload</b><small>STL, 3MF or OBJ · one or more files</small></div></li>
   <li><span>2</span><div><b>AI writes</b><small>Title, details, highlights, specs</small></div></li>
   <li><span>3</span><div><b>You check</b><small>Edit anything, set the price</small></div></li>
   <li><span>4</span><div><b>Owner approves</b><small>Then it goes live</small></div></li>
@@ -32,19 +32,27 @@
   {% csrf_token %}
   <label class="pc-drop" for="aiFile" id="aiDrop">
     <span class="pc-drop-ico">{% icon "upload" %}</span>
-    <b id="aiFileName">Choose a 3D file, or drop it here</b>
-    <span>STL, 3MF or OBJ · up to {{ max_mb }} MB · no photos needed</span>
-    <input type="file" name="model" id="aiFile" accept=".stl,.3mf,.obj" required>
+    <b id="aiFileName">Choose 3D files, or drop them here</b>
+    <span>STL, 3MF or OBJ · up to {{ max_files }} files, {{ max_mb }} MB each · no photos needed</span>
+    <input type="file" name="model" id="aiFile" accept=".stl,.3mf,.obj" multiple required>
   </label>
+  <ul class="ai-files" id="aiFiles" hidden></ul>
+  <fieldset class="ai-mode" id="aiMode" hidden>
+    <legend>These files are…</legend>
+    <label class="ai-mode-opt"><input type="radio" name="mode" value="parts" checked>
+      <span><b>Parts of one product</b><small>One listing. Weight and print time are added up, and each part is listed in the box. E.g. a lamp with base, shade and cap.</small></span></label>
+    <label class="ai-mode-opt"><input type="radio" name="mode" value="separate">
+      <span><b>Separate products</b><small>One draft for each file, named from its file name. You can rename each one in the product form.</small></span></label>
+  </fieldset>
   <div class="ai-up-f">
-    <label class="tm-fl"><span>Product name</span><input type="text" name="name" class="m-field" maxlength="200" required placeholder="e.g. Spiral flower vase"></label>
+    <label class="tm-fl" id="aiNameBox"><span>Product name</span><input type="text" name="name" class="m-field" maxlength="200" required placeholder="e.g. Spiral flower vase"></label>
     <label class="tm-fl"><span>Filament</span><select name="filament" class="m-field m-field-select">{% for f in filaments %}<option value="{{ f.pk }}"{% if f.pk == default_filament.pk %} selected{% endif %}>{{ f.name }}</option>{% empty %}<option value="">PLA</option>{% endfor %}</select></label>
     <label class="tm-fl ai-notes"><span>Notes for the AI <em>optional</em></span><textarea name="notes" class="m-field m-field-textarea" rows="2" maxlength="600" placeholder="Colour, finish, who it is for, what it holds… e.g. Matte white, holds dry flowers, good for gifting"></textarea></label>
   </div>
   <label class="ai-licence"><input type="checkbox" name="licence_ok" required> <span>I may sell prints of this design. <small>Many MakerWorld and Printables models are for personal use only. Check the licence, or buy a commercial licence, before selling.</small></span></label>
   <div class="ai-up-go">
     <button type="submit" class="m-btn m-btn-primary" id="aiGo">{% icon "sparkle" %} Write the listing</button>
-    <span class="m-form-hint">Takes about a minute. You can leave this page; the draft waits below.</span>
+    <span class="m-form-hint" id="aiHint">Takes about a minute. You can leave this page; the draft waits below.</span>
   </div>
 </form>
 {% endif %}
@@ -73,29 +81,66 @@
 <p class="in-since">The 3D file is measured and then thrown away. Grey preview pictures and the numbers are kept with the draft.</p>
 {% endblock %}
 
-{% block extra_js %}
+{% block extra_js %}{% if enabled and can_edit %}
 <script>
 (function () {
   var form = document.getElementById('aiUp'); if (!form) return;
   var input = document.getElementById('aiFile'), drop = document.getElementById('aiDrop'), label = document.getElementById('aiFileName'), go = document.getElementById('aiGo');
-  var name = form.querySelector('[name="name"]'), MAX = {{ max_mb }} * 1024 * 1024;
+  var list = document.getElementById('aiFiles'), mode = document.getElementById('aiMode'), nameBox = document.getElementById('aiNameBox'), hint = document.getElementById('aiHint');
+  var name = form.querySelector('[name="name"]'), MB = 1048576, MAX = {{ max_mb }} * MB, MAX_FILES = {{ max_files }}, MAX_TOTAL = {{ max_total_mb }} * MB;
+  var OK = /\.(stl|3mf|obj)$/i, autoName = '';
+  function nice(n) { return n.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200); }
+  function separate() { return files().length > 1 && form.querySelector('[name="mode"]:checked').value === 'separate'; }
+  function files() { return Array.prototype.slice.call(input.files || []); }
+  function problem(fs) {
+    if (fs.length > MAX_FILES) return 'Choose up to ' + MAX_FILES + ' files at a time';
+    for (var i = 0; i < fs.length; i++) {
+      if (!OK.test(fs[i].name)) return fs[i].name + ' is not an STL, 3MF or OBJ file';
+      if (fs[i].size > MAX) return fs[i].name + ' is over {{ max_mb }} MB';
+    }
+    if (fs.reduce(function (t, f) { return t + f.size; }, 0) > MAX_TOTAL) return 'These files come to more than {{ max_total_mb }} MB together';
+    return '';
+  }
+  function removeAt(i) {
+    var dt = new DataTransfer();
+    files().forEach(function (f, j) { if (j !== i) dt.items.add(f); });
+    input.files = dt.files; show();
+  }
   function show() {
-    var f = input.files[0];
-    label.textContent = f ? f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB' : 'Choose a 3D file, or drop it here';
-    drop.classList.toggle('has-file', !!f);
-    drop.classList.toggle('is-bad', !!f && f.size > MAX);
-    if (f && f.size > MAX) label.textContent = f.name + ' is over {{ max_mb }} MB';
-    if (f && !name.value.trim()) name.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200);
+    var fs = files(), bad = problem(fs), total = fs.reduce(function (t, f) { return t + f.size; }, 0);
+    label.textContent = !fs.length ? 'Choose 3D files, or drop them here'
+      : bad ? bad
+      : fs.length === 1 ? fs[0].name + ' · ' + (fs[0].size / MB).toFixed(1) + ' MB'
+      : fs.length + ' files · ' + (total / MB).toFixed(1) + ' MB';
+    drop.classList.toggle('has-file', fs.length > 0);
+    drop.classList.toggle('is-bad', !!bad);
+    list.innerHTML = '';
+    list.hidden = fs.length < 2;
+    if (fs.length > 1) fs.forEach(function (f, i) {
+      var li = document.createElement('li'), b = document.createElement('b'), sm = document.createElement('small'), x = document.createElement('button');
+      b.textContent = (i + 1) + '. ' + f.name; sm.textContent = (f.size / MB).toFixed(1) + ' MB';
+      if (!OK.test(f.name) || f.size > MAX) li.className = 'is-bad';
+      x.type = 'button'; x.className = 'ai-files-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + f.name);
+      x.addEventListener('click', function () { removeAt(i); });
+      li.appendChild(b); li.appendChild(sm); li.appendChild(x); list.appendChild(li);
+    });
+    mode.hidden = fs.length < 2;
+    var sep = separate();
+    nameBox.hidden = sep; name.required = !sep;
+    if (fs.length && (!name.value.trim() || name.value === autoName)) { autoName = nice(fs[0].name); name.value = autoName; }
+    go.lastChild.textContent = sep ? ' Write ' + fs.length + ' listings' : ' Write the listing';
+    hint.textContent = sep ? 'Each takes about a minute, two at a time. You can leave this page; the drafts wait below.'
+      : 'Takes about a minute. You can leave this page; the draft waits below.';
   }
   input.addEventListener('change', show);
+  form.querySelectorAll('[name="mode"]').forEach(function (r) { r.addEventListener('change', show); });
   ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
   ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('is-over'); }); });
   drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
   form.addEventListener('submit', function (e) {
-    var f = input.files[0];
-    if (f && f.size > MAX) { e.preventDefault(); return; }
-    go.disabled = true; go.textContent = 'Uploading…';
+    if (problem(files())) { e.preventDefault(); return; }
+    go.disabled = true; go.lastChild.textContent = ' Uploading…';
   });
 })();
 </script>
-{% endblock %}
+{% endif %}{% endblock %}

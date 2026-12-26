@@ -74,8 +74,10 @@
     <div class="m-card ai-facts">
       <b>Measured from the file</b>
       <dl>
-        {% if e.size_text %}<div><dt>Size</dt><dd>{{ e.size_text }}</dd></div>{% endif %}
-        <div><dt>Weight</dt><dd>about {{ e.weight_g }} g</dd></div>
+        {% if draft.parts|length > 1 %}<div><dt>Parts</dt><dd>{{ draft.parts|length }} files, added up</dd></div>
+        {% for pt in draft.parts %}<div class="ai-facts-part"><dt>{{ forloop.counter }}. {{ pt.name|truncatechars:28 }}</dt><dd>{{ pt.size|default:"—" }}</dd></div>{% endfor %}
+        {% elif e.size_text %}<div><dt>Size</dt><dd>{{ e.size_text }}</dd></div>{% endif %}
+        <div><dt>{% if draft.parts|length > 1 %}Total weight{% else %}Weight{% endif %}</dt><dd>about {{ e.weight_g }} g</dd></div>
         <div><dt>Filament</dt><dd>{{ e.grams|floatformat:"-1" }} g {{ e.filament_name }}</dd></div>
         <div><dt>Print time</dt><dd>{{ e.time_text }}</dd></div>
       </dl>

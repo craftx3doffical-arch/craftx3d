@@ -98,6 +98,10 @@ def facts(draft):
         if e.filament_name:
             lines.append(f'Material (filament): {e.filament_name}')
         lines.append(f'Print time: {e.time_text}')
+    if len(draft.parts or []) > 1:
+        lines.append(f'The product is made of {len(draft.parts)} printed parts that go together (list them under In the Box):')
+        lines += [f'- {p["name"]}' + (f' ({p["size"]})' if p.get('size') else '') for p in draft.parts]
+        lines.append('The size above is the largest part along each side; the weight is all parts together.')
     if not draft.previews:
         lines.append('No pictures of the model are available, so go by the name, the notes and the size.')
     return '\n'.join(lines)
@@ -159,7 +163,7 @@ def clean(raw, categories, icons):
     }
 
 
-def with_store_facts(listing, estimate, brand):
+def with_store_facts(listing, estimate, brand, parts=None):
     """Brand from the store and the measured size and weight, so these are never guessed."""
     groups = [dict(g, rows=list(g['rows'])) for g in listing.get('spec_groups', [])]
     general = next((g for g in groups if g['title'].lower() == 'general'), None)
@@ -173,8 +177,10 @@ def with_store_facts(listing, estimate, brand):
             cm = lambda v: f'{v / 10:.1f} cm'
             dims += [{'label': 'Width', 'value': cm(estimate.size_x)}, {'label': 'Depth', 'value': cm(estimate.size_y)},
                      {'label': 'Height', 'value': cm(estimate.size_z)}]
+        if len(parts or []) > 1:
+            dims = [{'label': p['name'][:60], 'value': p['size']} for p in parts[:10] if p.get('size')]
         if estimate.weight_g:
-            dims.append({'label': 'Weight', 'value': f'About {estimate.weight_g} g'})
+            dims.append({'label': 'Weight' if len(parts or []) < 2 else 'Total weight', 'value': f'About {estimate.weight_g} g'})
         if dims:
             groups.insert(groups.index(general) + 1, {'title': 'Dimensions', 'rows': dims})
     return dict(listing, spec_groups=groups)
@@ -292,12 +298,13 @@ def ask(draft, categories, icons, client=None):
 
 
 # ── The background work ──────────────────────────────────────────────────────
-def start(draft_id, file_name=None, data=None, filament_id=None):
-    """Measure (when a file is given) and write the listing, without making the person wait."""
+def start(draft_id, files=None, filament_id=None):
+    """Measure (when files are given) and write the listing, without making the person wait.
+    files: [(file name, bytes)], one per printed part of the product."""
     if RUN_IN_BACKGROUND:
-        threading.Thread(target=_work, args=(draft_id, file_name, data, filament_id), daemon=True).start()
+        threading.Thread(target=_work, args=(draft_id, files, filament_id), daemon=True).start()
     else:
-        _work(draft_id, file_name, data, filament_id)
+        _work(draft_id, files, filament_id)
 
 
 def _set(draft, **fields):
@@ -331,29 +338,52 @@ def _previews(estimate_id, file_name, data):
                 connections.close_all()
 
 
-def _work(draft_id, file_name, data, filament_id):
+MAX_PICTURES = 5
+
+
+def _work(draft_id, files, filament_id):
     from store.models import Category, HIGHLIGHT_ICONS
     from . import model3d, render3d
-    from .costing_views import make_estimate, _default_filament
+    from .costing_views import make_estimate_parts, part_name, _default_filament
     from .models import Filament, PrintCosts, ProductDraft
     with _slots:
         try:
             draft = ProductDraft.objects.get(pk=draft_id)
-            if data is not None:
-                _set(draft, step='Measuring the model')
+            if files:
+                _set(draft, step='Measuring the model' if len(files) == 1 else f'Measuring {len(files)} parts')
+                parts, shots, many = [], [], len(files) > 1
+                for i, (file_name, data) in enumerate(files):
+                    try:
+                        info = model3d.read(file_name, data, keep=KEEP_TRIANGLES if len(shots) < MAX_PICTURES else 0)
+                    except model3d.Unreadable as e:
+                        raise Failed(f'“{file_name[:80]}” could not be read. {e}')
+                    tris = info.pop('tris', None) or []
+                    parts.append((file_name, len(data), info))
+                    if tris and len(shots) < MAX_PICTURES:          # draw now, so only one part's shape is in memory
+                        pics = render3d.previews(tris)
+                        name = (part_name(file_name) or file_name)[:40]
+                        if many and i:
+                            pics = [(f'Part {i + 1}: {name}', jpg) for _, jpg in pics[:1]]
+                        elif many:
+                            pics = [(f'Part 1: {name} ({label.lower()})', jpg) for label, jpg in pics]
+                        shots += [{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics]
+                    tris = None
+                files = data = None
+                filament = Filament.objects.filter(pk=filament_id or 0, is_active=True).first() or _default_filament()
                 try:
-                    info = model3d.read(file_name, data, keep=KEEP_TRIANGLES)
-                    filament = Filament.objects.filter(pk=filament_id or 0, is_active=True).first() or _default_filament()
-                    estimate = make_estimate(info, file_name, len(data), draft.given_name, filament, PrintCosts.current(), draft.created_by)
+                    estimate = make_estimate_parts(parts, draft.given_name, filament, PrintCosts.current(), draft.created_by)
                 except model3d.Unreadable as e:
-                    raise Failed(f'“{file_name[:80]}” could not be read. {e}')
-                data = None
-                _set(draft, step='Drawing the model', estimate=estimate)
-                pics = render3d.previews(info.get('tris') or [])
-                info = None
-                if not pics:
+                    raise Failed(f'“{parts[0][0][:80]}” could not be read. {e}' if not many else f'A part could not be read. {e}')
+                sizes = []
+                if many:
+                    for file_name, _, info in parts:
+                        d = info['size']
+                        sizes.append({'name': (part_name(file_name) or file_name)[:80],
+                                      'size': f'{d[0] / 10:.1f} x {d[1] / 10:.1f} x {d[2] / 10:.1f} cm' if d else ''})
+                _set(draft, step='Drawing the model', estimate=estimate, parts=sizes)
+                shots = shots[:MAX_PICTURES]
+                if not shots:
                     raise Failed('This file has no 3D shape to look at (for example, G-code only). Upload the STL, 3MF or OBJ.')
-                shots = [{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics]
                 _set(draft, previews=shots)
                 type(estimate).objects.filter(pk=estimate.pk).update(previews=shots)
             elif not draft.previews and draft.estimate and draft.estimate.previews:
@@ -363,7 +393,7 @@ def _work(draft_id, file_name, data, filament_id):
             _set(draft, step='Writing the listing')
             categories = list(Category.objects.filter(is_active=True).order_by('name').values_list('name', flat=True))
             from .views import _store_brand
-            listing = with_store_facts(ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS]), draft.estimate, _store_brand())
+            listing = with_store_facts(ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS]), draft.estimate, _store_brand(), draft.parts)
             _set(draft, result=listing, status=ProductDraft.READY, step='', error='', finished_at=timezone.now())
         except Failed as e:
             ProductDraft.objects.filter(pk=draft_id).update(status=ProductDraft.FAILED, step='', error=str(e)[:400], finished_at=timezone.now())

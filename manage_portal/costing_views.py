@@ -92,28 +92,60 @@ def _upload(request, costs):
     return redirect('manage:costing_model', pk=e.pk)
 
 
-def make_estimate(info, file_name, file_size, name, filament, costs, who):
-    """Save what model3d.read() measured. Raises model3d.Unreadable when there is nothing to price."""
-    density = filament.density if filament else Decimal('1.24')
+def _measure(info, density, costs):
+    """Grams, minutes, source and slicer for one file. Raises model3d.Unreadable when there is nothing to price."""
     sliced = info['sliced']
     vol = info['volume'] / 1000 if info['volume'] is not None else None
     area = info['area'] / 100 if info['area'] is not None else None
     if sliced and (sliced['grams'] or sliced['metres']):
         grams = Decimal(str(sliced['grams'])) if sliced['grams'] else Decimal(str(round(model3d.grams_from_metres(sliced['metres'], float(density)), 2)))
         minutes = -(-(sliced['seconds'] or 0) // 60) or calc.minutes_from_grams(grams, costs)
-        source, slicer = 'sliced', sliced['slicer']
-    elif vol:
+        return grams, minutes, 'sliced', sliced['slicer'], vol, area
+    if vol:
         grams = calc.grams_from_model(vol, area, density, costs)
-        minutes, source, slicer = calc.minutes_from_grams(grams, costs), 'model', ''
-    else:
-        raise model3d.Unreadable('It has no filament weight or 3D shape to measure.')
-    size = info['size'] or (None, None, None)
-    name = (name or '').strip()[:200] or file_name.rsplit('.', 1)[0].replace('_', ' ').strip()[:200] or 'Untitled model'
+        return grams, calc.minutes_from_grams(grams, costs), 'model', '', vol, area
+    raise model3d.Unreadable('It has no filament weight or 3D shape to measure.')
+
+
+def part_name(file_name):
+    """“lamp_shade.stl” → “Lamp shade”."""
+    n = ' '.join(file_name.rsplit('.', 1)[0].replace('_', ' ').replace('-', ' ').split())[:200]
+    return n[:1].upper() + n[1:]
+
+
+def make_estimate(info, file_name, file_size, name, filament, costs, who):
+    """Save what model3d.read() measured. Raises model3d.Unreadable when there is nothing to price."""
+    return make_estimate_parts([(file_name, file_size, info)], name, filament, costs, who)
+
+
+def make_estimate_parts(parts, name, filament, costs, who):
+    """One estimate for a product printed as one or more parts: [(file name, size in bytes, info)].
+    Grams, time and weight are added up; the size is the largest part along each side."""
+    density = filament.density if filament else Decimal('1.24')
+    grams, minutes, kinds, sources, slicers, vol, area, tris, closed, dims = Decimal(0), 0, [], set(), [], 0, 0, 0, True, []
+    for file_name, _, info in parts:
+        try:
+            g, m, src, slicer, v, a = _measure(info, density, costs)
+        except model3d.Unreadable as e:
+            raise model3d.Unreadable(f'“{file_name[:80]}”: {e}' if len(parts) > 1 else str(e))
+        grams, minutes = grams + g, minutes + m
+        kinds.append(info['kind']); sources.add(src); slicer and slicers.append(slicer)
+        vol, area, tris = vol + (v or 0), area + (a or 0), tris + info['triangles']
+        closed = closed and info['closed'] is not False
+        if info['size']:
+            dims.append(info['size'])
+    size = tuple(max(d[i] for d in dims) for i in range(3)) if dims else (None, None, None)
+    if len(parts) == 1:
+        closed = parts[0][2]['closed']
+    first = parts[0][0]
+    name = (name or '').strip()[:200] or first.rsplit('.', 1)[0].replace('_', ' ').strip()[:200] or 'Untitled model'
+    note = f'{len(parts)} parts: ' + ', '.join(part_name(f) for f, _, _ in parts) if len(parts) > 1 else ''
     return ModelEstimate.objects.create(
-        name=name, file_name=file_name[:255], file_kind=info['kind'], file_size=file_size, source=source, slicer=slicer,
-        size_x=size[0], size_y=size[1], size_z=size[2], volume_cm3=vol, area_cm2=area, triangles=info['triangles'], closed=info['closed'],
+        name=name, file_name=(first if len(parts) == 1 else f'{first} + {len(parts) - 1} more')[:255], file_kind=kinds[0],
+        file_size=sum(n for _, n, _ in parts), source='sliced' if sources == {'sliced'} else 'model', slicer=slicers[0] if slicers else '',
+        size_x=size[0], size_y=size[1], size_z=size[2], volume_cm3=vol or None, area_cm2=area or None, triangles=tris, closed=closed,
         filament=filament, filament_name=filament.name if filament else '', grams=grams, minutes=minutes,
-        weight_g=max(1, int(grams.to_integral_value())), created_by=who)
+        weight_g=max(1, int(grams.to_integral_value())), note=note[:300], created_by=who)
 
 
 @staff_required

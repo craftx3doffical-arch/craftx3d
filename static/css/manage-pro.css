@@ -2909,3 +2909,23 @@ a.ib-prod:hover { border-color: var(--m-accent); }
 .ai-bar-go form { margin: 0; }
 .m-btn.is-off { opacity: .5; pointer-events: none; }
 @media (max-width: 640px) { .pf-ai-grid { grid-template-columns: 1fr; } }
+
+/* Add with AI: several files */
+.ai-files { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--m-border, #EAECF0); border-radius: 8px; max-height: 230px; overflow: auto; }
+.ai-files li { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; font-size: .84rem; border-top: 1px solid #F2F4F7; }
+.ai-files li:first-child { border-top: 0; }
+.ai-files li b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-files li small { color: var(--m-muted); flex: none; }
+.ai-files li.is-bad b, .ai-files li.is-bad small { color: #B42318; }
+.ai-files-x { flex: none; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--m-muted); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.ai-files-x:hover, .ai-files-x:focus-visible { background: #FEF3F2; color: #B42318; }
+.ai-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 0; padding: 0; border: 0; }
+.ai-mode[hidden], .ai-files[hidden], #aiNameBox[hidden] { display: none; }
+.ai-mode legend { grid-column: 1 / -1; padding: 0; margin-bottom: 8px; font-size: .84rem; font-weight: 600; }
+.ai-mode-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--m-border, #EAECF0); border-radius: 8px; cursor: pointer; background: #fff; }
+.ai-mode-opt input { width: 17px; height: 17px; margin-top: 2px; flex: none; accent-color: var(--m-accent); }
+.ai-mode-opt b { display: block; font-size: .88rem; }
+.ai-mode-opt small { display: block; margin-top: 2px; color: var(--m-muted); font-size: .78rem; line-height: 1.4; }
+.ai-mode-opt:has(input:checked) { border-color: var(--m-accent); box-shadow: 0 0 0 1px var(--m-accent); }
+.ai-facts .ai-facts-part { padding-left: 10px; font-size: .8rem; }
+@media (max-width: 640px) { .ai-mode { grid-template-columns: 1fr; } }
