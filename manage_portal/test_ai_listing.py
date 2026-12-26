@@ -72,12 +72,17 @@ class AddWithAITests(TestCase):
     def setUp(self):
         cache.clear()
         listing_ai.RUN_IN_BACKGROUND = False
+        listing_ai._formats.clear(); listing_ai._tired.clear(); listing_ai._picked.clear()
+        self.slept = []
+        listing_ai._sleep = self.slept.append
         self.owner = self.sign_in('boss', 'owner', {})
         Filament.objects.create(name='PLA', price_per_kg=1000, density=Decimal('1.24'), is_default=True)
         self.desk = Category.objects.create(name='Desk', slug='desk')
 
     def tearDown(self):
         listing_ai.RUN_IN_BACKGROUND = True
+        import time
+        listing_ai._sleep = time.sleep
 
     def sign_in(self, name, role, perms):
         u = StaffUser(username=name, full_name=name.title(), role=role, permissions=perms)
@@ -230,10 +235,11 @@ class AddWithAITests(TestCase):
         d = ProductDraft.objects.get()
         self.assertEqual(d.status, 'failed')
         self.assertIn('has no credit', d.error)
-        with mock.patch('openai.OpenAI', return_value=Fake(limit('rate_limit_exceeded'))):
+        with mock.patch('openai.OpenAI', return_value=Fake(*[limit('rate_limit_exceeded')] * 4)):
             self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
         d.refresh_from_db()
         self.assertIn('too many requests', d.error)
+        self.assertEqual(self.slept, [31, 31, 31])                  # waited three times first
         self.assertTrue(d.can_retry)
         self.assertContains(self.owner.get(f'/manage/products/ai/{d.pk}/'), 'Try again')
         for answer, why in ((('refusal', {}), 'would not write'), (('content_filter', {}), 'would not write'), (('length', {}), 'did not finish'),
@@ -247,6 +253,42 @@ class AddWithAITests(TestCase):
             self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
         d.refresh_from_db()
         self.assertEqual((d.status, len(fake.calls), ModelEstimate.objects.count()), ('ready', 1, 1))   # retry does not measure again
+
+    def gemini_limit(self, body):
+        e = openai.RateLimitError.__new__(openai.RateLimitError)
+        Exception.__init__(e, 'Error code: 429')
+        e.code, e.type, e.body = None, None, body
+        return e
+
+    def test_free_plan_limits_wait_or_switch_model(self):
+        minute = [{'error': {'code': 429, 'status': 'RESOURCE_EXHAUSTED', 'details': [
+            {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'}]},
+            {'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '17s'}]}}]
+        day = [{'error': {'code': 429, 'message': 'You exceeded your current quota', 'details': [
+            {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]}]}}]
+        self.assertEqual(listing_ai.limit_info(self.gemini_limit(minute)), (17.0, False))
+        self.assertEqual(listing_ai.limit_info(self.gemini_limit(day)), (None, True))
+        # this minute's limit: waits as long as Gemini says, then the listing is written
+        fake = Fake(self.gemini_limit(minute), LISTING)
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            self.start(fake)
+        d = ProductDraft.objects.get()
+        self.assertEqual((d.status, self.slept, len(fake.calls)), ('ready', [18], 2))
+        # today's limit: another free model is used, and remembered for the next listing
+        fake = Fake(self.gemini_limit(day), LISTING, LISTING)
+        fake.models = SimpleNamespace(list=lambda: [SimpleNamespace(id='models/gemini-test'), SimpleNamespace(id='models/gemini-3.0-flash-lite')])
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            self.start(fake)
+            self.start(fake)
+        self.assertEqual([c['model'] for c in fake.calls], ['gemini-test', 'gemini-3.0-flash-lite', 'gemini-3.0-flash-lite'])
+        self.assertEqual(ProductDraft.objects.filter(status='ready').count(), 3)
+        # no other model left: says when it starts again
+        listing_ai._tired.clear()
+        fake = Fake(self.gemini_limit(day))
+        fake.models = SimpleNamespace(list=lambda: [SimpleNamespace(id='models/gemini-test')])
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            self.start(fake)
+        self.assertIn('limit for today is used up', ProductDraft.objects.latest('pk').error)
 
     def test_services_that_do_not_take_strict_json(self):
         def refused():
@@ -263,6 +305,12 @@ class AddWithAITests(TestCase):
         self.assertEqual((first['response_format']['type'], second['response_format']['type'], 'response_format' in third), ('json_schema', 'json_object', False))
         self.assertEqual((third['model'], third['max_tokens']), ('gemini-test', 8000))
         self.assertIn('follows this JSON Schema', third['messages'][1]['content'][-1]['text'])
+        fake = Fake(LISTING)
+        fake.text = json.dumps(LISTING)
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            self.start(fake)
+        self.assertEqual(['response_format' in c for c in fake.calls], [False])     # not asked again in ways it refused
+        listing_ai._formats.clear()
         with mock.patch('openai.OpenAI', return_value=Fake(refused(), refused(), refused())):
             self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
         d.refresh_from_db()

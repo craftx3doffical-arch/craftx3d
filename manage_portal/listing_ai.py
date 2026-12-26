@@ -12,7 +12,9 @@ product form, so staff additions still go to the owner for approval.
 import base64
 import json
 import logging
+import re
 import threading
+import time
 
 from django.conf import settings
 from django.db import connections
@@ -23,6 +25,9 @@ log = logging.getLogger(__name__)
 KEEP_TRIANGLES = 60000          # enough detail for the preview pictures
 RUN_IN_BACKGROUND = True        # tests run the work straight away
 _slots = threading.BoundedSemaphore(2)   # at most two models are worked on at once
+_ai_lock = threading.Lock()               # one AI request at a time: free plans allow only a few a minute
+_sleep = time.sleep                       # tests swap this, so they do not wait
+WAITS, MAX_WAIT = 3, 65                   # "too many requests": wait up to 3 times, at most 65 s each
 
 SYSTEM = """You write product listings for CraftX3D, an Indian online store that sells 3D-printed home decor, gifts and useful items. Listings follow the style of Amazon India and Flipkart: a clear title, short key highlights, grouped specifications and honest notes.
 
@@ -196,6 +201,23 @@ def _json(text):
 
 
 _picked = {}          # model name the service said it does not have → the one used instead
+_formats = {}         # (service, model) → the first answer format that worked, so failing ones are not asked again
+_tired = {}           # model → time its daily free limit was used up (tried again after an hour)
+
+
+def limit_info(e):
+    """From a "too many requests" error: seconds to wait (or None), and whether it is the limit for the day."""
+    bits = [getattr(e, 'body', None), getattr(e, 'message', None), str(e)]
+    resp = getattr(e, 'response', None)
+    after = None
+    try:
+        after = float(resp.headers.get('retry-after')) if resp is not None and resp.headers.get('retry-after') else None
+    except (TypeError, ValueError, AttributeError):
+        pass
+    text = ' '.join(json.dumps(b) if isinstance(b, (dict, list)) else str(b) for b in bits if b)
+    m = re.search(r'retryDelay\W*(\d+(?:\.\d+)?)s', text) or re.search(r'retry in (\d+(?:\.\d+)?) ?s', text, re.I)
+    daily = bool(re.search(r'per ?day', text, re.I))
+    return (float(m.group(1)) if m else after), daily
 
 
 def pick_model(names, gone):
@@ -220,12 +242,23 @@ def pick_model(names, gone):
     return None
 
 
+def _other_model(client, model):
+    """Another model to use while this one's daily limit is used up, or None."""
+    try:
+        names = [m.id for m in client.models.list()]
+    except Exception:
+        log.warning('Add with AI: could not list the models')
+        return None
+    names = [n for n in names if n.split('/', 1)[-1] not in _tired]
+    return pick_model(names, model)
+
+
 def ask(draft, categories, icons, client=None):
     """Ask the AI (Gemini, OpenAI…) for the listing. Returns the cleaned listing or raises Failed."""
     import openai
     who, model = settings.AI_PROVIDER, settings.AI_MODEL
     model = _picked.get(model, model)
-    client = client or openai.OpenAI(api_key=settings.AI_API_KEY, base_url=settings.AI_BASE_URL, timeout=180, max_retries=2)
+    client = client or openai.OpenAI(api_key=settings.AI_API_KEY, base_url=settings.AI_BASE_URL, timeout=180, max_retries=1)
     content = []
     for p in draft.previews:
         content.append({'type': 'text', 'text': f"{p['label']} view of the 3D model:"})
@@ -236,17 +269,25 @@ def ask(draft, categories, icons, client=None):
     formats = [{'type': 'json_schema', 'json_schema': {'name': 'product_listing', 'strict': True, 'schema': schema}},
                {'type': 'json_object'}, None]
     limit = {'max_completion_tokens': 8000} if who == 'OpenAI' else {'max_tokens': 8000}
-    resp, swapped, queue = None, False, list(formats)
+    known = _formats.get((who, model))
+    resp, swapped, waits, queue = None, False, 0, list(formats[known:] if known else formats)
+    rested = [m for m, t in _tired.items() if time.time() - t > 3600]
+    for m in rested:
+        _tired.pop(m, None)
+    if model in _tired:
+        model = _other_model(client, model) or model
     while queue:
         fmt = queue.pop(0)
         text = ask_text if fmt and fmt['type'] == 'json_schema' else (
             ask_text + '\n\nAnswer with only one JSON object, no other text, that follows this JSON Schema:\n' + json.dumps(schema))
         extra = {'response_format': fmt} if fmt else {}
         try:
-            resp = client.chat.completions.create(
-                model=model, **limit, **extra,
-                messages=[{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': content + [{'type': 'text', 'text': text}]}],
-            )
+            with _ai_lock:
+                resp = client.chat.completions.create(
+                    model=model, **limit, **extra,
+                    messages=[{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': content + [{'type': 'text', 'text': text}]}],
+                )
+            _formats[(who, model)] = formats.index(fmt)
             break
         except openai.BadRequestError as e:
             log.warning('Add with AI: %s refused the request (%s): %s', who, fmt and fmt['type'], e)
@@ -271,7 +312,26 @@ def ask(draft, categories, icons, client=None):
         except openai.RateLimitError as e:
             if getattr(e, 'code', None) == 'insufficient_quota' or getattr(e, 'type', None) == 'insufficient_quota':
                 raise Failed(f'The {who} account has no credit. Add credit, or use a free Gemini key (GEMINI_API_KEY), then click Try again.')
-            raise Failed(f'The AI is busy right now (too many requests{", free plan limit" if who == "Gemini" else ""}). Wait a minute, then click Try again.')
+            wait, daily = limit_info(e)
+            if daily:
+                _tired[model] = time.time()
+                other = _other_model(client, model)
+                if other:
+                    log.warning('Add with AI: the daily limit of %s is used up, using %s for now', model, other)
+                    model = other
+                    queue.insert(0, fmt)
+                    continue
+                raise Failed(f'The {"free " if who == "Gemini" else ""}{who} limit for today is used up. It starts again at midnight California time '
+                             '(1:30 PM India time, or 12:30 PM from March to early November). Try again then, or turn on billing for the key to get higher limits.')
+            if waits < WAITS:
+                waits += 1
+                secs = min(MAX_WAIT, max(5, int(wait or 30) + 1))
+                _set(draft, step=f'Waiting {secs} s for the AI (free plan limit), then trying again')
+                _sleep(secs)
+                _set(draft, step='Writing the listing')
+                queue.insert(0, fmt)
+                continue
+            raise Failed(f'The AI is busy right now (too many requests{", free plan limit" if who == "Gemini" else ""}). Wait a few minutes, then click Try again.')
         except openai.APIConnectionError:
             raise Failed('The AI could not be reached. Check the internet connection and try again.')
         except openai.APIStatusError as e:
