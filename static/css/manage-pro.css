@@ -2929,3 +2929,16 @@ a.ib-prod:hover { border-color: var(--m-accent); }
 .ai-mode-opt:has(input:checked) { border-color: var(--m-accent); box-shadow: 0 0 0 1px var(--m-accent); }
 .ai-facts .ai-facts-part { padding-left: 10px; font-size: .8rem; }
 @media (max-width: 640px) { .ai-mode { grid-template-columns: 1fr; } }
+
+/* Print costs → Use on a product: search */
+.pc-pick { position: relative; margin-bottom: 8px; }
+.pc-pick[hidden], .pc-use-f select[hidden], .pc-pick-list[hidden], .pc-pick-msg[hidden] { display: none; }
+.pc-pick input { width: 100%; }
+.pc-pick-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid var(--m-border, #EAECF0); border-radius: 8px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); max-height: 300px; overflow: auto; }
+.pc-pick-list li { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.pc-pick-list li b { display: block; font-size: .86rem; font-weight: 500; color: #101828; }
+.pc-pick-list li small { display: block; font-size: .76rem; color: var(--m-muted); }
+.pc-pick-list li:hover, .pc-pick-list li.is-at { background: #F9FAFB; }
+.pc-pick-list li.is-on b { color: var(--m-accent); font-weight: 600; }
+.pc-pick-list li.is-none { cursor: default; color: var(--m-muted); font-size: .84rem; }
+.pc-pick-msg { margin: 6px 0 0; font-size: .8rem; color: #B42318; }
