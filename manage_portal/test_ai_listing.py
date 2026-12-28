@@ -260,6 +260,32 @@ class AddWithAITests(TestCase):
         e.code, e.type, e.body = None, None, body
         return e
 
+    def test_overloaded_service_waits_then_tries_another_model(self):
+        def err(code, cls=openai.InternalServerError):
+            e = cls.__new__(cls)
+            Exception.__init__(e, f'Error code: {code}')
+            e.status_code, e.body = code, {'error': {'code': code, 'message': 'The model is overloaded.', 'status': 'UNAVAILABLE'}}
+            return e
+        fake = Fake(err(503), err(503), err(503), err(503), LISTING)
+        fake.models = SimpleNamespace(list=lambda: [SimpleNamespace(id='models/gemini-test'), SimpleNamespace(id='models/gemini-3.0-flash-lite')])
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            self.start(fake)
+        d = ProductDraft.objects.get()
+        self.assertEqual((d.status, self.slept), ('ready', [10, 20, 30]))
+        self.assertEqual([c['model'] for c in fake.calls], ['gemini-test'] * 4 + ['gemini-3.0-flash-lite'])
+        fake = Fake(*[err(503)] * 6)
+        fake.models = SimpleNamespace(list=lambda: [SimpleNamespace(id='models/gemini-test'), SimpleNamespace(id='models/gemini-3.0-flash-lite')])
+        with override_settings(AI_PROVIDER='Gemini', AI_MODEL='gemini-test'):
+            with mock.patch('openai.OpenAI', return_value=fake):
+                self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
+        d.refresh_from_db()
+        self.assertIn('Gemini is overloaded right now (error 503)', d.error)
+        self.assertEqual(len(fake.calls), 6)                         # 4 on the first model, 2 on the other, then stops
+        with mock.patch('openai.OpenAI', return_value=Fake(err(418, openai.APIStatusError))):
+            self.owner.post(f'/manage/products/ai/{d.pk}/retry/')
+        d.refresh_from_db()
+        self.assertIn('(OpenAI error 418)', d.error)
+
     def test_free_plan_limits_wait_or_switch_model(self):
         minute = [{'error': {'code': 429, 'status': 'RESOURCE_EXHAUSTED', 'details': [
             {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'}]},

@@ -258,7 +258,7 @@ def ask(draft, categories, icons, client=None):
     import openai
     who, model = settings.AI_PROVIDER, settings.AI_MODEL
     model = _picked.get(model, model)
-    client = client or openai.OpenAI(api_key=settings.AI_API_KEY, base_url=settings.AI_BASE_URL, timeout=180, max_retries=1)
+    client = client or openai.OpenAI(api_key=settings.AI_API_KEY, base_url=settings.AI_BASE_URL, timeout=120, max_retries=1)
     content = []
     for p in draft.previews:
         content.append({'type': 'text', 'text': f"{p['label']} view of the 3D model:"})
@@ -270,7 +270,7 @@ def ask(draft, categories, icons, client=None):
                {'type': 'json_object'}, None]
     limit = {'max_completion_tokens': 8000} if who == 'OpenAI' else {'max_tokens': 8000}
     known = _formats.get((who, model))
-    resp, swapped, waits, queue = None, False, 0, list(formats[known:] if known else formats)
+    resp, swapped, overloaded, waits, queue = None, False, False, 0, list(formats[known:] if known else formats)
     rested = [m for m, t in _tired.items() if time.time() - t > 3600]
     for m in rested:
         _tired.pop(m, None)
@@ -332,11 +332,30 @@ def ask(draft, categories, icons, client=None):
                 queue.insert(0, fmt)
                 continue
             raise Failed(f'The AI is busy right now (too many requests{", free plan limit" if who == "Gemini" else ""}). Wait a few minutes, then click Try again.')
+        except openai.APITimeoutError:                           # the client already asked twice
+            raise Failed(f'{who} took too long to answer. Try again in a few minutes.')
         except openai.APIConnectionError:
             raise Failed('The AI could not be reached. Check the internet connection and try again.')
         except openai.APIStatusError as e:
-            log.warning('Add with AI: API error %s', e.status_code)
-            raise Failed('The AI had a problem. Try again in a minute.')
+            code = getattr(e, 'status_code', None) or 0
+            log.warning('Add with AI: %s error %s with %s: %s', who, code, model, str(getattr(e, 'body', '') or e)[:500])
+            if code >= 500 or code == 408:                       # busy or overloaded: wait, then try another model
+                if waits < WAITS:
+                    waits += 1
+                    secs = 10 * waits
+                    _set(draft, step=f'{who} is busy. Waiting {secs} s, then trying again')
+                    _sleep(secs)
+                    _set(draft, step='Writing the listing')
+                    queue.insert(0, fmt)
+                    continue
+                other = None if overloaded else _other_model(client, model)
+                if other:
+                    log.warning('Add with AI: %s keeps failing, using %s for this listing', model, other)
+                    model, overloaded, waits = other, True, WAITS - 1
+                    queue.insert(0, fmt)
+                    continue
+                raise Failed(f'{who} is overloaded right now (error {code}). This is on their side. Try again in a few minutes.')
+            raise Failed(f'The AI had a problem ({who} error {code}). Try again in a minute. If it keeps happening, tell the developer this number.')
     choice = resp.choices[0] if resp.choices else None
     if not choice:
         raise Failed('The AI answer was empty. Try again.')
