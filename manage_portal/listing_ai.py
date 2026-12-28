@@ -33,6 +33,8 @@ SYSTEM = """You write product listings for CraftX3D, an Indian online store that
 
 You receive the seller's product name, their notes, facts measured from the 3D file, the store's categories and, when available, two grey preview renders of the 3D model. The renders only show the shape. They do not show colour, finish or real size, and they are not product photos.
 
+The seller's notes come first. They are facts from the seller, written in any style or language. Use every detail in them (how many pieces are in a pack, colour, size, use, who it is for, what is included) in the title, highlights, specifications, In the Box and description, and never write something that disagrees with them. When the notes say a pack or set has several pieces, the title says so (e.g. "Pack of 4"), Sales Package says e.g. "4 x Coaster", the highlights and description mention it, and the measured size is the size of one piece.
+
 Write a listing that a shopper can trust:
 - State only what the name, the notes, the measured facts or the pictures support. If something is not known, leave it out.
 - Mention a colour only if the notes give one.
@@ -42,14 +44,14 @@ Write a listing that a shopper can trust:
 - Simple Indian English. Plain text only: no markdown, no emojis, no ALL CAPS, no exclamation marks.
 
 The fields:
-- title: what it is, then its key detail (size, use, pack), at most 80 characters, e.g. "Spiral Ribbed Flower Vase for Dry Flowers, 15 cm".
+- title: what it is, then its key detail (pack size from the notes, size, use), at most 80 characters, e.g. "Spiral Ribbed Flower Vase for Dry Flowers, 15 cm".
 - looks_like: one short sentence on what you see in the renders (or "No pictures" when there are none), so the seller can confirm you recognised the object.
 - category: the store category that fits best, or an empty string when none fits.
 - short_description: two or three sentences shown next to the price.
 - highlights: four to six lines, each under 110 characters, each with the best matching icon.
 - spec_groups: specification groups with label and value rows, in this order:
   "General" with Model Name, Material, Colour (only when known), Finish, Shape or Type;
-  "In the Box" with Sales Package, e.g. "1 x Flower Vase";
+  "In the Box" with Sales Package: how many of what, from the notes or the parts (e.g. "1 x Flower Vase", "4 x Coaster");
   "Product Details" with Suitable For, Ideal Usage, Care Instructions, and other useful facts.
   Do not write Brand or a Dimensions group: they are added from the store and the measured file.
 - generic_name: the plain kind of product, e.g. "Flower Vase", for the manufacturer details.
@@ -265,6 +267,8 @@ def ask(draft, categories, icons, client=None):
         content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + p['jpg']}})
     schema = _schema(categories, icons)
     ask_text = facts(draft) + '\n\nStore categories: ' + (', '.join(categories) or 'none yet') + '\n\nWrite the product listing.'
+    if draft.notes:
+        ask_text += f' Follow the seller notes exactly: {draft.notes}'
     # Strict JSON first; a service that does not take it gets plain JSON, then the schema as words.
     formats = [{'type': 'json_schema', 'json_schema': {'name': 'product_listing', 'strict': True, 'schema': schema}},
                {'type': 'json_object'}, None]

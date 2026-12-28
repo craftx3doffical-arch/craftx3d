@@ -107,12 +107,14 @@ class AddWithAITests(TestCase):
         # what the AI was asked
         kw = fake.calls[0]
         fmt = kw['response_format']
+        self.assertIn('The seller\'s notes come first', kw['messages'][0]['content'])
         self.assertEqual((kw['model'], fmt['type'], fmt['json_schema']['strict'], kw['messages'][0]['role']), ('gpt-test', 'json_schema', True, 'system'))
         self.assertEqual(fmt['json_schema']['schema']['properties']['category']['enum'], ['', 'Desk'])
         parts = kw['messages'][1]['content']
         self.assertEqual([p['image_url']['url'][:23] for p in parts if p['type'] == 'image_url'], ['data:image/jpeg;base64,'] * 2)
         text = parts[-1]['text']
-        for bit in ('Product name from the seller: Cube', 'Seller notes: Matte black', 'Size: 2.0 x 2.0 x 2.0 cm', 'about 4 g', 'Material (filament): PLA', 'Store categories: Desk'):
+        for bit in ('Product name from the seller: Cube', 'Seller notes: Matte black', 'Size: 2.0 x 2.0 x 2.0 cm', 'about 4 g', 'Material (filament): PLA', 'Store categories: Desk',
+                    'Follow the seller notes exactly: Matte black'):
             self.assertIn(bit, text)
         # tidied answer, with the store's brand and the measured size put in by us
         res = d.result
