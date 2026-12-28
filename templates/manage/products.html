@@ -32,7 +32,7 @@
     {% if sort != 'new' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     {% if view_mode == 'grid' %}<input type="hidden" name="view" value="grid">{% endif %}
     <span class="op-search-ico">{% icon "search" %}</span>
-    <input type="search" name="q" value="{{ search }}" placeholder="Search by product name, link name or category…" aria-label="Search products">
+    <input type="search" name="q" value="{{ search }}" placeholder="Search by product name, model name, link name or category…" aria-label="Search products">
     {% if search %}<a href="?{% if tab %}tab={{ tab }}{% endif %}" class="op-search-clear" aria-label="Clear search">✕</a>{% endif %}
     <button type="submit" class="m-btn m-btn-primary">Search</button>
   </form>
@@ -101,6 +101,7 @@
                 {% with img=p.main_image %}{% if img %}<img src="{{ img.image.url }}" alt="" loading="lazy">{% else %}<span class="oc-noimg">{% icon "box" %}</span>{% endif %}{% endwith %}
                 <span class="pc-prod-t">
                   <b>{{ p.name }}</b>
+                  {% if p.model_name %}<span class="pc-model">Model: {{ p.model_name|truncatechars:50 }}</span>{% endif %}
                   <small>
                     {% if not p.is_active %}<span class="pc-tag pc-tag-off">Hidden</span>{% endif %}
                     {% if p.is_featured %}<span class="pc-tag pc-tag-feat">Featured</span>{% endif %}
@@ -149,6 +150,7 @@
       <div class="pc-tile-b">
         <span class="pc-tile-cat">{{ p.category.name|default:"No category" }}</span>
         <a href="{% url 'manage:product_edit' p.pk %}" class="pc-tile-name">{{ p.name }}</a>
+        {% if p.model_name %}<span class="pc-model">Model: {{ p.model_name|truncatechars:40 }}</span>{% endif %}
         <div class="pc-price"><b>₹{{ p.base_price|floatformat:"-2" }}</b>{% if p.discount_percent %} <small><s>₹{{ p.compare_price|floatformat:"-2" }}</s></small>{% endif %}</div>
         <div class="pc-tile-meta">
           <span class="pc-stock is-{{ p.state }}">{% if p.state == 'mto' %}Made to order{% elif p.state == 'out' %}Out of stock{% else %}{{ p.stock }} <i>{% if p.state == 'low' %}low{% else %}in stock{% endif %}</i>{% endif %}</span>

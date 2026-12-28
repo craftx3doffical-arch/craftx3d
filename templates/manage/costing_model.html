@@ -101,10 +101,10 @@
           {% csrf_token %}
           <label for="pcProd" id="pcProdL">Or an existing product</label>
           <div class="pc-pick" id="pcPick" hidden>
-            <input type="search" id="pcFind" class="m-field" placeholder="Search products by name or category…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pcList" aria-labelledby="pcProdL">
+            <input type="search" id="pcFind" class="m-field" placeholder="Search by product name, model name or category…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pcList" aria-labelledby="pcProdL">
             <ul class="pc-pick-list" id="pcList" role="listbox" hidden></ul>
           </div>
-          <div><select name="product" id="pcProd" class="m-field m-field-select"><option value="">Choose a product…</option>{% for p in products %}<option value="{{ p.pk }}" data-cat="{{ p.category.name|default:'' }}" data-price="{{ p.base_price|floatformat:'-2g' }}"{% if not p.is_active %} data-off="1"{% endif %}{% if p.pk == e.product_id %} selected{% endif %}>{{ p.name|truncatechars:60 }}</option>{% endfor %}</select>
+          <div><select name="product" id="pcProd" class="m-field m-field-select"><option value="">Choose a product…</option>{% for p in products %}<option value="{{ p.pk }}" data-cat="{{ p.category.name|default:'' }}" data-model="{{ p.model_name }}" data-price="{{ p.base_price|floatformat:'-2g' }}"{% if not p.is_active %} data-off="1"{% endif %}{% if p.pk == e.product_id %} selected{% endif %}>{{ p.name|truncatechars:60 }}</option>{% endfor %}</select>
           <button type="submit" class="m-btn m-btn-outline" id="pcUse">Use</button></div>
           <p class="pc-pick-msg" id="pcMsg" hidden role="alert">Choose a product from the list first.</p>
         </form>
@@ -128,7 +128,7 @@
   var sel = document.getElementById('pcProd'); if (!sel) return;
   var pick = document.getElementById('pcPick'), find = document.getElementById('pcFind'), list = document.getElementById('pcList'), msg = document.getElementById('pcMsg');
   var items = Array.prototype.slice.call(sel.options, 1).map(function (o) {
-    return { v: o.value, name: o.textContent, cat: o.dataset.cat || '', price: o.dataset.price || '', off: !!o.dataset.off };
+    return { v: o.value, name: o.textContent, model: o.dataset.model || '', cat: o.dataset.cat || '', price: o.dataset.price || '', off: !!o.dataset.off };
   });
   var shown = [], at = -1;
   pick.hidden = false; sel.hidden = true;
@@ -137,7 +137,7 @@
   function draw() {
     var q = words(find.value), chosen = sel.value && find.value === (sel.options[sel.selectedIndex] || {}).textContent;
     shown = items.filter(function (it) {
-      var hay = (it.name + ' ' + it.cat).toLowerCase();
+      var hay = (it.name + ' ' + it.model + ' ' + it.cat).toLowerCase();
       return chosen || q.every(function (w) { return hay.indexOf(w) > -1; });
     }).slice(0, 8);
     list.innerHTML = ''; at = -1;
@@ -145,7 +145,7 @@
       var li = document.createElement('li'), b = document.createElement('b'), sm = document.createElement('small');
       li.id = 'pcOpt' + i; li.setAttribute('role', 'option');
       b.textContent = it.name;
-      sm.textContent = [it.cat, it.price ? '₹' + it.price : '', it.off ? 'Hidden from store' : ''].filter(Boolean).join(' · ');
+      sm.textContent = [it.model ? 'Model: ' + it.model : '', it.cat, it.price ? '₹' + it.price : '', it.off ? 'Hidden from store' : ''].filter(Boolean).join(' · ');
       li.appendChild(b); li.appendChild(sm);
       if (it.v === sel.value) li.className = 'is-on';
       li.addEventListener('mousedown', function (e) { e.preventDefault(); choose(it); });

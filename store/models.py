@@ -92,6 +92,20 @@ CUSTOMIZATION_TYPE_CHOICES = [
 ]
 
 
+MODEL_NAME_LABELS = ('model name', 'model', 'model number', 'model no', 'model no.')
+
+
+def model_name_of(spec_groups):
+    """The value of the first "Model Name" row in the specifications, or ''."""
+    for g in spec_groups if isinstance(spec_groups, list) else []:
+        for row in (g.get('rows') or []) if isinstance(g, dict) else []:
+            if isinstance(row, dict) and ' '.join(str(row.get('label', '')).split()).lower() in MODEL_NAME_LABELS:
+                value = ' '.join(str(row.get('value', '')).split())
+                if value:
+                    return value[:200]
+    return ''
+
+
 class Product(models.Model):
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=255, unique=True, blank=True)
@@ -228,6 +242,8 @@ class Product(models.Model):
     show_specs = models.BooleanField(default=False)
     specs_title = models.CharField(max_length=60, default='Specifications', blank=True)
     spec_groups = models.JSONField(default=list, blank=True, help_text='List of {title, rows: [{label, value}]}')
+    model_name = models.CharField(max_length=200, blank=True, db_index=True, editable=False,
+                                  help_text='Copied from the "Model Name" row of the specifications when saved, for search.')
     show_manufacturer = models.BooleanField(default=False)
     manufacturer_title = models.CharField(max_length=60, default='Manufacturer info', blank=True)
     manufacturer_rows = models.JSONField(default=list, blank=True, help_text='List of {label, value}')
@@ -252,6 +268,10 @@ class Product(models.Model):
                 slug = f"{base_slug}-{counter}"
                 counter += 1
             self.slug = slug
+        self.model_name = model_name_of(self.spec_groups)
+        fields = kwargs.get('update_fields')
+        if fields is not None and 'spec_groups' in fields and 'model_name' not in fields:
+            kwargs['update_fields'] = list(fields) + ['model_name']
         super().save(*args, **kwargs)
 
     def __str__(self):

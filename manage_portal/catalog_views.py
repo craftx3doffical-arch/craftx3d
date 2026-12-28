@@ -68,7 +68,7 @@ STOCK_FILTERS = {
 
 def _search(qs, q):
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q) | Q(category__name__icontains=q))
+        qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q) | Q(category__name__icontains=q) | Q(model_name__icontains=q))
     return qs
 
 

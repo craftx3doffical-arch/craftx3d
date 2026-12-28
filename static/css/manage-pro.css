@@ -2942,3 +2942,6 @@ a.ib-prod:hover { border-color: var(--m-accent); }
 .pc-pick-list li.is-on b { color: var(--m-accent); font-weight: 600; }
 .pc-pick-list li.is-none { cursor: default; color: var(--m-muted); font-size: .84rem; }
 .pc-pick-msg { margin: 6px 0 0; font-size: .8rem; color: #B42318; }
+
+/* Model name under a product */
+.pc-model { display: block; margin-top: 1px; font-size: .76rem; color: var(--m-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

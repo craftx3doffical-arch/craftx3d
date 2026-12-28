@@ -394,7 +394,7 @@ document.querySelectorAll('.sidebar-link').forEach(function(link) {
 (function () {
   var f = document.getElementById('mSearchForm'), s = document.getElementById('mSearchScope');
   if (!f || !s) return;
-  var ph = { Orders: 'Search by order ID, name, phone…', Products: 'Search products by name…', Customers: 'Search by name, email, phone…' };
+  var ph = { Orders: 'Search by order ID, name, phone…', Products: 'Search products by name or model name…', Customers: 'Search by name, email, phone…' };
   var inp = f.querySelector('input[name="q"]');
   function sync() { f.action = s.value; inp.placeholder = ph[s.options[s.selectedIndex].text] || ''; }
   s.addEventListener('change', sync); sync();

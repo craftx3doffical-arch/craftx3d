@@ -58,7 +58,8 @@ def costing(request):
     q = request.GET.get('q', '').strip()
     qs = ModelEstimate.objects.select_related('filament', 'product').defer('previews')
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(file_name__icontains=q) | Q(product__name__icontains=q))
+        qs = qs.filter(Q(name__icontains=q) | Q(file_name__icontains=q) | Q(note__icontains=q) | Q(product__name__icontains=q)
+                       | Q(product__model_name__icontains=q))
     page = Paginator(qs, 25).get_page(request.GET.get('page'))
     for e in page.object_list:
         e.bill = calc.price(e, costs)
@@ -179,7 +180,7 @@ def costing_model(request, pk):
     current = calc.at_price(e.product.base_price, bill, costs) if e.product else None
     return render(request, 'manage/costing_model.html', {
         'e': e, 'bill': bill, 'costs': costs, 'filaments': Filament.objects.all(), 'errors': errors, 'edit': _level(request),
-        'current': current, 'here': 'models', 'products': Product.objects.select_related('category').only('pk', 'name', 'base_price', 'is_active', 'category__name').order_by('name'),
+        'current': current, 'here': 'models', 'products': Product.objects.select_related('category').only('pk', 'name', 'model_name', 'base_price', 'is_active', 'category__name').order_by('name'),
         'hours': e.minutes // 60, 'mins': e.minutes % 60, 'can_products': access.level_for(current_staff(request), 'products'),
     })
 

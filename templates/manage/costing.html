@@ -53,7 +53,7 @@
 <div class="m-card tm-card">
   <div class="tm-card-head">
     <div><b>Your models</b> <span class="tm-card-sub">{{ total }} measured</span></div>
-    <form method="get" class="pc-search"><input type="search" name="q" class="m-field" value="{{ search }}" placeholder="Search models or products" aria-label="Search models"></form>
+    <form method="get" class="pc-search"><input type="search" name="q" class="m-field" value="{{ search }}" placeholder="Search models, files, products or model names" aria-label="Search models"></form>
   </div>
   <div class="m-table-wrap">
     <table class="m-table tm-table pc-table">
@@ -68,7 +68,7 @@
           <td data-l="Print time" class="tm-num"><div>{{ e.time_text }}</div></td>
           <td data-l="Cost" class="tm-num"><div>₹{{ e.bill.cost|floatformat:"2g" }}</div></td>
           <td data-l="Price" class="tm-num"><div><b>₹{{ e.bill.price|floatformat:"0g" }}</b><small class="pc-sub">profit ₹{{ e.bill.profit|floatformat:"0g" }}</small></div></td>
-          <td data-l="Product"><div>{% if e.product %}<a href="{% url 'manage:product_edit' e.product.pk %}">{{ e.product.name|truncatechars:28 }}</a>{% else %}<span class="tm-muted">Not linked</span>{% endif %}</div></td>
+          <td data-l="Product"><div>{% if e.product %}<a href="{% url 'manage:product_edit' e.product.pk %}">{{ e.product.name|truncatechars:28 }}</a>{% if e.product.model_name %}<small class="pc-sub">Model: {{ e.product.model_name|truncatechars:28 }}</small>{% endif %}{% else %}<span class="tm-muted">Not linked</span>{% endif %}</div></td>
           {% if edit == 'edit' or edit == 'full' %}<td class="cm-act"><div>
             <a href="{% url 'manage:costing_model' e.pk %}" class="m-btn m-btn-outline m-btn-sm" title="Edit {{ e.name }}">{% icon "pen" %} Edit</a>
             <button type="button" class="m-btn m-btn-outline m-btn-sm cm-del" data-url="{% url 'manage:costing_model_delete' e.pk %}" data-name="{{ e.name }}" title="Remove {{ e.name }}">{% icon "trash" %}<span class="sr-only">Remove</span></button>
