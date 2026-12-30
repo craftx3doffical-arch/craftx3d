@@ -471,6 +471,40 @@ class AddWithAITests(TestCase):
         self.assertIn('broken.stl', d.error)
         self.assertFalse(ModelEstimate.objects.exists())
 
+    def test_uploads_wait_on_disk_and_are_deleted(self):
+        import glob, os, tempfile
+        before = set(glob.glob(os.path.join(tempfile.gettempdir(), 'cx3d-*.part')))
+        seen = []
+        real = listing_ai.start
+
+        def spy(pk, files=None, filament_id=None):
+            seen.extend((name, data, os.path.exists(data)) for name, data in files or [])
+            return real(pk, files, filament_id)
+        with mock.patch.object(listing_ai, 'start', spy):
+            self.several(Fake(LISTING), ['a.stl', 'b.stl'], name='Two', mode='parts')
+            with mock.patch('openai.OpenAI', return_value=Fake(LISTING)):        # a part that cannot be read
+                self.owner.post('/manage/products/ai/', {'model': [SimpleUploadedFile('good.stl', stl()), SimpleUploadedFile('broken.stl', b'solid x\nendsolid')],
+                                                         'name': 'Bad', 'licence_ok': 'on'})
+        self.assertEqual([(n, isinstance(d, str), there) for n, d, there in seen],
+                         [('a.stl', True, True), ('b.stl', True, True), ('good.stl', True, True), ('broken.stl', True, True)])
+        self.assertEqual(set(glob.glob(os.path.join(tempfile.gettempdir(), 'cx3d-*.part'))), before)   # all removed
+        self.assertEqual(sorted(ProductDraft.objects.values_list('given_name', 'status')), [('Bad', 'failed'), ('Two', 'ready')])
+
+    def test_one_model_is_measured_at_a_time(self):
+        self.assertTrue(listing_ai._slots.acquire(blocking=False))
+        self.assertFalse(listing_ai._slots.acquire(blocking=False))           # only one slot
+        try:
+            with mock.patch.object(listing_ai._slots, 'acquire', return_value=False):
+                r = self.owner.post('/manage/print-costs/', {'model': SimpleUploadedFile('Cube.stl', stl())}, follow=True)
+            self.assertContains(r, 'Another 3D model is being measured right now')
+            self.assertFalse(ModelEstimate.objects.exists())
+        finally:
+            listing_ai._slots.release()
+        r = self.owner.post('/manage/print-costs/', {'model': SimpleUploadedFile('Cube.stl', stl())})
+        self.assertEqual(len(ModelEstimate.objects.get().previews), 2)        # pictures drawn from the one reading
+        self.assertTrue(listing_ai._slots.acquire(blocking=False))           # and the slot was given back
+        listing_ai._slots.release()
+
     def test_previews_are_small_jpegs(self):
         from manage_portal import model3d
         pics = render3d.previews(model3d.read('a.stl', stl(), keep=listing_ai.KEEP_TRIANGLES)['tris'])

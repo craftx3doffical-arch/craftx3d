@@ -16,7 +16,7 @@ from xml.etree import ElementTree as ET
 MAX_BYTES = 40 * 1024 * 1024           # biggest upload
 MAX_UNZIPPED = 250 * 1024 * 1024       # what a 3MF may unpack to, against zip bombs
 MAX_TRIANGLES = 2_500_000
-CHECK_CLOSED_UP_TO = 400_000           # checking every edge costs memory, so big models skip it
+CHECK_CLOSED_UP_TO = 100_000           # checking every edge costs memory (about 50 MB here), so bigger models skip it
 KINDS = {'stl': 'STL model', '3mf': '3MF project', 'obj': 'OBJ model', 'gcode': 'Sliced G-code'}
 UNITS = {'micron': 0.001, 'millimeter': 1.0, 'centimeter': 10.0, 'inch': 25.4, 'foot': 304.8, 'meter': 1000.0}
 

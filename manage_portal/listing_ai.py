@@ -10,8 +10,10 @@ The listing is only a draft. A person checks and edits it, then adds it with the
 product form, so staff additions still go to the owner for approval.
 """
 import base64
+import gc
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -24,7 +26,7 @@ log = logging.getLogger(__name__)
 
 KEEP_TRIANGLES = 60000          # enough detail for the preview pictures
 RUN_IN_BACKGROUND = True        # tests run the work straight away
-_slots = threading.BoundedSemaphore(2)   # at most two models are worked on at once
+_slots = threading.BoundedSemaphore(1)   # one model is measured at a time: the free server has little memory
 _ai_lock = threading.Lock()               # one AI request at a time: free plans allow only a few a minute
 _sleep = time.sleep                       # tests swap this, so they do not wait
 WAITS, MAX_WAIT = 3, 65                   # "too many requests": wait up to 3 times, at most 65 s each
@@ -383,7 +385,8 @@ def ask(draft, categories, icons, client=None):
 # ── The background work ──────────────────────────────────────────────────────
 def start(draft_id, files=None, filament_id=None):
     """Measure (when files are given) and write the listing, without making the person wait.
-    files: [(file name, bytes)], one per printed part of the product."""
+    files: [(file name, path of a temporary copy or the bytes)], one per printed part of the product.
+    Temporary copies are deleted when the work is done."""
     if RUN_IN_BACKGROUND:
         threading.Thread(target=_work, args=(draft_id, files, filament_id), daemon=True).start()
     else:
@@ -396,94 +399,129 @@ def _set(draft, **fields):
     draft.save(update_fields=list(fields))
 
 
-def start_previews(estimate_id, file_name, data):
-    """Print costs upload: draw the preview pictures afterwards, so Fill with AI can look at the model later."""
-    if file_name.lower().endswith(('.stl', '.3mf', '.obj')):
+def _load(data):
+    if isinstance(data, (bytes, bytearray)):
+        return data
+    with open(data, 'rb') as f:
+        return f.read()
+
+
+def _remove(files):
+    for _, data in files or []:
+        if isinstance(data, str):
+            try:
+                os.remove(data)
+            except OSError:
+                pass
+
+
+def start_previews(estimate_id, tris):
+    """Print costs upload: draw the preview pictures afterwards from the shape kept while measuring,
+    so Fill with AI can look at the model later."""
+    if tris:
         if RUN_IN_BACKGROUND:
-            threading.Thread(target=_previews, args=(estimate_id, file_name, data), daemon=True).start()
+            threading.Thread(target=_previews, args=(estimate_id, tris), daemon=True).start()
         else:
-            _previews(estimate_id, file_name, data)
+            _previews(estimate_id, tris)
 
 
-def _previews(estimate_id, file_name, data):
-    from . import model3d, render3d
+def _previews(estimate_id, tris):
+    from . import render3d
     from .models import ModelEstimate
-    with _slots:
-        try:
-            pics = render3d.previews(model3d.read(file_name, data, keep=KEEP_TRIANGLES).get('tris') or [])
-            if pics:
-                ModelEstimate.objects.filter(pk=estimate_id).update(
-                    previews=[{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics])
-        except Exception:
-            log.exception('Preview pictures failed')
-        finally:
-            if RUN_IN_BACKGROUND:
-                connections.close_all()
+    try:
+        with _slots:
+            pics = render3d.previews(tris)
+        tris = None
+        if pics:
+            ModelEstimate.objects.filter(pk=estimate_id).update(
+                previews=[{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics])
+    except Exception:
+        log.exception('Preview pictures failed')
+    finally:
+        gc.collect()
+        if RUN_IN_BACKGROUND:
+            connections.close_all()
 
 
 MAX_PICTURES = 5
 
 
-def _work(draft_id, files, filament_id):
-    from store.models import Category, HIGHLIGHT_ICONS
+def _measure(draft, files, filament_id):
+    """Measure every part and draw the pictures. Holds the one measuring slot, so only one model is in memory."""
     from . import model3d, render3d
     from .costing_views import make_estimate_parts, part_name, _default_filament
-    from .models import Filament, PrintCosts, ProductDraft
-    with _slots:
-        try:
-            draft = ProductDraft.objects.get(pk=draft_id)
-            if files:
-                _set(draft, step='Measuring the model' if len(files) == 1 else f'Measuring {len(files)} parts')
-                parts, shots, many = [], [], len(files) > 1
-                for i, (file_name, data) in enumerate(files):
-                    try:
-                        info = model3d.read(file_name, data, keep=KEEP_TRIANGLES if len(shots) < MAX_PICTURES else 0)
-                    except model3d.Unreadable as e:
-                        raise Failed(f'“{file_name[:80]}” could not be read. {e}')
-                    tris = info.pop('tris', None) or []
-                    parts.append((file_name, len(data), info))
-                    if tris and len(shots) < MAX_PICTURES:          # draw now, so only one part's shape is in memory
-                        pics = render3d.previews(tris)
-                        name = (part_name(file_name) or file_name)[:40]
-                        if many and i:
-                            pics = [(f'Part {i + 1}: {name}', jpg) for _, jpg in pics[:1]]
-                        elif many:
-                            pics = [(f'Part 1: {name} ({label.lower()})', jpg) for label, jpg in pics]
-                        shots += [{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics]
-                    tris = None
-                files = data = None
-                filament = Filament.objects.filter(pk=filament_id or 0, is_active=True).first() or _default_filament()
-                try:
-                    estimate = make_estimate_parts(parts, draft.given_name, filament, PrintCosts.current(), draft.created_by)
-                except model3d.Unreadable as e:
-                    raise Failed(f'“{parts[0][0][:80]}” could not be read. {e}' if not many else f'A part could not be read. {e}')
-                sizes = []
-                if many:
-                    for file_name, _, info in parts:
-                        d = info['size']
-                        sizes.append({'name': (part_name(file_name) or file_name)[:80],
-                                      'size': f'{d[0] / 10:.1f} x {d[1] / 10:.1f} x {d[2] / 10:.1f} cm' if d else ''})
-                _set(draft, step='Drawing the model', estimate=estimate, parts=sizes)
-                shots = shots[:MAX_PICTURES]
-                if not shots:
-                    raise Failed('This file has no 3D shape to look at (for example, G-code only). Upload the STL, 3MF or OBJ.')
-                _set(draft, previews=shots)
-                type(estimate).objects.filter(pk=estimate.pk).update(previews=shots)
-            elif not draft.previews and draft.estimate and draft.estimate.previews:
-                _set(draft, previews=draft.estimate.previews)          # drawn when it was measured in Print costs
-            if not enabled():
-                raise Failed('Add with AI is not turned on. The owner needs to add GEMINI_API_KEY (free) or OPENAI_API_KEY.')
-            _set(draft, step='Writing the listing')
-            categories = list(Category.objects.filter(is_active=True).order_by('name').values_list('name', flat=True))
-            from .views import _store_brand
-            listing = with_store_facts(ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS]), draft.estimate, _store_brand(), draft.parts)
-            _set(draft, result=listing, status=ProductDraft.READY, step='', error='', finished_at=timezone.now())
-        except Failed as e:
-            ProductDraft.objects.filter(pk=draft_id).update(status=ProductDraft.FAILED, step='', error=str(e)[:400], finished_at=timezone.now())
-        except Exception:
-            log.exception('Add with AI failed')
-            ProductDraft.objects.filter(pk=draft_id).update(status=ProductDraft.FAILED, step='', finished_at=timezone.now(),
-                                                            error='Something went wrong while writing the listing. Try again.')
-        finally:
-            if RUN_IN_BACKGROUND:
-                connections.close_all()           # this thread's own database connection
+    from .models import Filament, PrintCosts
+    if not _slots.acquire(blocking=False):
+        _set(draft, step='Waiting for another model to finish measuring')
+        _slots.acquire()
+    try:
+        _set(draft, step='Measuring the model' if len(files) == 1 else f'Measuring {len(files)} parts')
+        parts, shots, many = [], [], len(files) > 1
+        for i, (file_name, data) in enumerate(files):
+            data = _load(data)
+            try:
+                info = model3d.read(file_name, data, keep=KEEP_TRIANGLES if len(shots) < MAX_PICTURES else 0)
+            except model3d.Unreadable as e:
+                raise Failed(f'“{file_name[:80]}” could not be read. {e}')
+            tris = info.pop('tris', None) or []
+            parts.append((file_name, len(data), info))
+            data = None
+            if tris and len(shots) < MAX_PICTURES:          # draw now, so only one part's shape is in memory
+                pics = render3d.previews(tris)
+                name = (part_name(file_name) or file_name)[:40]
+                if many and i:
+                    pics = [(f'Part {i + 1}: {name}', jpg) for _, jpg in pics[:1]]
+                elif many:
+                    pics = [(f'Part 1: {name} ({label.lower()})', jpg) for label, jpg in pics]
+                shots += [{'label': label, 'jpg': base64.b64encode(jpg).decode()} for label, jpg in pics]
+            tris = None
+            gc.collect()
+    finally:
+        _slots.release()
+    filament = Filament.objects.filter(pk=filament_id or 0, is_active=True).first() or _default_filament()
+    try:
+        estimate = make_estimate_parts(parts, draft.given_name, filament, PrintCosts.current(), draft.created_by)
+    except model3d.Unreadable as e:
+        raise Failed(f'“{parts[0][0][:80]}” could not be read. {e}' if not many else f'A part could not be read. {e}')
+    sizes = []
+    if many:
+        for file_name, _, info in parts:
+            d = info['size']
+            sizes.append({'name': (part_name(file_name) or file_name)[:80],
+                          'size': f'{d[0] / 10:.1f} x {d[1] / 10:.1f} x {d[2] / 10:.1f} cm' if d else ''})
+    _set(draft, step='Drawing the model', estimate=estimate, parts=sizes)
+    shots = shots[:MAX_PICTURES]
+    if not shots:
+        raise Failed('This file has no 3D shape to look at (for example, G-code only). Upload the STL, 3MF or OBJ.')
+    _set(draft, previews=shots)
+    type(estimate).objects.filter(pk=estimate.pk).update(previews=shots)
+
+
+def _work(draft_id, files, filament_id):
+    from store.models import Category, HIGHLIGHT_ICONS
+    from .models import ProductDraft
+    try:
+        draft = ProductDraft.objects.get(pk=draft_id)
+        if files:
+            _measure(draft, files, filament_id)
+            _remove(files)
+        elif not draft.previews and draft.estimate and draft.estimate.previews:
+            _set(draft, previews=draft.estimate.previews)          # drawn when it was measured in Print costs
+        if not enabled():
+            raise Failed('Add with AI is not turned on. The owner needs to add GEMINI_API_KEY (free) or OPENAI_API_KEY.')
+        _set(draft, step='Writing the listing')
+        categories = list(Category.objects.filter(is_active=True).order_by('name').values_list('name', flat=True))
+        from .views import _store_brand
+        listing = with_store_facts(ask(draft, categories, [k for k, _ in HIGHLIGHT_ICONS]), draft.estimate, _store_brand(), draft.parts)
+        _set(draft, result=listing, status=ProductDraft.READY, step='', error='', finished_at=timezone.now())
+    except Failed as e:
+        ProductDraft.objects.filter(pk=draft_id).update(status=ProductDraft.FAILED, step='', error=str(e)[:400], finished_at=timezone.now())
+    except Exception:
+        log.exception('Add with AI failed')
+        ProductDraft.objects.filter(pk=draft_id).update(status=ProductDraft.FAILED, step='', finished_at=timezone.now(),
+                                                        error='Something went wrong while writing the listing. Try again.')
+    finally:
+        _remove(files)                        # temporary copies of the uploads
+        gc.collect()
+        if RUN_IN_BACKGROUND:
+            connections.close_all()           # this thread's own database connection

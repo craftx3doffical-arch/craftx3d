@@ -16,7 +16,7 @@ from .models import ApprovalRequest, Filament, ModelEstimate, PrintCosts, Produc
 
 SHAPE_FILES = ('.stl', '.3mf', '.obj')
 MAX_FILES = 10                                   # files in one upload
-MAX_TOTAL = model3d.MAX_BYTES * 3 // 2           # all of them together (they are kept in memory while measured)
+MAX_TOTAL = model3d.MAX_BYTES * 3 // 2           # all of them together (kept on disk; measured one at a time)
 
 
 def _mb(n):
@@ -38,7 +38,22 @@ def files_problem(files):
 
 
 def _read(files):
-    return [(f.name, f.read(model3d.MAX_BYTES + 1)) for f in files]
+    """A temporary copy of each upload on disk, so waiting files do not fill the server's memory.
+    The background work deletes them."""
+    import os
+    import tempfile
+    out = []
+    try:
+        for f in files:
+            fd, path = tempfile.mkstemp(prefix='cx3d-', suffix='.part')
+            out.append((f.name, path))
+            with os.fdopen(fd, 'wb') as dst:
+                for chunk in f.chunks():
+                    dst.write(chunk)
+    except OSError:
+        listing_ai._remove(out)
+        raise
+    return out
 
 
 def _file_label(files):

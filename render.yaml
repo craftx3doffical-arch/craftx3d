@@ -6,7 +6,7 @@ services:
     region: singapore
     branch: main
     buildCommand: ./build.sh
-    startCommand: gunicorn craftix3d.wsgi:application --bind 0.0.0.0:$PORT --workers 2
+    startCommand: gunicorn craftix3d.wsgi:application   # workers, threads and port: gunicorn.conf.py
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7

@@ -80,15 +80,23 @@ def _upload(request, costs):
         messages.error(request, f'This file is over {model3d.MAX_BYTES // 1024 // 1024} MB. Reduce the model, or upload the sliced G-code instead.')
         return redirect('manage:costing')
     filament = Filament.objects.filter(pk=_num(request.POST.get('filament'), 1, 10 ** 9, 0) or 0, is_active=True).first() or _default_filament()
+    from . import listing_ai
+    if not listing_ai._slots.acquire(timeout=20):        # one model in memory at a time
+        messages.error(request, 'Another 3D model is being measured right now. Try again in a minute.')
+        return redirect('manage:costing')
     try:
         data = f.read(model3d.MAX_BYTES + 1)
-        info = model3d.read(f.name, data)
+        shape = f.name.lower().endswith(('.stl', '.3mf', '.obj'))
+        info = model3d.read(f.name, data, keep=listing_ai.KEEP_TRIANGLES if shape else 0)   # the shape is kept for the pictures
+        data = None
+        tris = info.pop('tris', None)
         e = make_estimate(info, f.name, f.size, request.POST.get('name', ''), filament, costs, _who(request))
     except model3d.Unreadable as e:
         messages.error(request, f'“{f.name[:80]}” could not be read. {e}')
         return redirect('manage:costing')
-    from . import listing_ai
-    listing_ai.start_previews(e.pk, f.name, data)
+    finally:
+        listing_ai._slots.release()
+    listing_ai.start_previews(e.pk, tris)
     messages.success(request, f'“{e.name}” measured. Check the numbers, then use the price on a product.')
     return redirect('manage:costing_model', pk=e.pk)
 
