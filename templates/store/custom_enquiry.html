@@ -6,6 +6,13 @@
   .ce-products{display:flex;flex-wrap:wrap;gap:8px;max-height:220px;overflow:auto;padding:4px 2px;}
   .ce-prod{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1.5px solid var(--border,#E5E7EB);border-radius:999px;font-size:0.84rem;cursor:pointer;background:#fff;}
   .ce-prod input{accent-color:var(--forest,#1A4332);}
+  .ce-prod[hidden]{display:none;}
+  .ce-prod-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+  .ce-prod-head .form-label{margin-bottom:2px;}
+  .ce-prod-count{font-size:0.78rem;font-weight:600;color:var(--forest,#1A4332);}
+  .ce-prod-hint{margin:0 0 8px;font-size:0.78rem;color:var(--text-muted);}
+  .ce-prod-find{margin-bottom:8px;}
+  .ce-prod-none{margin:4px 2px;font-size:0.82rem;color:var(--text-muted);}
   .ce-prod:has(input:checked){border-color:var(--forest,#1A4332);background:rgba(26,67,50,.08);font-weight:600;}
 </style>
 
@@ -53,15 +60,21 @@
             <input type="email" id="ce_email" name="email" class="form-input" placeholder="your@email.com" value="{{ form.email.value|default:'' }}">
           </div>
           <div class="form-group full">
-            <label class="form-label">Which products? <span style="color:var(--text-muted);font-weight:400;">(tick one or more — or none if it's your own idea)</span></label>
-            <div class="ce-products">
+            <div class="ce-prod-head">
+              <span class="form-label" id="ceProdL">Which product? <span style="color:var(--text-muted);font-weight:400;">(optional)</span></span>
+              <span class="ce-prod-count" id="ceCount" aria-live="polite"></span>
+            </div>
+            <p class="ce-prod-hint">Pick one or more to customise, or leave this empty if it's your own idea.</p>
+            {% if form.fields.products.queryset|length > 8 %}<input type="search" class="form-input ce-prod-find" id="ceFind" placeholder="Search products…" aria-label="Search products" autocomplete="off">{% endif %}
+            <div class="ce-products" role="group" aria-labelledby="ceProdL">
               {% for p in form.fields.products.queryset %}
               <label class="ce-prod"><input type="checkbox" name="products" value="{{ p.pk }}" {% if p.pk|stringformat:"s" in selected_products %}checked{% endif %}><span>{{ p.name }}</span></label>
               {% endfor %}
+              <p class="ce-prod-none" id="ceNone" hidden>No product matches. Leave it empty and describe your idea below.</p>
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label" for="ce_qty">Quantity</label>
+            <label class="form-label" for="ce_qty">Quantity <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
             <input type="number" id="ce_qty" name="quantity" min="1" class="form-input" placeholder="e.g. 10" value="{{ form.quantity.value|default:'' }}">
           </div>
           <div class="form-group">
@@ -98,6 +111,21 @@
     var x = img.files[0];
     if (x && x.size > 8 * 1024 * 1024) { img.value = ''; label.textContent = 'That photo is over 8 MB. Choose a smaller one.'; }
     else label.textContent = x ? x.name : 'Click to attach an image';
+  });
+  var boxes = f.querySelectorAll('[name="products"]'), count = document.getElementById('ceCount'), find = document.getElementById('ceFind'), none = document.getElementById('ceNone');
+  function counted() {
+    var n = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).length;
+    count.textContent = n ? n + ' selected' : '';
+  }
+  Array.prototype.forEach.call(boxes, function (b) { b.addEventListener('change', counted); });
+  counted();
+  if (find) find.addEventListener('input', function () {
+    var q = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+    Array.prototype.forEach.call(boxes, function (b) {
+      var label = b.closest('.ce-prod'), hit = b.checked || q.every(function (w) { return label.textContent.toLowerCase().indexOf(w) > -1; });
+      label.hidden = !hit; if (hit) shown++;
+    });
+    none.hidden = shown > 0;
   });
   f.addEventListener('submit', function (e) {
     if (f.dataset.sent) { e.preventDefault(); return; }          // a second tap while the photo uploads

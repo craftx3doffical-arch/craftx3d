@@ -37,6 +37,19 @@ class CustomRequestTests(TestCase):
         self.post(message='Another idea')                                                       # a different request is saved
         self.assertEqual(Enquiry.objects.count(), 2)
 
+    def test_the_product_is_optional(self):
+        r = self.client.post('/custom-enquiry/', {'full_name': 'J', 'phone': '9876543210', 'message': 'A name plate with my shop name'}, follow=True)
+        self.assertContains(r, 'customization request has been sent')
+        e = Enquiry.objects.get()
+        self.assertEqual((e.product, list(e.products.all()), e.subject), (None, [], 'Customization: custom idea'))
+        page = self.client.get('/custom-enquiry/')
+        self.assertContains(page, 'Which product? <span style="color:var(--text-muted);font-weight:400;">(optional)</span>', html=False)
+        self.assertContains(page, "leave this empty if it's your own idea")
+        self.assertNotContains(page, 'id="ceFind"')                          # one product: no search box needed
+        for i in range(9):
+            Product.objects.create(name=f'Stand {i}', base_price=1)
+        self.assertContains(self.client.get('/custom-enquiry/'), 'id="ceFind"')
+
     def test_the_page_stops_a_double_tap_and_names_webp(self):
         page = self.client.get('/custom-enquiry/')
         self.assertContains(page, 'JPG, PNG or WEBP, up to 8 MB')
