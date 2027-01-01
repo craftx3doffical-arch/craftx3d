@@ -90,7 +90,8 @@ def current_price(item):
         if size is None:
             return None
         price += size.extra_price
-    return price
+    from .models import letters_price
+    return letters_price(cfg, (item.customization_data or {}).get('letters'), price)
 
 
 def refresh_item_price(item):

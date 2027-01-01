@@ -602,9 +602,17 @@ document.addEventListener('DOMContentLoaded', function() {
   if (q) { q.addEventListener('input', refreshBuyTotal); q.addEventListener('change', refreshBuyTotal); }
   refreshBuyTotal();
 });
-/* price = what the customer pays; mrp = struck-through compare price (0 = none) */
+/* price = what the customer pays; mrp = struck-through compare price (0 = none).
+   Letters typed in a "Letters" step are added on top (or are the whole price) — same as the cart. */
+var _pickPrice = null;
 function applyPrice(price, mrp) {
   price = Number(price) || 0; mrp = Number(mrp) || 0;
+  _pickPrice = [price, mrp];
+  var lt = (typeof czLettersCost === 'function') ? czLettersCost() : null;
+  if (lt && lt.cost > 0) {
+    if (lt.only) { price = lt.cost; mrp = 0; }
+    else { price = Math.round((price + lt.cost) * 100) / 100; if (mrp) mrp = Math.round((mrp + lt.cost) * 100) / 100; }
+  }
   var hasOff = mrp > price && price > 0;
   var off = hasOff ? Math.round((mrp - price) / mrp * 100) : 0;
   var set = function(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
@@ -618,6 +626,8 @@ function applyPrice(price, mrp) {
   show('displayMrpRow', hasOff); show('displayOff', hasOff);
   show('saleBadge', hasOff);     show('saveBadge', hasOff);
 }
+/* Letters changed: work the price out again from the chosen size (or the product's own price) */
+function refreshLettersPrice() { var p = _pickPrice || [_BASE_PRICE, _BASE_MRP]; applyPrice(p[0], p[1]); }
 /* Size picked in the customisation builder: the staff fixes a TOTAL price (and an
    optional M.R.P.) per size, so the customer only ever sees the final amount. */
 function applySizeChoice(price, mrp) { applyPrice(price, mrp); }

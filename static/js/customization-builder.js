@@ -113,7 +113,22 @@ style.textContent = [
 '.cb-titles-f .m-field{margin:0;background:#fff}',
 '.cb-titles-hint{grid-column:1/-1;font-size:.74rem;color:#6B7280}',
 '.cb-label-gap{display:block;margin-top:12px}',
-'@media(max-width:640px){.cb-titles{grid-template-columns:1fr}}'
+'@media(max-width:640px){.cb-titles{grid-template-columns:1fr}}',
+'/* ── letters step ── */',
+'.cb-lt-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+'.cb-lt-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#fff;border:1px solid #E3E6EA;border-radius:10px;cursor:pointer}',
+'.cb-lt-opt input{margin-top:3px;accent-color:#2A55E5}',
+'.cb-lt-opt b{display:block;font-size:.82rem;color:#111}',
+'.cb-lt-opt small{display:block;font-size:.74rem;color:#6B7280;line-height:1.35;margin-top:2px}',
+'.cb-lt-opt:has(input:checked){border-color:#2A55E5;background:#F5F8FF;box-shadow:0 0 0 1px #2A55E5}',
+'.cb-lt-row{flex-direction:column;align-items:stretch;gap:10px}',
+'.cb-lt-top{display:flex;align-items:center;gap:10px}',
+'.cb-lt-grid{display:grid;grid-template-columns:minmax(0,1.5fr) 110px 90px 90px;gap:8px;flex:1}',
+'.cb-lt-grid2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}',
+'.cb-lt-ex{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font-size:.76rem;font-weight:600;color:#1B7F2E;background:#E9F7EE;border-radius:999px;padding:4px 10px}',
+'.cb-lt-ex.is-zero{color:#B45309;background:#FFF4E5}',
+'.cb-lt-empty{font-size:.8rem;color:#6B7280;background:#fff;border:1px dashed #D5DAE1;border-radius:10px;padding:12px;text-align:center}',
+'@media(max-width:640px){.cb-lt-opts,.cb-lt-grid{grid-template-columns:1fr 1fr}.cb-lt-grid>div:first-child{grid-column:1/-1}}'
 ].join('');
 document.head.appendChild(style);
 
@@ -128,6 +143,7 @@ var ICON = {
   ruler:     _SV('<path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2"/>'),
   box:       _SV('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/>'),
   chat:      _SV('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  letters:   _SV('<path d="M4 20 9 4h2l5 16"/><path d="M6.5 14h7"/><path d="M17 11h4M19 9v4"/>'),
   sparkle:   _SV('<path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9z"/>'),
   grip:      '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   chev:      _SV('<polyline points="6 9 12 15 18 9"/>'),
@@ -146,6 +162,7 @@ var SECTION_META = {
   pack_options:   { icon: ICON.box,     label: 'Pack size options',   desc: 'Buy more, pay less per piece' },
   suggestion_box: { icon: ICON.chat,    label: 'Suggestion box',      desc: 'A free-text note from the customer' },
   personalisation:{ icon: ICON.sparkle, label: 'Personalisation',     desc: 'Add text or a logo, with fonts and sizes' },
+  letters:        { icon: ICON.letters, label: 'Letters', desc: 'A price for each letter the customer types' },
 };
 
 // ── BUILDER CLASS ─────────────────────────────────────────
@@ -172,9 +189,11 @@ CustomizationBuilder.prototype._mergeWithDefaults = function(initialData) {
     card_title:    initialData.card_title    !== undefined ? initialData.card_title    : def.card_title,
     show_header:   initialData.show_header   !== undefined ? initialData.show_header   : def.show_header,
     card_subtitle: initialData.card_subtitle || '',
-    section_order: initialData.section_order,
+    section_order: initialData.section_order.filter(function (k) { return def.sections[k]; }),
     sections: {}
   };
+  // Steps added after this product was saved go at the end, switched off
+  def.section_order.forEach(function (k) { if (merged.section_order.indexOf(k) < 0) merged.section_order.push(k); });
 
   // For each section, merge saved data over defaults so nothing is undefined
   def.section_order.forEach(function(key) {
@@ -196,7 +215,7 @@ CustomizationBuilder.prototype._defaultState = function() {
     card_title: 'Customise Your Order',
     card_subtitle: '',
     show_header: true,
-    section_order: ['photo','text_fields','select_model','colour_combos','text_colours','size_options','pack_options','suggestion_box','personalisation'],
+    section_order: ['photo','text_fields','select_model','colour_combos','text_colours','size_options','pack_options','suggestion_box','personalisation','letters'],
     sections: {
       photo:          { enabled: false, title: 'Upload Your Photos', slots: [] },
       text_fields:    { enabled: false, title: 'A Few Details', fields: [] },
@@ -207,6 +226,7 @@ CustomizationBuilder.prototype._defaultState = function() {
       pack_options:   { enabled: false, title: 'Pack Size', packs: [] },
       suggestion_box: { enabled: false, title: 'Special Instructions', max_chars: 500 },
       personalisation:{ enabled: false, title: 'Personalise', pricing:'free', extra_price:0, fonts:[], sizes:[], max_chars_per_line:20, max_lines:3 },
+      letters:        { enabled: false, title: 'Your Letters', charge: 'add', letters_only: true, lines: [] },
     }
   };
 };
@@ -293,6 +313,12 @@ CustomizationBuilder.prototype._summary = function(key) {
     case 'pack_options': return n(sec.packs, 'pack', 'packs');
     case 'suggestion_box': return 'Up to ' + (sec.max_chars || 500) + ' characters';
     case 'personalisation': return (sec.pricing === 'extra' ? '+₹' + (sec.extra_price || 0) : 'Free') + ' · ' + n(sec.fonts, 'font', 'fonts');
+    case 'letters':
+      var ls = sec.lines || [];
+      if (!ls.length) return 'No letter box yet';
+      var ps = ls.map(function (l) { return parseFloat(l.price_per_letter) || 0; });
+      var lo = Math.min.apply(null, ps), hi = Math.max.apply(null, ps);
+      return '₹' + _cbMoney(lo) + (hi !== lo ? '–₹' + _cbMoney(hi) : '') + ' per letter · ' + n(ls, 'box', 'boxes');
   }
   return '';
 };
@@ -301,15 +327,18 @@ CustomizationBuilder.prototype._summary = function(key) {
 var STEP_TITLE_DEFAULT = {
   photo: 'Upload Your Photos', text_fields: 'A Few Details', select_model: 'Select the Model',
   colour_combos: 'Choose the Colour', text_colours: 'Text Colour', size_options: 'Select Size',
-  pack_options: 'Pack Size', suggestion_box: 'Special Instructions', personalisation: 'Personalise'
+  pack_options: 'Pack Size', suggestion_box: 'Special Instructions', personalisation: 'Personalise',
+  letters: 'Your Letters'
 };
 var STEP_SUB_HINT = {
   photo: 'e.g. A clear, well-lit photo works best', text_fields: 'e.g. We print these exactly as typed',
   select_model: 'e.g. Pick the shape you like', colour_combos: 'e.g. Choose the base and glow colour',
   text_colours: 'e.g. Colour of the printed text', size_options: 'e.g. Height of the finished piece',
   pack_options: 'e.g. Save more when you buy more', suggestion_box: 'e.g. Anything else we should know?',
-  personalisation: 'e.g. Add a name or message'
+  personalisation: 'e.g. Add a name or message',
+  letters: 'e.g. Type your name — ₹20 for each letter'
 };
+function _cbMoney(v) { v = Number(v) || 0; return Math.abs(v - Math.round(v)) < 0.005 ? String(Math.round(v)) : v.toFixed(2); }
 
 CustomizationBuilder.prototype._renderSection = function(key) {
   var meta = SECTION_META[key];
@@ -355,6 +384,7 @@ CustomizationBuilder.prototype._renderSectionBody = function(key) {
     case 'pack_options': return this._renderPackOptions(s.pack_options);
     case 'suggestion_box': return this._renderSuggestionBox(s.suggestion_box);
     case 'personalisation': return this._renderPersonalisation(s.personalisation);
+    case 'letters': return this._renderLetters(s.letters);
     default: return '';
   }
 };
@@ -520,6 +550,41 @@ CustomizationBuilder.prototype._renderPersonalisation = function(s) {
     '<div class="cb-info-box">ℹ️ Customers see: Yes/No toggle → Text/Logo mode → per-line inputs with font & size choices → + Add Line button.</div>';
 };
 
+// Letters: the customer types letters; each box has its own price for one letter.
+CustomizationBuilder.prototype._letterExample = function(l) {
+  var price = parseFloat(l.price_per_letter) || 0, most = parseInt(l.max_letters, 10) || 10;
+  var n = Math.max(1, Math.min(5, most));
+  if (!price) return '<span class="cb-lt-ex is-zero">Set a price for one letter</span>';
+  return '<span class="cb-lt-ex">Example: ' + n + ' letter' + (n === 1 ? '' : 's') + ' × ₹' + _cbMoney(price) + ' = ₹' + _cbMoney(n * price) + '</span>';
+};
+
+CustomizationBuilder.prototype._renderLetters = function(s) {
+  var only = s.charge === 'only';
+  var html = '<div class="cb-field-row"><label class="cb-label">How the letters are charged</label><div class="cb-lt-opts">' +
+    '<label class="cb-lt-opt"><input type="radio" name="cbLettersCharge" value="add" data-bind="letters.charge"' + (only ? '' : ' checked') + '><span><b>Add to the product price</b><small>Product price + letters. e.g. ₹299 + 5 × ₹20 = ₹399</small></span></label>' +
+    '<label class="cb-lt-opt"><input type="radio" name="cbLettersCharge" value="only" data-bind="letters.charge"' + (only ? ' checked' : '') + '><span><b>Letters are the full price</b><small>Only the letters are charged. e.g. 5 × ₹20 = ₹100</small></span></label>' +
+    '</div></div>' +
+    '<label class="cb-inline-label" style="margin:0"><input type="checkbox" data-bind="letters.letters_only"' + (s.letters_only !== false ? ' checked' : '') + '> Allow only letters and numbers <span class="cb-muted">(no symbols such as @ # ♥)</span></label>';
+  var rows = (s.lines || []).map(function(l, i) {
+    var b = 'letters.lines.' + i + '.';
+    return '<div class="cb-item-row cb-lt-row"><div class="cb-lt-top"><span class="cb-item-num">' + (i + 1) + '</span>' +
+      '<div class="cb-lt-grid">' +
+        '<div><label class="cb-label-sm">Box label *</label><input type="text" class="m-field" maxlength="60" data-bind="' + b + 'label" value="' + this._esc(l.label || '') + '" placeholder="e.g. Name"></div>' +
+        '<div><label class="cb-label-sm">₹ per letter *</label><input type="number" class="m-field" min="0" step="0.01" data-bind="' + b + 'price_per_letter" value="' + (l.price_per_letter || '') + '" placeholder="20"></div>' +
+        '<div><label class="cb-label-sm">Fewest letters</label><input type="number" class="m-field" min="0" max="100" data-bind="' + b + 'min_letters" value="' + (l.min_letters || 0) + '"></div>' +
+        '<div><label class="cb-label-sm">Most letters</label><input type="number" class="m-field" min="1" max="100" data-bind="' + b + 'max_letters" value="' + (l.max_letters || 10) + '"></div>' +
+      '</div>' +
+      '<button type="button" class="cb-remove-btn" data-action="remove-letter-line" data-idx="' + i + '">✕</button></div>' +
+      '<div class="cb-lt-grid2"><div><label class="cb-label-sm">Placeholder <span class="cb-muted">example shown in the empty box</span></label><input type="text" class="m-field" maxlength="60" data-bind="' + b + 'placeholder" value="' + this._esc(l.placeholder || '') + '" placeholder="e.g. RIYA"></div>' +
+      '<label class="cb-inline-label" style="margin-top:18px"><input type="checkbox" data-bind="' + b + 'required"' + (l.required ? ' checked' : '') + '> Required</label></div>' +
+      '<span data-lt-ex="' + i + '">' + this._letterExample(l) + '</span></div>';
+  }, this).join('');
+  if (!rows) rows = '<div class="cb-lt-empty">No letter box yet. Add one so customers can type their letters.</div>';
+  return html + '<div class="cb-field-row"><label class="cb-label">Letter boxes <span class="cb-muted">spaces are free — only letters are counted</span></label>' + rows +
+    '<button type="button" class="cb-add-btn" data-action="add-letter-line">+ Add Letter Box</button></div>' +
+    '<div class="cb-info-box">ℹ️ Customers see each box with a live total, e.g. <b>RIYA · 4 letters × ₹20 = ₹80</b>. The product price updates as they type, and the cart charges the same amount.</div>';
+};
+
 // ── EVENTS ────────────────────────────────────────────────
 CustomizationBuilder.prototype._on = function(el, type, fn) {
   el.addEventListener(type, fn);
@@ -635,6 +700,13 @@ CustomizationBuilder.prototype._handleBind = function(inp) {
   else if (inp.type === 'number') obj[last] = parseFloat(inp.value) || 0;
   else obj[last] = inp.value;
   this._sync();
+  if (path[0] === 'letters') {
+    var self = this;
+    (this.state.sections.letters.lines || []).forEach(function (l, i) {
+      var ex = self.container.querySelector('[data-lt-ex="' + i + '"]'); if (ex) ex.innerHTML = self._letterExample(l);
+    });
+    this._refreshHead();
+  }
 };
 
 CustomizationBuilder.prototype._handleAction = function(action, data) {
@@ -677,6 +749,8 @@ CustomizationBuilder.prototype._handleAction = function(action, data) {
     case 'remove-font': s.personalisation.fonts.splice(parseInt(data.idx),1); break;
     case 'add-pers-size': if (!s.personalisation.sizes) s.personalisation.sizes = []; s.personalisation.sizes.push({label:'',px:16}); break;
     case 'remove-pers-size': s.personalisation.sizes.splice(parseInt(data.idx),1); break;
+    case 'add-letter-line': if (!s.letters.lines) s.letters.lines = []; s.letters.lines.push({label: s.letters.lines.length ? '' : 'Name', price_per_letter: 20, min_letters: 1, max_letters: 10, placeholder: '', required: true}); break;
+    case 'remove-letter-line': s.letters.lines.splice(parseInt(data.idx),1); break;
     default: return;
   }
   this._sync();
@@ -698,7 +772,8 @@ CustomizationBuilder.prototype._handleAction = function(action, data) {
     'add-size':'size_options', 'remove-size':'size_options',
     'add-pack':'pack_options', 'remove-pack':'pack_options',
     'add-font':'personalisation', 'remove-font':'personalisation',
-    'add-pers-size':'personalisation', 'remove-pers-size':'personalisation'
+    'add-pers-size':'personalisation', 'remove-pers-size':'personalisation',
+    'add-letter-line':'letters', 'remove-letter-line':'letters'
   };
   var targetKey = actionToSection[action];
   if (targetKey) {

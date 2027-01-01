@@ -220,6 +220,25 @@ function initAddToCart() {
       return;
     }
 
+    // 1b. Letters: fewest / most letters, allowed characters, and something typed when letters are the price
+    var ltBad = null;
+    form.querySelectorAll('input.cz-letters').forEach(function(inp) {
+      var p = czLetterProblem(inp), err = document.getElementById('err_' + inp.id);
+      if (p) { if (err) { err.textContent = p; err.classList.add('show'); } inp.classList.add('field-invalid'); ltBad = ltBad || inp; }
+    });
+    var ltWrap = form.querySelector('[data-lt-charge="only"]');
+    if (!ltBad && ltWrap && !(czLettersCost() || {}).cost) {
+      ltBad = ltWrap.querySelector('input.cz-letters');
+      var ltErr = ltBad && document.getElementById('err_' + ltBad.id);
+      if (ltErr) { ltErr.textContent = 'Please type your letters'; ltErr.classList.add('show'); }
+    }
+    if (ltBad) {
+      ltBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      ltBad.focus();
+      showToast('⚠️ Please check the letters highlighted below.', 'error');
+      return;
+    }
+
     // 2. Stock quantity check (client-side)
     var qtyInput = document.getElementById('qty');
     if (qtyInput) {
@@ -453,7 +472,8 @@ function _cbwFallbackTitle(key) {
   var map = {
     photo: 'Upload Your Photos', text_fields: 'A Few Details', select_model: 'Select the Model',
     colour_combos: 'Choose the Colour', text_colours: 'Text Colour', size_options: 'Select Size',
-    pack_options: 'Pack Size', suggestion_box: 'Special Instructions', personalisation: 'Personalise'
+    pack_options: 'Pack Size', suggestion_box: 'Special Instructions', personalisation: 'Personalise',
+    letters: 'Your Letters'
   };
   return map[key] || 'Customise';
 }
@@ -562,10 +582,56 @@ function _czChoices(box) {
   return out;
 }
 
+// ── LETTERS (a price for each letter) ─────────────────
+// Spaces are free, and vowel signs / accents belong to the letter before them —
+// the same count the server uses (store/models.py letters_count).
+function _czLtCount(v) { return Array.from(String(v || '')).filter(function(c) { return !/[\s\p{M}]/u.test(c); }).length; }
+function czLetterProblem(inp) {
+  var v = inp.value.replace(/\s+/g, ' ').trim(), n = _czLtCount(v);
+  var least = parseInt(inp.dataset.ltMin, 10) || 0, most = parseInt(inp.dataset.ltMax, 10) || 10;
+  if (!n) return inp.required ? 'Please type: ' + inp.dataset.ltLabel : '';
+  if (inp.dataset.ltOnly === '1' && !/^[\p{L}\p{M}\p{N}\s]*$/u.test(v)) return 'Please use only letters and numbers';
+  if (n < least) return 'Please type at least ' + least + ' letters';
+  if (n > most) return 'Please type ' + most + ' letters or fewer';
+  return '';
+}
+// { cost: ₹ for every letter typed, only: true when the letters are the whole price }
+function czLettersCost() {
+  var wrap = document.querySelector('#customizationFields [data-lt-charge]');
+  if (!wrap) return null;
+  var cost = 0;
+  wrap.querySelectorAll('input.cz-letters').forEach(function(inp) { cost += (parseFloat(inp.dataset.ltPrice) || 0) * _czLtCount(inp.value); });
+  cost = Math.round(cost * 100) / 100;
+  return { cost: cost, only: wrap.dataset.ltCharge === 'only' && cost > 0 };
+}
+function _czLettersTick(box) {
+  var wrap = box.querySelector('[data-lt-charge]');
+  if (!wrap) return;
+  wrap.querySelectorAll('input.cz-letters').forEach(function(inp) {
+    var v = inp.value.replace(/\s+/g, ' ').trim(), n = _czLtCount(v), most = parseInt(inp.dataset.ltMax, 10) || 10;
+    var price = parseFloat(inp.dataset.ltPrice) || 0, least = parseInt(inp.dataset.ltMin, 10) || 0;
+    var cnt = box.querySelector('[data-lt-count="' + inp.id + '"]'), calc = box.querySelector('[data-lt-calc="' + inp.id + '"]');
+    if (cnt) { cnt.textContent = n + '/' + most; cnt.classList.toggle('is-over', n > most); }
+    if (calc) {
+      calc.className = 'cz-lt' + (n ? ' is-on' : '');
+      calc.innerHTML = n
+        ? '<b>' + _cxEsc(v) + '</b><span>' + n + ' letter' + (n === 1 ? '' : 's') + ' × ' + _czMoney(price) + '</span><strong>' + _czMoney(Math.round(n * price * 100) / 100) + '</strong>'
+        : '<span>' + (price ? _czMoney(price) + ' for each letter · spaces are free' : 'Spaces are free') + (least > 1 ? ' · at least ' + least + ' letters' : '') + '</span>';
+    }
+    // Wrong characters or too many letters show straight away; too few waits for Add to Cart.
+    var p = czLetterProblem(inp), live = p && (n > most || /letters and numbers/.test(p));
+    var err = document.getElementById('err_' + inp.id);
+    if (live && err) { err.textContent = p; err.classList.add('show'); inp.classList.add('field-invalid'); }
+    else if (!p && err && err.classList.contains('show')) { err.classList.remove('show'); inp.classList.remove('field-invalid'); }
+  });
+  if (typeof refreshLettersPrice === 'function') refreshLettersPrice();
+}
+
 // Bring every label, tick, the progress bar and the summary in step with the form.
 function czRefresh() {
   var box = document.getElementById('customizationFields');
   if (!box || !box.querySelector('.cz')) return;
+  _czLettersTick(box);
   box.querySelectorAll('[data-sel-for]').forEach(function(el) {
     var r = box.querySelector('input[name="' + el.dataset.selFor + '"]:checked');
     el.textContent = r ? r.value : '';
@@ -719,6 +785,31 @@ function initCustomizationRenderer() {
       var sMax = parseInt(sec.max_chars, 10) || 500;
       html += '<div class="cz-in cz-in-area"' + sumAttr('Note') + '><textarea id="custom_suggestion" name="custom_suggestion" rows="3" maxlength="' + sMax + '" placeholder="Anything we should know while making this?" aria-label="' + _cxEsc(sec.title || 'Special instructions') + '" oninput="_cxCount(this)"></textarea>' +
         '<span class="cz-count" data-count-for="custom_suggestion">0/' + sMax + '</span></div>';
+    }
+
+    else if (key === 'letters') {
+      var lts = (sec.lines || []).map(function(l, i) { return { l: l, i: i }; }).filter(function(x) { return x.l && typeof x.l === 'object'; });
+      if (!lts.length) return;
+      var lPrices = [];
+      html += '<div class="cz-fields" data-lt-charge="' + (sec.charge === 'only' ? 'only' : 'add') + '">';
+      lts.forEach(function(x) {
+        var l = x.l, id = 'custom_letters_' + x.i, label = String(l.label || '').trim() || ('Letters ' + (x.i + 1));
+        var price = Math.max(0, parseFloat(l.price_per_letter) || 0);
+        var most = Math.max(1, Math.min(100, parseInt(l.max_letters, 10) || 10));
+        var least = Math.max(0, Math.min(parseInt(l.min_letters, 10) || 0, most));
+        if (l.required) least = Math.max(least, 1);
+        lPrices.push(price);
+        html += '<div class="cz-field"' + sumAttr(label) + '>' + _czLabel(label, l.required, id) +
+          '<div class="cz-in"><input type="text" class="cz-letters" id="' + id + '" name="' + id + '" maxlength="' + (most * 2) + '"' +
+          ' data-lt-price="' + price + '" data-lt-min="' + least + '" data-lt-max="' + most + '" data-lt-only="' + (sec.letters_only === false ? '0' : '1') + '" data-lt-label="' + _cxEsc(label) + '"' +
+          ' placeholder="' + _cxEsc(l.placeholder || ('Type your ' + label.toLowerCase())) + '"' + (l.required ? ' required' : '') + ' autocomplete="off" spellcheck="false">' +
+          '<span class="cz-count" data-lt-count="' + id + '">0/' + most + '</span></div>' +
+          '<div class="cz-lt" data-lt-calc="' + id + '"></div>' +
+          _czErr(id, 'Please type: ' + label) + '</div>';
+      });
+      html += '</div>';
+      var lo = Math.min.apply(null, lPrices), hi = Math.max.apply(null, lPrices);
+      badge = hi > 0 ? '<span class="cz-badge">' + _czMoney(lo) + (hi !== lo ? '–' + _czMoney(hi) : '') + ' / letter</span>' : '';
     }
 
     else if (key === 'personalisation') {

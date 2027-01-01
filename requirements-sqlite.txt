@@ -14,3 +14,6 @@ cloudinary==1.40.0
 # ── TLS trust store (eMudhra CA compromise, Oct 2026) ───
 # Must be >= 2026.10.19. requests/razorpay/cloudinary use certifi's own bundle.
 certifi>=2026.10.19
+
+# ── AI product listing (Add with AI) ────────────────────
+openai==3.76.1

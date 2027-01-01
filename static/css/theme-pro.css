@@ -2340,3 +2340,12 @@ textarea.cd-input { height: auto; padding: 10px 12px !important; resize: none; }
   .product-card.pc-v2 .pc-rchip { font-size: .82rem; padding: 3px 8px; }
   .pc-v2-offer { font-size: .82rem; }
 }
+
+/* ═══ CUSTOMISE — Letters: a price for each letter ═══ */
+.cz-in .cz-letters { letter-spacing: .06em; font-weight: 600; padding-right: 64px; }
+.cz-count.is-over { color: #C62828; font-weight: 700; }
+.cz-lt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: .8rem; color: #6B7280; line-height: 1.35; }
+.cz-lt.is-on { padding: 7px 10px; border-radius: 8px; background: #F0FAF2; border: 1px solid #C7E8CF; color: #1F2937; }
+.cz-lt b { font-weight: 800; letter-spacing: .05em; color: #111; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-lt.is-on span { color: #4B5563; }
+.cz-lt strong { margin-left: auto; font-size: .92rem; font-weight: 800; color: #1B7F2E; font-variant-numeric: tabular-nums; }

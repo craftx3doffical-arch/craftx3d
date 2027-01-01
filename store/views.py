@@ -58,7 +58,7 @@ def _validate_uploaded_image(f):
 
 from . import order_history
 from .guard import SignInLimit, add_try, client_ip, is_real_image, tries
-from .models import model_options
+from .models import model_options, letter_lines, letters_count, letters_only_ok, letters_price
 from .models import (
     Product, Category, Review, Cart, CartItem, Order, OrderItem,
     OrderItemImage, HelpFAQ, Enquiry, Banner, AboutPageContent,
@@ -848,6 +848,7 @@ def add_to_cart(request, product_id):
         section_order = builder_config.get('section_order', list(sections.keys()))
         missing = []
         missing_photos = []
+        letter_problems = []
 
         for key in section_order:
             sec = sections.get(key, {})
@@ -876,6 +877,24 @@ def add_to_cart(request, product_id):
                     if not request.POST.get('pers_line_0', '').strip():
                         missing.append((sec.get('title') or 'Personalisation') + ' text')
 
+            elif key == 'letters':
+                lines, typed = letter_lines(sec), 0
+                for ln in lines:
+                    text = ' '.join(request.POST.get(f'custom_letters_{ln["index"]}', '').split())
+                    n = letters_count(text)
+                    typed += n
+                    if not n:
+                        if ln['required']:
+                            missing.append(ln['label'])
+                    elif sec.get('letters_only', True) and not letters_only_ok(text):
+                        letter_problems.append(f'{ln["label"]}: please use only letters and numbers')
+                    elif n < ln['min']:
+                        letter_problems.append(f'{ln["label"]}: please type at least {ln["min"]} letters')
+                    elif n > ln['max']:
+                        letter_problems.append(f'{ln["label"]}: please type {ln["max"]} letters or fewer')
+                if lines and not typed and sec.get('charge') == 'only' and not any(l['required'] for l in lines):
+                    missing.append(sec.get('title') or 'Your letters')
+
         if missing_photos:
             message = 'Please upload the photo: ' + ', '.join(missing_photos)
             if missing:
@@ -883,6 +902,9 @@ def add_to_cart(request, product_id):
             missing = missing_photos + missing
         elif missing:
             message = 'Please complete: ' + ', '.join(missing)
+        if letter_problems and not missing:
+            message = '. '.join(p[0].upper() + p[1:] for p in letter_problems) + '.'
+            missing = letter_problems
         if missing:
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return JsonResponse({'success': False, 'message': message, 'missing_fields': missing}, status=400)
@@ -900,6 +922,7 @@ def add_to_cart(request, product_id):
         customer_choices[key] = value
 
     builder_size_extra = 0
+    letter_texts = None          # what was typed in each box of a Letters step
     builder_size_total = None   # staff-fixed TOTAL price of the chosen size (overrides base + extra)
     if builder_config and isinstance(builder_config, dict):
         sections = builder_config.get('sections', {})
@@ -965,6 +988,15 @@ def add_to_cart(request, product_id):
                 if val and val.lower() in [o.lower() for o in model_options(sec)]:
                     _choice(sec.get('title') or 'Model', val)
 
+            elif key == 'letters':
+                letter_texts = []
+                for ln in letter_lines(sec):
+                    text = ' '.join(request.POST.get(f'custom_letters_{ln["index"]}', '').split())[:ln['max'] * 3]
+                    letter_texts += [''] * (ln['index'] - len(letter_texts)) + [text]
+                    if text:
+                        n = letters_count(text)
+                        _choice(ln['label'], f'{text} ({n} letter{"" if n == 1 else "s"})')
+
             elif key == 'suggestion_box':
                 val = request.POST.get('custom_suggestion', '').strip()
                 if val:
@@ -1000,6 +1032,8 @@ def add_to_cart(request, product_id):
 
     # Typed answers have no reason to be longer than this
     customization_data = {'choices': {k: v[:1000] for k, v in customer_choices.items()}}
+    if letter_texts is not None:
+        customization_data['letters'] = letter_texts   # kept so the cart can work the price out again
 
     unit_price = builder_size_total if builder_size_total is not None else product.base_price + builder_size_extra
     size_label = request.POST.get('selected_size', '') if product.sizes.exists() else ''
@@ -1008,6 +1042,7 @@ def add_to_cart(request, product_id):
         if size_opt is None:
             return _reject('bad_size', 'That size is not available. Please choose another one.')
         unit_price += size_opt.extra_price
+    unit_price = letters_price(builder_config, letter_texts, unit_price)
 
     if len(request.FILES) > MAX_PHOTOS:
         msg = f'Please upload {MAX_PHOTOS} photos or fewer.'

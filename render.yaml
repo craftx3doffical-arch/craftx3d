@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     branch: main
-    buildCommand: ./build.sh
+    buildCommand: bash build.sh   # works even if build.sh lost its "run" permission
     startCommand: gunicorn craftix3d.wsgi:application   # workers, threads and port: gunicorn.conf.py
     envVars:
       - key: PYTHON_VERSION

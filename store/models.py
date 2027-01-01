@@ -1,3 +1,4 @@
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 from django.db import models
@@ -116,6 +117,80 @@ def model_options(section):
             seen.add(text.lower())
             out.append(text)
     return out
+
+
+# ─── "Letters" step: the customer types letters and pays a price for each one ────
+LETTERS_MAX = 100        # most letters one box can ask for
+
+
+def _letter_money(v):
+    try:
+        d = Decimal(str(v if v not in (None, '') else 0))
+    except InvalidOperation:
+        return Decimal(0)
+    return d.quantize(Decimal('0.01')) if d.is_finite() and 0 <= d <= Decimal('99999') else Decimal(0)
+
+
+def _letter_whole(v, default):
+    try:
+        return max(0, min(LETTERS_MAX, int(float(v))))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def letter_lines(section):
+    """The letter boxes of a Letters step, with safe numbers: label, price for each letter,
+    fewest and most letters, required, placeholder. Empty when the step is off."""
+    if not isinstance(section, dict) or not section.get('enabled'):
+        return []
+    out = []
+    for i, ln in enumerate(section.get('lines') or []):
+        if not isinstance(ln, dict):
+            continue
+        most = _letter_whole(ln.get('max_letters'), 10) or 10
+        least = min(_letter_whole(ln.get('min_letters'), 0), most)
+        required = bool(ln.get('required'))
+        out.append({
+            'index': i,
+            'label': ' '.join(str(ln.get('label') or '').split()) or f'Letters {i + 1}',
+            'price': _letter_money(ln.get('price_per_letter')),
+            'min': max(least, 1) if required else least,
+            'max': most,
+            'required': required,
+            'placeholder': str(ln.get('placeholder') or ''),
+        })
+    return out
+
+
+def letters_count(text):
+    """Letters that are charged: everything except spaces. Vowel signs and accents
+    (Tamil "ு", Hindi "ि", "é") belong to the letter before them, so they are not counted."""
+    return sum(1 for ch in str(text or '') if not ch.isspace() and not unicodedata.category(ch).startswith('M'))
+
+
+def letters_only_ok(text):
+    """True when the text has only letters (any language, with their vowel signs), numbers and spaces."""
+    return all(ch.isspace() or unicodedata.category(ch)[0] in 'LMN' for ch in str(text or ''))
+
+
+def letters_charge(section, texts):
+    """('add' or 'only', total ₹ for the letters typed) — `texts` is one string per box.
+    'only' means the letters are the whole price; it falls back to 'add' when that would be ₹0."""
+    total = Decimal(0)
+    for ln in letter_lines(section):
+        text = texts[ln['index']] if ln['index'] < len(texts) else ''
+        total += ln['price'] * letters_count(text)
+    mode = 'only' if isinstance(section, dict) and section.get('charge') == 'only' and total > 0 else 'add'
+    return mode, total
+
+
+def letters_price(cfg, texts, price):
+    """`price` with the letters charge put on: added to it, or in place of it."""
+    sec = ((cfg or {}).get('sections') or {}).get('letters') if isinstance(cfg, dict) else None
+    if not isinstance(texts, list) or not letter_lines(sec):
+        return price
+    mode, cost = letters_charge(sec, [str(t) for t in texts])
+    return cost if mode == 'only' else price + cost
 
 
 class Product(models.Model):
@@ -793,6 +868,14 @@ class CartItem(models.Model):
                     except InvalidOperation:
                         mrp = None
                     break
+        texts = (self.customization_data or {}).get('letters')
+        letters = (cfg.get('sections') or {}).get('letters') if isinstance(cfg, dict) else None
+        if isinstance(texts, list) and letter_lines(letters):
+            mode, cost = letters_charge(letters, [str(t) for t in texts])
+            if mode == 'only':
+                return None          # letters are the whole price: there is no M.R.P. to compare
+            if mrp:
+                mrp += cost          # same as the product page
         return mrp if mrp and mrp > self.unit_price else None
 
     @property

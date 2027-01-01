@@ -46,7 +46,7 @@ def fit(obj):
 
 # ─── The customisation setup, sent by the product form as JSON ───────────────
 _NUMBERS = {'max_chars', 'min_qty', 'price', 'compare_price', 'extra_price', 'discount_percent', 'px',
-            'max_chars_per_line', 'max_lines', 'image_id'}
+            'max_chars_per_line', 'max_lines', 'image_id', 'price_per_letter', 'min_letters', 'max_letters'}
 _COLOURS = {'hex', 'hex2', 'color1', 'color2'}
 _HEX = re.compile(r'^#[0-9a-fA-F]{3,8}$')
 
