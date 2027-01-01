@@ -4,6 +4,30 @@ register = template.Library()
 
 
 @register.filter
+def inr(value):
+    """A rupee amount written the Indian way: 164900 → "1,64,900", 1233.1 → "1,233.10".
+    Paise are shown only when there are some."""
+    from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+    try:
+        d = Decimal(str(value)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    except (InvalidOperation, ValueError, TypeError):
+        return ''
+    if not d.is_finite():
+        return ''
+    sign, d = ('-' if d < 0 else ''), abs(d)
+    whole, paise = divmod(d, 1)
+    digits = str(int(whole))
+    if len(digits) > 3:
+        head, tail = digits[:-3], digits[-3:]
+        groups = []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        digits = ','.join(([head] if head else []) + groups) + ',' + tail
+    return sign + digits + (f'.{int(paise * 100):02d}' if paise else '')
+
+
+@register.filter
 def round_int(value):
     """Round a numeric rating to the nearest whole star for template
     comparisons (e.g. {% if forloop.counter <= product.avg_rating|round_int %})."""
