@@ -1503,25 +1503,6 @@ window.addEventListener('pageshow', function () {
       el.classList.remove('cart-bump'); void el.offsetWidth; el.classList.add('cart-bump');
     });
   }
-  function fly(box) {
-    var to = cartTarget(), btn = box.querySelector('.qa-ctl');
-    if (!to || !btn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { bump(); return; }
-    var from = btn.getBoundingClientRect(), end = to.getBoundingClientRect();
-    from = { left: from.right - 38, top: from.top, width: 38, height: 38 };  // the "+" end of the button
-    var size = 34;
-    var dot = document.createElement('div');
-    dot.className = 'qa-fly';
-    dot.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-    var x0 = from.left + (from.width - size) / 2, y0 = from.top + (from.height - size) / 2;
-    dot.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + x0 + 'px;top:' + y0 + 'px;';
-    document.body.appendChild(dot);
-    var dx = end.left + end.width / 2 - (x0 + size / 2), dy = end.top + end.height / 2 - (y0 + size / 2);
-    requestAnimationFrame(function () { requestAnimationFrame(function () {
-      dot.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(.5)';
-      dot.style.opacity = '.6';
-    }); });
-    setTimeout(function () { dot.remove(); bump(); }, 720);
-  }
   function pop(box) {
     box.classList.add('is-pop');
     clearTimeout(box._popT);
@@ -1543,7 +1524,7 @@ window.addEventListener('pageshow', function () {
       if (d.need_login) { window.location.href = (d.redirect || '/accounts/login/').split('?')[0] + '?next=' + encodeURIComponent(location.pathname + location.search); return; }
       if (!d.success) { showToast(d.message || 'Could not add this item.', 'error'); return; }
       lines[pid] = [d.item_id, d.quantity || 1];
-      render(pid); pop(box); fly(box); setBadge(d.cart_count || 0); syncDrawer();
+      render(pid); pop(box); bump(); setBadge(d.cart_count || 0); syncDrawer();
     }).catch(function () { setBusy(pid, false); showToast('Network issue — please try again.', 'error'); });
   }
   function change(pid, box, action) {

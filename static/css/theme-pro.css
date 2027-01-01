@@ -1407,20 +1407,12 @@ a.rail-body { color: inherit; text-decoration: none; }
   transition: opacity .18s, transform .22s cubic-bezier(.2,.8,.2,1.2);
 }
 .qa.is-pop .qa-pop { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.qa-fly {
-  position: fixed; z-index: 9999; border-radius: 50%; overflow: hidden; pointer-events: none;
-  box-shadow: 0 4px 14px rgba(0,0,0,.25); background: #FFD814;
-  transition: transform .7s cubic-bezier(.45,-.25,.6,1), opacity .7s ease-in;
-}
-.qa-fly { display: flex; align-items: center; justify-content: center; color: #0F1111; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
-.qa-fly svg { width: 20px; height: 20px; }
 .qa.is-pop .qa-ctl { transform-origin: right center; animation: qaBounce .45s cubic-bezier(.2,.8,.2,1.2); }
 @keyframes qaBounce { 0% { transform: scale(1); } 35% { transform: scale(1.18); } 70% { transform: scale(.95); } 100% { transform: scale(1); } }
 .cart-bump { animation: cartBump .55s ease; }
 @keyframes cartBump { 0% { transform: scale(1); } 30% { transform: scale(1.35); } 60% { transform: scale(.9); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .qa-ctl, .qa-pop { transition: none; }
-  .qa-fly { display: none; }
   .qa.is-pop .qa-ctl { animation: none; }
   .cart-bump { animation: none; }
 }
