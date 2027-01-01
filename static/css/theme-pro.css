@@ -2309,3 +2309,10 @@ textarea.cd-input { height: auto; padding: 10px 12px !important; resize: none; }
 .wl-empty h2 { margin: 0 0 6px; font-size: 1.15rem; } .wl-empty p { margin: 0 0 18px; color: #4B5563; font-size: .92rem; }
 /* Phones: the breadcrumb leads back to Your Account, so the side menu is not repeated above the page */
 @media (max-width: 860px) { .pr .pr-side { display: none; } .ck .pr-ad-new { min-height: 64px; flex-direction: row; } .pr-ad-new span { font-size: 1.8rem; } .mo .wl-head h1 { font-size: 1.3rem; } }
+
+/* Colour choices with a photo: the photo, the real colour as a chip on it, and a dot by the name */
+.cz-tile-img { position: relative; }
+.cz-tile-chip { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(17, 24, 39, .25), 0 1px 3px rgba(17, 24, 39, .25); }
+.cz-tile.has-photo .cz-tile-name { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.cz-tile-dot, .cz-val-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(17, 24, 39, .25); }
+.cz-val-dot { margin: 0 5px 0 1px; vertical-align: -1px; }

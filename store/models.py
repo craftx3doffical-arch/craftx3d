@@ -106,6 +106,18 @@ def model_name_of(spec_groups):
     return ''
 
 
+def model_options(section):
+    """The choices of a "Select the Model" setup that a customer can see: blank and repeated rows
+    are left out, the same way the product page leaves them out."""
+    out, seen = [], set()
+    for o in (section.get('options') if isinstance(section, dict) else None) or []:
+        text = ' '.join(str(o).split()) if isinstance(o, (str, int, float)) else ''
+        if text and text.lower() not in seen:
+            seen.add(text.lower())
+            out.append(text)
+    return out
+
+
 class Product(models.Model):
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=255, unique=True, blank=True)

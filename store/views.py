@@ -58,6 +58,7 @@ def _validate_uploaded_image(f):
 
 from . import order_history
 from .guard import SignInLimit, add_try, client_ip, is_real_image, tries
+from .models import model_options
 from .models import (
     Product, Category, Review, Cart, CartItem, Order, OrderItem,
     OrderItemImage, HelpFAQ, Enquiry, Banner, AboutPageContent,
@@ -864,8 +865,10 @@ def add_to_cart(request, product_id):
                         missing.append(field.get('label') or f'Field {i + 1}')
 
             elif key == 'select_model':
-                options = sec.get('options') or []
-                if len(options) > 0 and not request.POST.get('custom_model', '').strip():
+                # Only the choices the page shows: a setup with only blank rows shows no choice, so asks for none.
+                options = [o.lower() for o in model_options(sec)]
+                picked = ' '.join(request.POST.get('custom_model', '').split()).lower()
+                if options and picked not in options:
                     missing.append(sec.get('title') or 'Model selection')
 
             elif key == 'personalisation':
@@ -958,8 +961,8 @@ def add_to_cart(request, product_id):
                     _choice('Pack Size', val)
 
             elif key == 'select_model':
-                val = request.POST.get('custom_model', '').strip()
-                if val:
+                val = ' '.join(request.POST.get('custom_model', '').split())
+                if val and val.lower() in [o.lower() for o in model_options(sec)]:
                     _choice(sec.get('title') or 'Model', val)
 
             elif key == 'suggestion_box':

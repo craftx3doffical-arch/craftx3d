@@ -490,14 +490,16 @@ function _czLabel(text, required, forId) {
 }
 // One colour option: the product photo linked in Seller Hub, or the colour
 // swatch when no photo is linked, with the colour name below it.
+// A colour choice: its photo when there is one, with the real colour as a chip on it and a dot by the name.
 function _cxTile(name, label, imageId, swatch, selected, desc) {
   var url = (imageId && typeof _IMG_BY_ID !== 'undefined') ? _IMG_BY_ID[String(imageId)] : '';
-  return '<label class="cz-tile"' + (imageId ? ' data-img="' + _cxEsc(imageId) + '"' : '') + ' title="' + _cxEsc(label + (desc ? ' — ' + desc : '')) + '">' +
-    '<input type="radio" name="' + name + '" value="' + _cxEsc(label) + '"' + (selected ? ' checked' : '') + '>' +
+  var sw = swatch ? _cxEsc(swatch) : '';
+  return '<label class="cz-tile' + (url && sw ? ' has-photo' : '') + '"' + (imageId ? ' data-img="' + _cxEsc(imageId) + '"' : '') + ' title="' + _cxEsc(label + (desc ? ' — ' + desc : '')) + '">' +
+    '<input type="radio" name="' + name + '" value="' + _cxEsc(label) + '"' + (sw ? ' data-sw="' + sw + '"' : '') + (selected ? ' checked' : '') + '>' +
     '<span class="cz-face"><span class="cz-tile-img">' + (url
-      ? '<img src="' + _cxEsc(url) + '" alt="" loading="lazy">'
-      : '<span class="cz-tile-sw" style="background:' + _cxEsc(swatch) + '"></span>') + '</span>' +
-    '<span class="cz-tile-name">' + _cxEsc(label) + '</span></span></label>';
+      ? '<img src="' + _cxEsc(url) + '" alt="" loading="lazy">' + (sw ? '<span class="cz-tile-chip" style="background:' + sw + '" aria-hidden="true"></span>' : '')
+      : '<span class="cz-tile-sw" style="background:' + (sw || '#E5E7EB') + '"></span>') + '</span>' +
+    '<span class="cz-tile-name">' + (url && sw ? '<i class="cz-tile-dot" style="background:' + sw + '" aria-hidden="true"></i>' : '') + _cxEsc(label) + '</span></span></label>';
 }
 // A text-style option box (model, size, pack, font size); `extra` is ready HTML.
 function _czOpt(name, value, extra, checked, attrs) {
@@ -567,6 +569,11 @@ function czRefresh() {
   box.querySelectorAll('[data-sel-for]').forEach(function(el) {
     var r = box.querySelector('input[name="' + el.dataset.selFor + '"]:checked');
     el.textContent = r ? r.value : '';
+    if (r && r.dataset.sw) {                       // the chosen colour, before its name
+      var dot = document.createElement('i');
+      dot.className = 'cz-val-dot'; dot.setAttribute('aria-hidden', 'true'); dot.style.background = r.dataset.sw;
+      el.insertBefore(dot, el.firstChild);
+    }
   });
   var need = 0, have = 0;
   box.querySelectorAll('.cz-sec').forEach(function(sec) {
@@ -661,7 +668,7 @@ function initCustomizationRenderer() {
         // Backward-compatible with older combos saved with one freeform "name" field.
         var label = c.name ? c.name : (n1 && n2) ? (n1 + ' / ' + n2) : (n1 || n2 || ('Option ' + (i + 1)));
         var single = !n2 && (!c.color2 || c.color2 === c.color1);
-        html += _cxTile('custom_colour_combo', label, c.image_id, single ? (c.color1 || '#ddd') : 'linear-gradient(135deg,' + c.color1 + ' 50%,' + c.color2 + ' 50%)', i === 0, c.description);
+        html += _cxTile('custom_colour_combo', label, c.image_id, single ? (c.color1 || '') : 'linear-gradient(135deg,' + c.color1 + ' 50%,' + c.color2 + ' 50%)', i === 0, c.description);
       });
       html += '</div>';
     }
@@ -676,7 +683,7 @@ function initCustomizationRenderer() {
         html += '<div class="cz-group">' + (slots.length > 1 ? '<div class="cz-lbl">' + _cxEsc(tKey) + '<span class="cz-val" data-sel-for="' + nm + '"></span></div>' : '');
         html += '<div class="cz-tiles" role="radiogroup" aria-label="' + _cxEsc(tKey) + '"' + sumAttr(tKey) + '>';
         x.sl.colours.forEach(function(col, ci) {
-          html += _cxTile(nm, col.name, col.image_id, (col.dual && col.hex2) ? 'linear-gradient(135deg,' + col.hex + ' 50%,' + col.hex2 + ' 50%)' : (col.hex || '#ddd'), ci === 0, '');
+          html += _cxTile(nm, col.name, col.image_id, (col.dual && col.hex2) ? 'linear-gradient(135deg,' + col.hex + ' 50%,' + col.hex2 + ' 50%)' : (col.hex || ''), ci === 0, '');
         });
         html += '</div></div>';
       });

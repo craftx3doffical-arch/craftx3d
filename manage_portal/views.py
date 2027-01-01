@@ -378,6 +378,11 @@ def _save_product(request, product=None):
         except (ValueError, RecursionError):
             setup = {}
         product.customization_data = setup if isinstance(setup, dict) else {}
+        secs = product.customization_data.get('sections')
+        model = secs.get('select_model') if isinstance(secs, dict) else None
+        if isinstance(model, dict):
+            from store.models import model_options
+            model['options'] = model_options(model)          # empty rows would ask customers for a choice they cannot see
     else:
         product.customization_data = {}
     try:
