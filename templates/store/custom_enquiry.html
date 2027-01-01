@@ -37,7 +37,7 @@
       </div>
       {% endif %}
 
-      <form method="post" enctype="multipart/form-data" novalidate>
+      <form method="post" enctype="multipart/form-data" novalidate id="ceForm">
         {% csrf_token %}
         <div class="ce-grid">
           <div class="form-group">
@@ -75,15 +75,35 @@
           <div class="form-group full">
             <label class="form-label">Reference photo <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
             <label class="ce-upload">
-              <input type="file" name="image" accept="image/*" onchange="document.getElementById('ceFile').textContent = this.files[0] ? this.files[0].name : 'Click to attach an image'">
+              <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" id="ceImg">
               <span style="font-size:1.6rem;">{% icon "clip" %}</span>
-              <span><span id="ceFile" style="display:block;font-weight:600;font-size:0.9rem;">Click to attach an image</span><span style="font-size:0.75rem;color:var(--text-muted);">JPG or PNG, up to 8 MB</span></span>
+              <span><span id="ceFile" style="display:block;font-weight:600;font-size:0.9rem;">Click to attach an image</span><span style="font-size:0.75rem;color:var(--text-muted);">JPG, PNG or WEBP, up to 8 MB</span></span>
             </label>
           </div>
         </div>
-        <button type="submit" class="btn-primary" style="width:100%;padding:14px;justify-content:center;margin-top:6px;">Send Customization Request →</button>
+        <button type="submit" class="btn-primary" id="ceSend" style="width:100%;padding:14px;justify-content:center;margin-top:6px;">Send Customization Request →</button>
       </form>
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var f = document.getElementById('ceForm'), img = document.getElementById('ceImg'), label = document.getElementById('ceFile'), send = document.getElementById('ceSend');
+  if (!f) return;
+  var text = send.textContent;
+  img.addEventListener('change', function () {
+    var x = img.files[0];
+    if (x && x.size > 8 * 1024 * 1024) { img.value = ''; label.textContent = 'That photo is over 8 MB. Choose a smaller one.'; }
+    else label.textContent = x ? x.name : 'Click to attach an image';
+  });
+  f.addEventListener('submit', function (e) {
+    if (f.dataset.sent) { e.preventDefault(); return; }          // a second tap while the photo uploads
+    f.dataset.sent = '1'; send.disabled = true; send.textContent = 'Sending…';
+  });
+  window.addEventListener('pageshow', function () { delete f.dataset.sent; send.disabled = false; send.textContent = text; });
+})();
+</script>
 {% endblock %}

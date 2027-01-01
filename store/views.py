@@ -619,7 +619,8 @@ def help_support(request):
             else:
                 if picked:
                     form.instance.subject = f'{form.cleaned_data["subject"][:160]} (order #{picked})'
-                form.save()
+                if not _sent_just_now(form):
+                    form.save()
                 messages.success(request, "Your message has been sent. We'll reply within 24 hours.")
                 return redirect('store:help')
     else:
@@ -630,6 +631,17 @@ def help_support(request):
         form = EnquiryForm(initial=initial)
     return render(request, 'store/help.html', {
         'form': form, 'faqs': HelpFAQ.objects.filter(is_active=True), 'topics': HELP_TOPICS, 'orders': orders, 'picked_order': picked})
+
+
+def _sent_just_now(form, kind=None):
+    """The same message from the same phone in the last 10 minutes: a second tap or a page reload,
+    so it is not saved twice."""
+    d = form.cleaned_data
+    qs = Enquiry.objects.filter(phone=d.get('phone', ''), message=d.get('message', ''),
+                                created_at__gte=timezone.now() - timedelta(minutes=10))
+    if kind:
+        qs = qs.filter(enquiry_type=kind)
+    return qs.exists()
 
 
 # ─── CUSTOMIZATION ENQUIRY ───────────────────────────────────────────────────
@@ -643,7 +655,8 @@ def custom_enquiry(request):
             if not _rate_limit(request, 'custom_enquiry', 10, 600):
                 messages.error(request, 'Too many requests. Please try again in a few minutes.')
             else:
-                form.save()
+                if not _sent_just_now(form, Enquiry.TYPE_CUSTOMIZATION):
+                    form.save()
                 messages.success(request, "Thanks! Your customization request has been sent. We'll contact you within 24 hours.")
                 return redirect('store:custom_enquiry')
     else:
@@ -1174,7 +1187,7 @@ def apply_coupon(request):
                 display_code = '🔒 Secret' if coupon.is_secret else coupon.code
                 return JsonResponse({
                     'success': True,
-                    'message': f'🎉 Coupon applied! You save ₹{discount:.0f}',
+                    'message': f'🎉 Coupon applied! You save ₹{discount:,.2f}'.replace('.00', ''),
                     'code': display_code,
                     'discount': float(discount),
                     'discount_amount': float(discount),

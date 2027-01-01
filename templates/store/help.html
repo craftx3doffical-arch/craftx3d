@@ -54,7 +54,7 @@
           </div>
           <div class="ck-f">
             <span class="hp-lbl">Photo <em>optional</em></span>
-            <label class="hp-file"><input type="file" name="image" accept="image/*" id="hpImg"><img alt="" id="hpPrev" hidden>{% icon "clip" %}<span><b id="hpName">Add a photo</b><small>JPG or PNG, up to 8 MB</small></span></label>
+            <label class="hp-file"><input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" id="hpImg"><img alt="" id="hpPrev" hidden>{% icon "clip" %}<span><b id="hpName">Add a photo</b><small>JPG, PNG or WEBP, up to 8 MB</small></span></label>
             {% for e in form.image.errors %}<p class="ck-err">{{ e }}</p>{% endfor %}
           </div>
           <div class="ck-f">

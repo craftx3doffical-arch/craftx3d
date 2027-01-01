@@ -38,14 +38,14 @@ class CustomEnquiryTests(TestCase):
         # On Render: same REMOTE_ADDR (the proxy), different real visitors added by the proxy.
         for i in range(12):
             with mock.patch.dict(os.environ, {'RENDER': 'true'}):
-                r = self.client.post('/custom-enquiry/', GOOD, REMOTE_ADDR='10.0.0.1',
+                r = self.client.post('/custom-enquiry/', dict(GOOD, message=f'Idea {i}'), REMOTE_ADDR='10.0.0.1',
                                      HTTP_X_FORWARDED_FOR=f'203.0.113.{i}')
             self.assertEqual(r.status_code, 302)
         self.assertEqual(Enquiry.objects.count(), 12)
 
     def test_one_visitor_is_still_limited(self):
-        codes = [self.client.post('/custom-enquiry/', GOOD, HTTP_X_FORWARDED_FOR='203.0.113.9').status_code
-                 for _ in range(12)]
+        codes = [self.client.post('/custom-enquiry/', dict(GOOD, message=f'Idea {i}'), HTTP_X_FORWARDED_FOR='203.0.113.9').status_code
+                 for i in range(12)]
         self.assertEqual(codes.count(302), 10)
         self.assertEqual(Enquiry.objects.count(), 10)
 

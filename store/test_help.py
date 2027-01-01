@@ -36,6 +36,6 @@ class HelpTests(Base):
 
     def test_signed_out_visitors_can_write_and_repeats_are_limited(self):
         self.client.logout()
-        for _ in range(12):
-            self.client.post('/help/', OK)
+        for i in range(12):
+            self.client.post('/help/', {**OK, 'message': f'Question {i}'})     # different messages: the same one twice is saved once
         self.assertEqual(Enquiry.objects.count(), 10)
