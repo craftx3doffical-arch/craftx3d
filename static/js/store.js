@@ -511,11 +511,11 @@ function _czLabel(text, required, forId) {
 // One colour option: the product photo linked in Seller Hub, or the colour
 // swatch when no photo is linked, with the colour name below it.
 // A colour choice: its photo when there is one, with the real colour as a chip on it and a dot by the name.
-function _cxTile(name, label, imageId, swatch, selected, desc) {
+function _cxTile(name, label, imageId, swatch, selected, desc, required) {
   var url = (imageId && typeof _IMG_BY_ID !== 'undefined') ? _IMG_BY_ID[String(imageId)] : '';
   var sw = swatch ? _cxEsc(swatch) : '';
   return '<label class="cz-tile' + (url && sw ? ' has-photo' : '') + '"' + (imageId ? ' data-img="' + _cxEsc(imageId) + '"' : '') + ' title="' + _cxEsc(label + (desc ? ' — ' + desc : '')) + '">' +
-    '<input type="radio" name="' + name + '" value="' + _cxEsc(label) + '"' + (sw ? ' data-sw="' + sw + '"' : '') + (selected ? ' checked' : '') + '>' +
+    '<input type="radio" name="' + name + '" value="' + _cxEsc(label) + '"' + (sw ? ' data-sw="' + sw + '"' : '') + (selected ? ' checked' : '') + (required ? ' required' : '') + '>' +
     '<span class="cz-face"><span class="cz-tile-img">' + (url
       ? '<img src="' + _cxEsc(url) + '" alt="" loading="lazy">' + (sw ? '<span class="cz-tile-chip" style="background:' + sw + '" aria-hidden="true"></span>' : '')
       : '<span class="cz-tile-sw" style="background:' + (sw || '#E5E7EB') + '"></span>') + '</span>' +
@@ -752,9 +752,9 @@ function initCustomizationRenderer() {
           var colourSwatch = col.tri && col.hex2 && col.hex3
             ? 'linear-gradient(135deg,' + col.hex + ' 0 33.33%,' + col.hex2 + ' 33.33% 66.66%,' + col.hex3 + ' 66.66% 100%)'
             : (col.dual && col.hex2) ? 'linear-gradient(135deg,' + col.hex + ' 50%,' + col.hex2 + ' 50%)' : (col.hex || '');
-          html += _cxTile(nm, col.name, col.image_id, colourSwatch, ci === 0, '');
+          html += _cxTile(nm, col.name, col.image_id, colourSwatch, false, '', true);
         });
-        html += '</div></div>';
+        html += '</div>' + _czErr(nm, 'Please choose a colour') + '</div>';
       });
     }
 

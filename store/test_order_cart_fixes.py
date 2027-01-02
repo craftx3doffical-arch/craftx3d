@@ -54,6 +54,30 @@ class SizePriceTests(Base):
         self.assertFalse(CartItem.objects.exists())
 
 
+class TextColourChoiceTests(Base):
+    def setUp(self):
+        super().setUp()
+        Product.objects.filter(pk=self.p.pk).update(customization_data={
+            'section_order': ['text_colours'],
+            'sections': {'text_colours': {'enabled': True, 'slots': [{
+                'title': 'Text Colour', 'colours': [
+                    {'name': 'Red', 'hex': '#FF0000'},
+                    {'name': 'Gold', 'hex': '#FFD700'},
+                ],
+            }]}}
+        })
+
+    def test_text_colour_must_be_chosen_and_stored(self):
+        url = f'/cart/add/{self.p.pk}/'
+        self.assertEqual(self.client.post(url, {'quantity': 1}, **AJAX).status_code, 400)
+        self.assertEqual(self.client.post(url, {'quantity': 1, 'custom_tc_0': 'Magenta'}, **AJAX).status_code, 400)
+        self.assertFalse(CartItem.objects.exists())
+
+        response = self.client.post(url, {'quantity': 1, 'custom_tc_0': 'Gold'}, **AJAX)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(CartItem.objects.get().customization_data['choices']['Text Colour'], 'Gold')
+
+
 class CartRemovalTests(Base):
     def test_minus_on_quantity_one_reports_removed(self):
         self.add('4 INCH')

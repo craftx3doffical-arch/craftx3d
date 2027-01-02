@@ -872,6 +872,13 @@ def add_to_cart(request, product_id):
                 if options and picked not in options:
                     missing.append(sec.get('title') or 'Model selection')
 
+            elif key == 'text_colours':
+                for i, slot in enumerate(sec.get('slots', [])):
+                    options = [str(col.get('name') or '').strip() for col in slot.get('colours', []) if str(col.get('name') or '').strip()]
+                    picked = request.POST.get(f'custom_tc_{i}', '').strip()
+                    if options and picked not in options:
+                        missing.append(slot.get('title') or f'Text Colour {i + 1}')
+
             elif key == 'personalisation':
                 if request.POST.get('personalisation', 'no') == 'yes':
                     if not request.POST.get('pers_line_0', '').strip():
