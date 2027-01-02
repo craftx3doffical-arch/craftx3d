@@ -749,7 +749,10 @@ function initCustomizationRenderer() {
         html += '<div class="cz-group">' + (slots.length > 1 ? '<div class="cz-lbl">' + _cxEsc(tKey) + '<span class="cz-val" data-sel-for="' + nm + '"></span></div>' : '');
         html += '<div class="cz-tiles" role="radiogroup" aria-label="' + _cxEsc(tKey) + '"' + sumAttr(tKey) + '>';
         x.sl.colours.forEach(function(col, ci) {
-          html += _cxTile(nm, col.name, col.image_id, (col.dual && col.hex2) ? 'linear-gradient(135deg,' + col.hex + ' 50%,' + col.hex2 + ' 50%)' : (col.hex || ''), ci === 0, '');
+          var colourSwatch = col.tri && col.hex2 && col.hex3
+            ? 'linear-gradient(135deg,' + col.hex + ' 0 33.33%,' + col.hex2 + ' 33.33% 66.66%,' + col.hex3 + ' 66.66% 100%)'
+            : (col.dual && col.hex2) ? 'linear-gradient(135deg,' + col.hex + ' 50%,' + col.hex2 + ' 50%)' : (col.hex || '');
+          html += _cxTile(nm, col.name, col.image_id, colourSwatch, ci === 0, '');
         });
         html += '</div></div>';
       });

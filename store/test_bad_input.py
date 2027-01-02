@@ -254,11 +254,17 @@ class FixedBugTests(BadInput):
 
     def test_product_setup_cannot_carry_code(self):
         setup = {'sections': {'text_fields': {'fields': [{'label': 'A', 'max_chars': '"><img src=x onerror=alert(1)>'}]},
-                              'text_colours': {'slots': [{'colours': [{'name': 'Red', 'hex': '"><script>'}, {'name': 'B', 'hex': '#00ff00', 'image_id': 7}]}]}}}
+                              'text_colours': {'slots': [{'colours': [
+                                  {'name': 'Red', 'hex': '"><script>', 'hex3': '<script>'},
+                                  {'name': 'B', 'hex': '#00ff00', 'dual': True, 'tri': True,
+                                   'hex2': '#FFFFFF', 'hex3': '#123abc', 'image_id': 7}]}]}}}
         self.hub.post('/manage/products/add/', {'name': 'P', 'base_price': '100', 'customization_type': 'field', 'customization_data': json.dumps(setup)})
         got = Product.objects.get(name='P').customization_data['sections']
         self.assertEqual(got['text_fields']['fields'][0], {'label': 'A', 'max_chars': 0})
-        self.assertEqual(got['text_colours']['slots'][0]['colours'], [{'name': 'Red', 'hex': '#000000'}, {'name': 'B', 'hex': '#00ff00', 'image_id': 7}])
+        self.assertEqual(got['text_colours']['slots'][0]['colours'], [
+            {'name': 'Red', 'hex': '#000000', 'hex3': '#000000'},
+            {'name': 'B', 'hex': '#00ff00', 'dual': True, 'tri': True,
+             'hex2': '#FFFFFF', 'hex3': '#123abc', 'image_id': 7}])
 
     def test_hiding_a_product_does_not_undo_a_sale(self):
         with mock.patch.object(Product, 'save', autospec=True) as save:

@@ -105,6 +105,12 @@ style.textContent = [
 '.cb-add-btn:hover,.cb-add-btn-sm:hover{border-color:#2A55E5;color:#1E40AF;background:#F5F8FF}',
 '.cb-info-box{background:#F5F8FF;border-left:3px solid #2A55E5;color:#3B4A6B}',
 '.cb-tc-slot{background:#fff;border-color:#E6E8EB;border-radius:10px}',
+'.cb-tc-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+'.cb-tc-modes{display:inline-flex;align-items:center;padding:3px;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:9px;gap:2px}',
+'.cb-tc-mode{border:0;border-radius:6px;padding:5px 8px;background:transparent;color:#6B7280;font-size:.7rem;font-weight:700;cursor:pointer;white-space:nowrap}',
+'.cb-tc-mode:hover{color:#1F2937;background:#fff}',
+'.cb-tc-mode.is-active{background:#fff;color:#2A55E5;box-shadow:0 1px 3px rgba(16,24,40,.12)}',
+'.cb-tc-swatches{display:flex;align-items:center;gap:4px}',
 '.cb-color-input{width:38px;height:34px;border-radius:8px}',
 '.cb-img-opt.cb-sel{border-color:#2A55E5;box-shadow:0 0 0 2px rgba(42,85,229,.2)}',
 '@media(max-width:640px){.cb-sec-desc,.cb-sec-sum,.cb-step-n{display:none}.cb-section-header{flex-wrap:wrap}.cb-row{flex-wrap:wrap}}',
@@ -470,17 +476,23 @@ CustomizationBuilder.prototype._renderTextColours = function(s) {
     html += '<input type="text" class="m-field" data-bind="text_colours.slots.'+i+'.title" value="' + this._esc(sl.title||'') + '" placeholder="e.g. Main Text Colour"></div>';
     (sl.colours||[]).forEach(function(col,j) {
       var base = 'text_colours.slots.'+i+'.colours.'+j;
-      var dual = !!col.dual;
+      var mode = col.tri ? 'tri' : col.dual ? 'dual' : 'single';
+      var dual = mode !== 'single';
       html += '<div style="flex-wrap:wrap" class="cb-item-row cb-tc-row' + (dual ? ' cb-tc-dual' : '') + '">' +
-        '<input type="text" class="m-field" data-bind="'+base+'.name" value="' + this._esc(col.name||'') + '" placeholder="' + (dual ? 'Dual colour name, e.g. Red & Gold' : 'Colour name') + '">' +
-        '<div style="display:flex;align-items:center;gap:4px"><input type="color" class="cb-color-input" data-bind="'+base+'.hex" value="' + (col.hex||'#000000') + '"><span class="cb-color-preview" style="background:' + (col.hex||'#000000') + '"></span></div>' +
-        (dual ? '<div style="display:flex;align-items:center;gap:4px"><span style="font-size:0.8rem;color:#9CA3AF">+</span><input type="color" class="cb-color-input" data-bind="'+base+'.hex2" value="' + (col.hex2||'#FFFFFF') + '"><span class="cb-color-preview" style="background:' + (col.hex2||'#FFFFFF') + '"></span></div>' : '') +
-        '<button type="button" class="cb-add-btn-sm" style="margin:0;white-space:nowrap" data-action="toggle-tc-dual" data-slot="'+i+'" data-idx="'+j+'" title="Switch between single and dual colour">' + (dual ? 'Make single' : 'Make dual') + '</button>' +
+        '<input type="text" class="m-field" data-bind="'+base+'.name" value="' + this._esc(col.name||'') + '" placeholder="' + (mode === 'tri' ? 'Tri-colour name, e.g. Red, Gold & Blue' : dual ? 'Dual colour name, e.g. Red & Gold' : 'Colour name') + '">' +
+        '<div class="cb-tc-controls"><div class="cb-tc-modes" role="group" aria-label="Colour setup">' +
+          '<button type="button" class="cb-tc-mode' + (mode === 'single' ? ' is-active' : '') + '" data-action="set-tc-mode" data-mode="single" data-slot="'+i+'" data-idx="'+j+'" aria-pressed="' + (mode === 'single') + '">Single</button>' +
+          '<button type="button" class="cb-tc-mode' + (mode === 'dual' ? ' is-active' : '') + '" data-action="set-tc-mode" data-mode="dual" data-slot="'+i+'" data-idx="'+j+'" aria-pressed="' + (mode === 'dual') + '">Dual</button>' +
+          '<button type="button" class="cb-tc-mode' + (mode === 'tri' ? ' is-active' : '') + '" data-action="set-tc-mode" data-mode="tri" data-slot="'+i+'" data-idx="'+j+'" aria-pressed="' + (mode === 'tri') + '">Tri-colour</button>' +
+        '</div><div class="cb-tc-swatches"><input type="color" class="cb-color-input" data-bind="'+base+'.hex" value="' + (col.hex||'#000000') + '"><span class="cb-color-preview" style="background:' + (col.hex||'#000000') + '"></span>' +
+        (dual ? '<span style="font-size:0.8rem;color:#9CA3AF">+</span><input type="color" class="cb-color-input" data-bind="'+base+'.hex2" value="' + (col.hex2||'#FFFFFF') + '"><span class="cb-color-preview" style="background:' + (col.hex2||'#FFFFFF') + '"></span>' : '') +
+        (mode === 'tri' ? '<span style="font-size:0.8rem;color:#9CA3AF">+</span><input type="color" class="cb-color-input" data-bind="'+base+'.hex3" value="' + (col.hex3||'#2A55E5') + '"><span class="cb-color-preview" style="background:' + (col.hex3||'#2A55E5') + '"></span>' : '') + '</div></div>' +
         '<button type="button" class="cb-remove-btn" data-action="remove-tc-colour" data-slot="'+i+'" data-idx="'+j+'">✕</button>' +
         this._imagePicker(col.image_id, 'set-tc-image', 'data-slot="'+i+'" data-idx="'+j+'"') + '</div>';
     }, this);
     html += '<button type="button" class="cb-add-btn-sm" data-action="add-tc-colour" data-slot="'+i+'">+ Add Colour</button> ' +
-            '<button type="button" class="cb-add-btn-sm" data-action="add-tc-dual-colour" data-slot="'+i+'">+ Add Dual Colour</button></div>';
+            '<button type="button" class="cb-add-btn-sm" data-action="add-tc-dual-colour" data-slot="'+i+'">+ Add Dual Colour</button> ' +
+            '<button type="button" class="cb-add-btn-sm" data-action="add-tc-tri-colour" data-slot="'+i+'">+ Add Tri-colour</button></div>';
   }, this);
   return html;
 };
@@ -733,9 +745,24 @@ CustomizationBuilder.prototype._handleAction = function(action, data) {
       s.text_colours.slots[sd].colours.push({name:'',hex:'#000000',dual:true,hex2:'#FFFFFF'});
       break;
     }
+    case 'add-tc-tri-colour': {
+      var st = parseInt(data.slot);
+      if (!s.text_colours.slots[st]) s.text_colours.slots[st] = {title:'Text Colour '+(st+1),colours:[]};
+      s.text_colours.slots[st].colours.push({name:'',hex:'#000000',dual:true,tri:true,hex2:'#FFFFFF',hex3:'#2A55E5'});
+      break;
+    }
+    case 'set-tc-mode': {
+      var modeColour = s.text_colours.slots[parseInt(data.slot)].colours[parseInt(data.idx)];
+      modeColour.dual = data.mode !== 'single';
+      modeColour.tri = data.mode === 'tri';
+      if (modeColour.dual && !modeColour.hex2) modeColour.hex2 = '#FFFFFF';
+      if (modeColour.tri && !modeColour.hex3) modeColour.hex3 = '#2A55E5';
+      break;
+    }
     case 'toggle-tc-dual': {
       var tc = s.text_colours.slots[parseInt(data.slot)].colours[parseInt(data.idx)];
       tc.dual = !tc.dual;
+      tc.tri = false;
       if (tc.dual && !tc.hex2) tc.hex2 = '#FFFFFF';
       break;
     }
@@ -768,7 +795,8 @@ CustomizationBuilder.prototype._handleAction = function(action, data) {
     'add-model-option':'select_model', 'remove-model-option':'select_model',
     'add-colour-combo':'colour_combos', 'remove-colour-combo':'colour_combos', 'set-combo-image':'colour_combos',
     'add-tc-colour':'text_colours', 'remove-tc-colour':'text_colours',
-    'add-tc-dual-colour':'text_colours', 'toggle-tc-dual':'text_colours', 'set-tc-image':'text_colours',
+    'add-tc-dual-colour':'text_colours', 'add-tc-tri-colour':'text_colours',
+    'set-tc-mode':'text_colours', 'toggle-tc-dual':'text_colours', 'set-tc-image':'text_colours',
     'add-size':'size_options', 'remove-size':'size_options',
     'add-pack':'pack_options', 'remove-pack':'pack_options',
     'add-font':'personalisation', 'remove-font':'personalisation',
